@@ -13,7 +13,7 @@
 #title { inset: 0; display: flex; flex-direction: column; align-items: center; pointer-events: none;
   opacity: 0; visibility: hidden; transition: opacity 0.9s ease, visibility 0s 0.9s; }
 #title.show { opacity: 1; visibility: visible; transition: opacity 0.9s ease; }
-#title h1 { margin: 12vh 0 26px; font-weight: 200; font-size: clamp(64px, 10vw, 132px); letter-spacing: 0.34em; padding-left: 0.34em; }
+#title h1 { margin: 12vh 0 26px; font-weight: 200; font-size: clamp(26px, 6vw, 92px); letter-spacing: 0.24em; padding-left: 0.24em; white-space: nowrap; }
 #title button { pointer-events: auto; font-size: 22px; padding: 10px 26px; }
 #title .resume { margin-top: 16px; font-size: 16px; }
 #title .keys { margin-top: auto; margin-bottom: 26px; font-size: 16px; text-align: center; line-height: 1.9; }

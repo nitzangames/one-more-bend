@@ -295,7 +295,7 @@ export const balance = {
     maxFrame: 0.25,                               // a longer gap is a stall, not a slow frame
   },
 
-  save: { key: 'glina', every: 5 },
+  save: { key: 'glina', every: 5 }, // the first working title; a new key would lose saved drives
 
   film,
   filmMode: {

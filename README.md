@@ -1,4 +1,4 @@
-# GLINA
+# One More Bend
 
 A rally drive over wet highland gravel that never ends, in plain WebGL2. No libraries, no build
 step and no asset files: the landscape, the car, the weather and every sound are made by the code.

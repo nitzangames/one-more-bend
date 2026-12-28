@@ -6,7 +6,7 @@ import { createSynth, renderSynth, S_COUNT } from './synth.js';
 const NAMES = [];
 for (let i = 0; i < S_COUNT; i++) NAMES.push('p' + i);
 
-class GlinaSynth extends AudioWorkletProcessor {
+class RallySynth extends AudioWorkletProcessor {
   static get parameterDescriptors() {
     return NAMES.map((name) => ({ name, defaultValue: 0, automationRate: 'k-rate' }));
   }
@@ -37,4 +37,4 @@ class GlinaSynth extends AudioWorkletProcessor {
   }
 }
 
-registerProcessor('glina', GlinaSynth);
+registerProcessor('rally-synth', RallySynth);

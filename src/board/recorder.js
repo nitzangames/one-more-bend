@@ -15,7 +15,7 @@ function pad(n) {
 
 function save(rec, chunks, type) {
   const d = new Date();
-  const name = `glina-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`
+  const name = `one-more-bend-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`
     + (type.startsWith('video/mp4') ? '.mp4' : '.webm');
   const url = URL.createObjectURL(new Blob(chunks, { type }));
   const a = document.createElement('a');

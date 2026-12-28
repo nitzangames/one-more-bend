@@ -29,7 +29,7 @@ function impulse(ctx, seconds) {
 
 // synth -> master, and its second output (thunder) -> reverb -> master
 function graph(ctx, options) {
-  const node = new AudioWorkletNode(ctx, 'glina', {
+  const node = new AudioWorkletNode(ctx, 'rally-synth', {
     numberOfInputs: 0, numberOfOutputs: 2, outputChannelCount: [2, 1], processorOptions: options,
   });
   const reverb = ctx.createConvolver();

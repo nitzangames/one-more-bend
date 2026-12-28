@@ -118,7 +118,7 @@ export function createUi(gd, balance) {
   const body = document.body;
 
   ui.title = element('div', 'title', 'ui shade');
-  ui.title.append(element('h1', '', '', 'GLINA'));
+  ui.title.append(element('h1', '', '', 'ONE MORE BEND'));
   ui.title.append(button('Press <kbd>↑</kbd> or <kbd>W</kbd> to drive', () => {
     gd.inStart++;
     showNote(ui, NOTES[NOTE_HOW_TO_DRIVE]);

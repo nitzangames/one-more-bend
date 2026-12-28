@@ -98,7 +98,7 @@ function collectOverlaps(gd, balance, x0, z0, x1, z1) {
   for (let id = Math.max(0, gd.padHead - pc); id < gd.padHead; id++) {
     const p = id & (pc - 1);
     const r = gd.padR[p] + balance.props.padBlend;
-    if (gd.padX[p] + r < x0 || gd.padX[p] - r > x1 || gd.padZ[p] + r < z0 || gd.padZ[p] - r > z1) continue;
+    if (gd.padR[p] === 0 || gd.padX[p] + r < x0 || gd.padX[p] - r > x1 || gd.padZ[p] + r < z0 || gd.padZ[p] - r > z1) continue;
     gd.ovPad[gd.ovPadN++] = p;
   }
 }
@@ -433,10 +433,12 @@ function evalGrid(gd, balance, x0, z0, n, step) {
   waterGrid(gd, x0, z0, n, step);
 
   // flat pads under buildings, then keep the road clear
+  const cutSlope = balance.terrain.cutSlope;
   const padBlend = balance.props.padBlend;
   for (let e = 0; e < count; e++) {
     const x = x0 + (e % n) * step, z = z0 + Math.floor(e / n) * step;
     let h = gd.eH[e];
+    const unpadded = h;
     for (let k = 0; k < gd.ovPadN; k++) {
       const p = gd.ovPad[k];
       const dx = x - gd.padX[p], dz = z - gd.padZ[p], r = gd.padR[p] + padBlend;
@@ -444,6 +446,11 @@ function evalGrid(gd, balance, x0, z0, n, step) {
       if (q < r * r) h += (gd.padY[p] - h) * (1 - smoothstep(gd.padR[p], r, Math.sqrt(q)));
     }
     const d2 = gd.eD2[e], d = Math.sqrt(d2);
+    // A pad keeps the height it was built at, also where a later road has cut the hill away: beside the
+    // road it may raise the ground no higher than the side of that cutting.
+    if (h > unpadded && d2 < NO_ROAD) {
+      h = Math.min(h, Math.max(unpadded, gd.eNearY[e] + Math.max(0, d - gd.eNearHW[e] - 4) * cutSlope));
+    }
     if (d2 < NO_ROAD && d < gd.eNearHW[e] + 3.2) {
       // nothing may poke through the road; the allowance keeps the first bit of verge rising
       const limit = gd.eNearY[e] - 0.08 + Math.max(0, d - gd.eNearHW[e] - 1.6) * 0.12;

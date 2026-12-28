@@ -39,6 +39,7 @@ test('validate accepts the balance and rejects broken configs', () => {
     (b) => { b.trees.cells = 9; },
     (b) => { b.recipes[0].keys = Array.from({ length: 65 }, (_, k) => [k, 0, 0, 0, 0, 0, 0, 0]); },
     (b) => { b.recipes[8].waterClear = [14, 4]; },
+    (b) => { b.recipes[0].props.push([E.PROP_ROCK, E.FRAME_ANCHOR, 0, 8, 0, 1]); }, // a rock on the road
   ];
   for (let i = 0; i < broken.length; i++) {
     const b = structuredClone(balance);
@@ -51,6 +52,7 @@ test('road over 60 km and 5 seeds: advances north, stays near the axis, within g
   // scenes A to E follow the roads measured in the mockup video: steeper and kinked more sharply than
   // anything the generator makes up
   let maxX = 0, maxGrade = 0, minRadius = 1e9, maxSceneGrade = 0, minSceneRadius = 1e9, maxHead = 0, minY = 1e9, maxY = -1e9;
+  let maxLinkGrade = 0; // the generated links between recipes are gentler than the recipes themselves
   const seen = new Set();
   for (let seed = 1; seed <= 5; seed++) {
     const gd = roadOnly(seed);
@@ -67,6 +69,7 @@ test('road over 60 km and 5 seeds: advances north, stays near the axis, within g
           let d = h - lastH;
           d -= 2 * Math.PI * Math.round(d / (2 * Math.PI));
           const radius = 2 / Math.max(Math.abs(d), 1e-9);
+          if (gd.trackRecipe[i] === E.RC_LINK) maxLinkGrade = Math.max(maxLinkGrade, grade);
           if (scene) {
             maxSceneGrade = Math.max(maxSceneGrade, grade);
             minSceneRadius = Math.min(minSceneRadius, radius);
@@ -87,9 +90,10 @@ test('road over 60 km and 5 seeds: advances north, stays near the axis, within g
     assert.equal(gd.overflow, 0, `overflow, seed ${seed}`);
   }
   t.diagnostic(`scenes: grade ${(maxSceneGrade * 100).toFixed(1)}%  radius ${minSceneRadius.toFixed(1)}`);
-  t.diagnostic(`max |x| ${maxX.toFixed(0)}  grade ${(maxGrade * 100).toFixed(1)}%  radius ${minRadius.toFixed(1)}  heading ${(maxHead / DEG).toFixed(1)}  y ${minY.toFixed(1)}..${maxY.toFixed(1)}`);
+  t.diagnostic(`max |x| ${maxX.toFixed(0)}  grade ${(maxGrade * 100).toFixed(1)}%  radius ${minRadius.toFixed(1)}  link grade ${(maxLinkGrade * 100).toFixed(1)}%  heading ${(maxHead / DEG).toFixed(1)}  y ${minY.toFixed(1)}..${maxY.toFixed(1)}`);
   assert.ok(maxX < 900, `|x| ${maxX}`);
   assert.ok(maxGrade <= 0.16, `grade ${maxGrade}`);
+  assert.ok(maxLinkGrade > 0 && maxLinkGrade <= 0.12, `link grade ${maxLinkGrade}`);
   assert.ok(minRadius >= 18, `radius ${minRadius}`);
   assert.ok(maxSceneGrade <= 0.27, `scene grade ${maxSceneGrade}`);
   assert.ok(minSceneRadius >= 12, `scene radius ${minSceneRadius}`);
@@ -155,6 +159,7 @@ test('no building pad is left standing in a lake', () => {
     const gd = roadOnly(seed);
     while (gd.finalS < 15000) grow(gd);
     for (let p = 0; p < Math.min(gd.padHead, balance.props.padCap); p++) {
+      if (gd.padR[p] === 0) continue; // given way to the water under a bridge
       // ground just outside the pad's blend must be dry land too
       const r = gd.padR[p] + balance.props.padBlend + 1;
       for (let k = 0; k < 8; k++) {
@@ -527,4 +532,52 @@ test('tickStream allocates next to nothing', (t) => {
   assert.ok(retained < 512 * 1024, `retained ${retained}`);
   assert.ok(moving < 8 * 1024, `driving garbage ${moving} B/tick`);
   assert.ok(parked < 1024, `parked garbage ${parked} B/tick`);
+});
+
+test('no building pad leaves a rock face beside the road', (t) => {
+  // seeds 1, 2, 10 and 11 had pillars standing up to 40 m high where a later road cut under a pad
+  let worst = 0, at = '', checked = 0;
+  for (const seed of [1, 2, 10, 11]) {
+    const gd = roadOnly(seed);
+    for (let id = 1; id * 2 < 34000; id++) {
+      while (gd.finalS < id * 2 + 800) grow(gd); // the roads that follow have cut what they cut
+      const i = id & MASK;
+      let bridge = false;
+      for (let k = -12; k <= 12; k++) if (gd.trackFlags[(id + k) & MASK] & E.TRACK_BRIDGE) bridge = true;
+      if (bridge) continue;
+      const h = gd.trackHeading[i], hw = gd.trackHalfW[i];
+      for (let side = -1; side <= 1; side += 2) {
+        let last = 0;
+        for (let off = hw + 0.5; off <= 12; off += 1.5) {
+          const y = bakedHeight(gd, gd.trackX[i] + Math.cos(h) * side * off, gd.trackZ[i] + Math.sin(h) * side * off);
+          if (off > hw + 0.5 && Math.abs(y - last) > worst) { worst = Math.abs(y - last); at = `s=${id * 2} seed ${seed}`; }
+          last = y;
+          checked++;
+        }
+      }
+    }
+  }
+  t.diagnostic(`${checked} heights, steepest ${worst.toFixed(2)} m per 1.5 m (${at})`);
+  assert.ok(worst <= 2, `${worst.toFixed(1)} m step per 1.5 m beside the road at ${at}`);
+});
+
+test('every copy of a bridge scene keeps its lakes, so no bridge stands over dry ground', (t) => {
+  // seeds 1 and 3 each had a copy whose lake was left out for the sake of a building pad beside it
+  let copies = 0, pads = 0;
+  for (const seed of [1, 3]) {
+    const gd = roadOnly(seed);
+    while (gd.finalS < 34000) {
+      const feats = gd.featHead, inst = gd.finalInst;
+      grow(gd);
+      const rc = gd.instRecipe[inst & (balance.road.instCap - 1)];
+      if (gd.finalInst !== inst + 1 || balance.recipes[rc].bridges.length === 0) continue;
+      let lakes = 0;
+      for (let id = feats; id < gd.featHead; id++) if (gd.featType[id & (balance.features.cap - 1)] === E.FEAT_LAKE) lakes++;
+      assert.equal(lakes, balance.recipes[rc].lakes.length, `a lake is missing, seed ${seed} s ${gd.finalS.toFixed(0)}`);
+      copies++;
+    }
+    for (let p = 0; p < Math.min(gd.padHead, balance.props.padCap); p++) if (gd.padR[p] === 0) pads++;
+  }
+  t.diagnostic(`${copies} bridge scenes, ${pads} pads given up`);
+  assert.ok(copies >= 5);
 });

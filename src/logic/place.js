@@ -8,12 +8,14 @@ import {
 import { hash3, rand3 } from './rng.js';
 import { sampleAtS } from './samples.js';
 import { BLOB_REACH } from './scatter.js';
-import { featureExtent, lakeTop, terrainHeightAt } from './terrain.js';
+import { featureExtent, idAtZ, lakeTop, terrainHeightAt } from './terrain.js';
+import { footprintDist, footprintRadius } from './footprint.js';
 
 const DEG = Math.PI / 180;
 const BLOCK = 96, FAR_BLOCK = 1536;
 const LAKE_BED = -6, STREAM_BED = -1.5;
 const TAPER = 6; // samples over which a verge wall closes onto a parapet
+const MAX_HALF_W = 6; // validate holds every road to this half width
 
 function markNear(gd, x0, z0, x1, z1) {
   for (let s = 0; s < 1024; s++) {
@@ -110,15 +112,22 @@ function addFeature(gd, balance, type, x, z, h, sx, sz, rot, h2) {
 
 // Pads of earlier pieces stay at the height they were built at, so a later lake that reaches one would
 // leave it standing in the water on a pillar.
-function lakeHitsPad(gd, balance, x, z, sx, sz, rot) {
-  const c = Math.cos(rot), s = Math.sin(rot), cap = balance.props.padCap;
-  for (let id = Math.max(0, gd.padHead - cap); id < gd.padHead; id++) {
-    const p = id & (cap - 1), dx = x - gd.padX[p], dz = z - gd.padZ[p];
-    const reach = gd.padR[p] + balance.props.padBlend;
-    const u = (dx * c + dz * s) / (sx + reach), v = (dx * s - dz * c) / (sz + reach);
-    if (u * u + v * v < lakeTop(sx, sz) * lakeTop(sx, sz)) return true;
+function lakeHitsPad(gd, balance, p, x, z, sx, sz, rot) {
+  const c = Math.cos(rot), s = Math.sin(rot), dx = x - gd.padX[p], dz = z - gd.padZ[p];
+  const reach = gd.padR[p] + balance.props.padBlend;
+  const u = (dx * c + dz * s) / (sx + reach), v = (dx * s - dz * c) / (sz + reach);
+  return gd.padR[p] > 0 && u * u + v * v < lakeTop(sx, sz) * lakeTop(sx, sz);
+}
+
+// Takes away the pad in slot p and the queued prop that stands on it (scale 0 marks it gone).
+function dropPad(gd, balance, p) {
+  const mask = balance.props.pendingCap - 1, reach = gd.padR[p] + balance.props.padBlend;
+  for (let id = gd.pendTail; id < gd.pendHead; id++) {
+    const i = id & mask;
+    if (Math.abs(gd.pendX[i] - gd.padX[p]) < 0.01 && Math.abs(gd.pendZ[i] - gd.padZ[p]) < 0.01) gd.pendScale[i] = 0;
   }
-  return false;
+  gd.padR[p] = 0;
+  markNear(gd, gd.padX[p] - reach, gd.padZ[p] - reach, gd.padX[p] + reach, gd.padZ[p] + reach);
 }
 
 function addVeg(gd, balance, kind, x, z, r, density, type, key) {
@@ -145,7 +154,17 @@ function placeFeatures(gd, balance, slot, rec) {
     const a = rec.lakes[k];
     placePoint(gd, balance, slot, a[0], a[1]);
     const x = gd.ptX, z = gd.ptZ, rot = gd.ptRot + a[4] * DEG * sign;
-    if (!lakeHitsPad(gd, balance, x, z, a[2], a[3], rot)) {
+    // Buildings placed by earlier pieces keep their dry ground, except under a bridge: its water stays
+    // and they give way.
+    let blocked = false;
+    const cap = balance.props.padCap;
+    for (let id = Math.max(0, gd.padHead - cap); id < gd.padHead; id++) {
+      const p = id & (cap - 1);
+      if (!lakeHitsPad(gd, balance, p, x, z, a[2], a[3], rot)) continue;
+      if (rec.bridges.length > 0) dropPad(gd, balance, p);
+      else blocked = true;
+    }
+    if (!blocked) {
       // a small water is shallow too
       const bed = Math.max(LAKE_BED, -Math.max(2.5, 0.15 * Math.min(a[2], a[3])));
       addFeature(gd, balance, FEAT_LAKE, x, z, bed, a[2], a[3], rot, 0);
@@ -280,7 +299,7 @@ function placeCameraKeys(gd, balance, slot, rec) {
 
 // Queues a prop, keeping the pending queue ordered by s. A prop with a lift (m above the ground) is put
 // back on the ground when it is shown: road laid after it may have cut the land away under it.
-function pushPending(gd, balance, type, x, y, z, yaw, scale, s, lift = NaN) {
+function pushPending(gd, balance, type, x, y, z, yaw, scale, s, lift = NaN, key = -1) {
   const cap = balance.props.pendingCap, mask = cap - 1;
   if (gd.pendHead - gd.pendTail >= cap) { gd.overflow++; return; }
   let id = gd.pendHead++;
@@ -294,6 +313,7 @@ function pushPending(gd, balance, type, x, y, z, yaw, scale, s, lift = NaN) {
     gd.pendScale[to] = gd.pendScale[from];
     gd.pendS[to] = gd.pendS[from];
     gd.pendLift[to] = gd.pendLift[from];
+    gd.pendKey[to] = gd.pendKey[from];
     id--;
   }
   const i = id & mask;
@@ -305,9 +325,11 @@ function pushPending(gd, balance, type, x, y, z, yaw, scale, s, lift = NaN) {
   gd.pendScale[i] = scale;
   gd.pendS[i] = s;
   gd.pendLift[i] = lift;
+  gd.pendKey[i] = key;
 }
 
-function pushWire(gd, balance, x0, y0, z0, x1, y1, z1, s) {
+// a and b are the pending slots of the two props the wire hangs on: it is dropped with either of them.
+function pushWire(gd, balance, x0, y0, z0, x1, y1, z1, s, a, b) {
   const cap = balance.props.wireCap;
   if (gd.pwireHead - gd.pwireTail >= cap) { gd.overflow++; return; }
   const i = gd.pwireHead & (cap - 1), o = i * 6;
@@ -318,6 +340,8 @@ function pushWire(gd, balance, x0, y0, z0, x1, y1, z1, s) {
   gd.pwireData[o + 4] = y1;
   gd.pwireData[o + 5] = z1;
   gd.pwireS[i] = s;
+  gd.pwireEnd[i * 2] = a;
+  gd.pwireEnd[i * 2 + 1] = b;
   gd.pwireHead++;
 }
 
@@ -353,17 +377,32 @@ function propAllowed(gd, balance, slot, x, z, first, last) {
   return roadGap(gd, balance, x, z, first, last) >= 1 && terrainHeightAt(gd, balance, x, z) > 0.3;
 }
 
+// A negative lift sinks a prop to bring its top down to the measured height. A padded prop (a building, or
+// a sunk prop of a type with a sunkRadius) is not buried for that: its pad is cut lower instead, leaving
+// at most BURY of it below ground. A varied copy stands on other ground, so it is never sunk by more
+// than BURY.
+const BURY = 0.1;
+const liftOf = (gd, slot, p) => {
+  const dy = p.length > 6 ? p[6] : 0; // authored lift above the ground
+  return gd.instVaried[slot] ? Math.max(dy, -BURY) : dy;
+};
+
+// The radius of the flat pad under recipe prop entry p, 0 for none.
+function padOf(gd, balance, slot, p) {
+  const props = balance.props, radius = props.padRadius[p[0]] || (liftOf(gd, slot, p) < -BURY ? props.sunkRadius[p[0]] : 0);
+  return radius * p[5] >= props.padMin ? radius * p[5] : 0;
+}
+
 function placeProps(gd, balance, slot, rec, first, last, s0, s1) {
-  const pads = balance.props.padRadius;
   // pads first, so that everything (including each other) sits on the flattened ground
   for (let k = 0; k < rec.props.length; k++) {
-    const p = rec.props[k], radius = pads[p[0]];
-    if (radius * p[5] < balance.props.padMin) continue;
+    const p = rec.props[k], r = padOf(gd, balance, slot, p);
+    if (r === 0) continue;
     placeProp(gd, balance, slot, p, k);
     const x = gd.ptX, z = gd.ptZ;
     if (!propAllowed(gd, balance, slot, x, z, first, last)) continue;
-    const y = terrainHeightAt(gd, balance, x, z);
-    const i = gd.padHead & (balance.props.padCap - 1), r = radius * p[5];
+    const y = terrainHeightAt(gd, balance, x, z) + Math.min(0, liftOf(gd, slot, p) + BURY);
+    const i = gd.padHead & (balance.props.padCap - 1);
     gd.padX[i] = x;
     gd.padZ[i] = z;
     gd.padY[i] = y;
@@ -377,10 +416,11 @@ function placeProps(gd, balance, slot, rec, first, last, s0, s1) {
     placeProp(gd, balance, slot, p, k);
     const x = gd.ptX, z = gd.ptZ, yaw = gd.ptRot, s = Math.min(s1, Math.max(s0, gd.ptS));
     if (!propAllowed(gd, balance, slot, x, z, first, last)) continue;
-    const dy = p.length > 6 ? p[6] : 0; // authored lift above the ground
+    // what a lowered pad has already taken off the lift
+    const dy = padOf(gd, balance, slot, p) > 0 ? Math.max(liftOf(gd, slot, p), -BURY) : liftOf(gd, slot, p);
     // the prologue keeps the height it was fitted at; its far landmarks reach down through any later cut
     pushPending(gd, balance, p[0], x, terrainHeightAt(gd, balance, x, z) - 0.05 + dy, z, yaw, p[5], s,
-      gd.instVaried[slot] ? dy - 0.05 : NaN);
+      gd.instVaried[slot] ? dy - 0.05 : NaN, k);
   }
 }
 
@@ -403,21 +443,24 @@ function isPole(type) {
   return type === PROP_POLE || type === PROP_POLE_LAMP;
 }
 
-// Three sagging-wire spans between consecutive poles, plus a drop to each nearby house.
+// Three sagging-wire spans between consecutive poles, in the order the recipe lists them, plus a drop to
+// each nearby house.
 function placeWires(gd, balance, rec, from) {
-  const p = balance.props, mask = p.pendingCap - 1;
+  const p = balance.props, mask = p.pendingCap - 1, high = p.wireHeight;
   let last = -1;
-  for (let id = from; id < gd.pendHead; id++) {
-    const i = id & mask;
-    if (!isPole(gd.pendType[i])) continue;
+  for (let k = 0; k < rec.props.length; k++) {
+    if (!isPole(rec.props[k][0])) continue;
+    let i = -1; // its pending slot; a copy may not have placed it
+    for (let id = from; id < gd.pendHead && i < 0; id++) if (gd.pendKey[id & mask] === k) i = id & mask;
+    if (i < 0) continue;
     if (last >= 0) {
       const dx = gd.pendX[i] - gd.pendX[last], dz = gd.pendZ[i] - gd.pendZ[last];
       const len = Math.hypot(dx, dz);
-      if (len < 60 && len > 1) {
+      if (len < p.wireMaxSpan && len > 1) {
         const ox = (-dz / len) * p.wireSpread, oz = (dx / len) * p.wireSpread;
         for (let w = -1; w <= 1; w++) {
-          pushWire(gd, balance, gd.pendX[last] + ox * w, gd.pendY[last] + p.wireHeight, gd.pendZ[last] + oz * w,
-            gd.pendX[i] + ox * w, gd.pendY[i] + p.wireHeight, gd.pendZ[i] + oz * w, gd.pendS[i]);
+          pushWire(gd, balance, gd.pendX[last] + ox * w, gd.pendY[last] + high * gd.pendScale[last], gd.pendZ[last] + oz * w,
+            gd.pendX[i] + ox * w, gd.pendY[i] + high * gd.pendScale[i], gd.pendZ[i] + oz * w, Math.max(gd.pendS[last], gd.pendS[i]), last, i);
         }
       }
     }
@@ -435,8 +478,8 @@ function placeWires(gd, balance, rec, from) {
       if (dx * dx + dz * dz < best) { best = dx * dx + dz * dz; pole = i; }
     }
     if (pole < 0) continue;
-    pushWire(gd, balance, gd.pendX[pole], gd.pendY[pole] + p.wireHeight, gd.pendZ[pole],
-      gd.pendX[h], gd.pendY[h] + p.eaveHeight, gd.pendZ[h], gd.pendS[h]);
+    pushWire(gd, balance, gd.pendX[pole], gd.pendY[pole] + high * gd.pendScale[pole], gd.pendZ[pole],
+      gd.pendX[h], gd.pendY[h] + p.eaveHeight, gd.pendZ[h], Math.max(gd.pendS[h], gd.pendS[pole]), pole, h);
   }
 }
 
@@ -455,7 +498,7 @@ function placeLinkProps(gd, balance, slot, s0, s1) {
     const y = terrainHeightAt(gd, balance, x, z);
     if (y < 0.3) continue;
     pushPending(gd, balance, rock ? PROP_ROCK : PROP_MARKER_POST, x, y - 0.05, z,
-      rock ? rand3(seed, k, 4) * Math.PI * 2 : h, rock ? 0.6 + rand3(seed, k, 5) : 1, s);
+      rock ? rand3(seed, k, 4) * Math.PI * 2 : h, rock ? 0.6 + rand3(seed, k, 5) : 1, s, -0.05); // re-seated when shown
   }
 }
 
@@ -496,6 +539,33 @@ export function finalizeInstance(gd, balance, inst) {
   gd.finalS = s1;
 }
 
+// Whether the road, as far as it now exists, comes too near the pending prop in slot i of a varied copy:
+// its footprint within halfW + roadClear of a centreline, or, for a shrunk backdrop prop, its origin
+// within backdropClear. Authored props (no lift to re-apply) are checked by validate instead.
+function propOnRoad(gd, balance, i) {
+  if (Number.isNaN(gd.pendLift[i])) return false;
+  const p = balance.props, type = gd.pendType[i], scale = gd.pendScale[i], parts = p.parts[type];
+  const x = gd.pendX[i], z = gd.pendZ[i], cos = Math.cos(gd.pendYaw[i]), sin = Math.sin(gd.pendYaw[i]);
+  const clear = p.roadClear[type], far = scale < 1 ? p.backdropClear[type] : 0, mask = balance.road.cap - 1;
+  const reach = Math.max(far, footprintRadius(parts, scale) + clear) + MAX_HALF_W; // road z is monotonic
+  for (let id = Math.max(gd.trackTail, idAtZ(gd, balance, z + reach) - 1); id < gd.trackHead; id++) {
+    const a = id & mask, b = id + 1 < gd.trackHead ? (id + 1) & mask : a;
+    for (let half = 0; half < 2; half++) { // the sample and the midpoint to the next one
+      const dx = x - (gd.trackX[a] + (gd.trackX[b] - gd.trackX[a]) * half / 2);
+      const dz = z - (gd.trackZ[a] + (gd.trackZ[b] - gd.trackZ[a]) * half / 2);
+      if (far > 0 && Math.hypot(dx, dz) < far) return true;
+      // the centreline point seen from the prop, in the prop's own axes
+      const lx = -(dx * cos + dz * sin), lz = -(dx * sin - dz * cos);
+      if (footprintDist(parts, scale, lx, lz, p.headroom) < gd.trackHalfW[a] + clear) return true;
+    }
+    if (gd.trackZ[a] < z - reach) break;
+  }
+  return false;
+}
+
+// Whether the queued prop in slot i is not to be shown: its pad gave way to water, or it is in the road.
+const isDropped = (gd, balance, i) => gd.pendScale[i] === 0 || propOnRoad(gd, balance, i);
+
 // Moves queued props and wires into the visible rings around the car and retires the ones behind.
 export function emitProps(gd, balance) {
   const p = balance.props, back = gd.carS - p.behind, front = gd.carS + p.ahead;
@@ -504,7 +574,7 @@ export function emitProps(gd, balance) {
   while (gd.pendTail < gd.pendHead) {
     const i = gd.pendTail & pmask;
     if (gd.pendS[i] > front) break;
-    if (gd.pendS[i] >= back) {
+    if (gd.pendS[i] >= back && !isDropped(gd, balance, i)) {
       if (gd.propHead - gd.propTail >= p.cap) break; // ring full: wait for the car to free slots
       const lift = gd.pendLift[i];
       if (!Number.isNaN(lift)) gd.pendY[i] = terrainHeightAt(gd, balance, gd.pendX[i], gd.pendZ[i]) + lift;
@@ -524,7 +594,7 @@ export function emitProps(gd, balance) {
   while (gd.pwireTail < gd.pwireHead) {
     const i = gd.pwireTail & wmask;
     if (gd.pwireS[i] > front) break;
-    if (gd.pwireS[i] >= back) {
+    if (gd.pwireS[i] >= back && !isDropped(gd, balance, gd.pwireEnd[i * 2]) && !isDropped(gd, balance, gd.pwireEnd[i * 2 + 1])) {
       if (gd.wireHead - gd.wireTail >= p.wireCap) break;
       const o = gd.wireHead & wmask;
       for (let c = 0; c < 6; c++) gd.wireData[o * 6 + c] = gd.pwireData[i * 6 + c];

@@ -22,7 +22,7 @@ Video: 419 frames, 30 fps. Shots by frame (1-based): S1 1-103 (scene A), S2 104-
 ## World model: one endless road, streamed
 
 - The road runs forever along the **main axis, north (-z)**. Heading always stays within +-72 deg of north, so z is strictly monotonic along the road and the road never meets itself.
-  The generator steers x back towards 0, so |x| stays under about 600 m.
+  The generator steers x back towards 0, so |x| stays under about 830 m. The smallest radius the generator makes is about 19 m.
 - The road is a chain of **recipes** (`balance.recipes`). A recipe is authored in its *anchor frame* (origin = anchor point on the road, x right, z forward, y absolute metres): road points
   [x, z, y, halfW, bankL, bankR], features (hills, lakes, streams), walls, fences, tree blobs, props, surface, mood.
 - The world starts with the five mockup scenes in order, unmodified (**prologue**), joined by link recipes; film mode uses exactly these. After that the generator picks recipes endlessly

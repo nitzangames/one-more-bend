@@ -7,6 +7,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { ROOT } from './serve.mjs';
+import { filmWorld, wheelGaps } from './filmcheck.mjs';
+import { balance } from '../src/balance.js';
 import { basis } from '../src/board/mat.js';
 import * as E from '../src/enums.js';
 
@@ -195,6 +197,50 @@ function motion(rows) {
   }));
 }
 
+// The solve's car hovers over or sinks into the fitted road here and there. Its pitch and roll are
+// brought to the road's where they differ by more than the slack, then it is slid along the ray from the
+// camera through its middle (same place on screen, size within SLIDE) until the wheels touch. Where
+// that ray runs along the road a slide cannot do it, and the rest is a straight lift or drop.
+const SLIDE = 0.027, PITCH_SLACK = 0.6, ROLL_SLACK = 0.6, MIDDLE = 0.69, SOFT = 0.4;
+// per angle: row column, distance between the wheel pairs, slack, one pair, the other
+const LEVELS = [[11, 2.5, PITCH_SLACK, [0, 1], [2, 3]], [12, 1.52, ROLL_SLACK, [0, 2], [1, 3]]];
+const gaps = new Float64Array(4);
+
+function seatCar(gd, data, row) {
+  const mean = () => { wheelGaps(gd, data, row, gaps); return (gaps[0] + gaps[1] + gaps[2] + gaps[3]) / 4; };
+  const level = () => {
+    for (const [col, span, slack, a, b] of LEVELS) {
+      const tilt = () => { wheelGaps(gd, data, row, gaps); return (gaps[a[0]] + gaps[a[1]] - gaps[b[0]] - gaps[b[1]]) / 2; };
+      const allowed = span * Math.sin(slack * DEG);
+      for (let it = 0; it < 3; it++) {
+        const d = tilt();
+        if (Math.abs(d) <= allowed) break;
+        const angle = row[col];
+        row[col] = angle + 0.5;
+        row[col] = angle - (d - Math.sign(d) * allowed) / ((tilt() - d) / 0.5);
+      }
+    }
+  };
+  level();
+  const cam = row.slice(0, 3), from = row.slice(7, 10);
+  const slide = (k) => {
+    row[7] = cam[0] + (from[0] - cam[0]) * k;
+    row[8] = cam[1] + (from[1] + MIDDLE - cam[1]) * k - MIDDLE;
+    row[9] = cam[2] + (from[2] - cam[2]) * k;
+  };
+  let k = 1;
+  for (let it = 0; it < 4; it++) {
+    slide(k);
+    const g = mean();
+    slide(k + 0.01);
+    const per = (mean() - g) / 0.01; // damped: a slide that hardly changes the gap stays small
+    k = Math.min(1 + SLIDE, Math.max(1 - SLIDE, k - (g * per) / (per * per + SOFT)));
+  }
+  slide(k);
+  level();
+  row[8] -= mean();
+}
+
 const num = (v) => String(Math.round(v * 1000) / 1000);
 const list = (a) => a.map(num).join(', ');
 const rows = (a, n) => {
@@ -217,6 +263,11 @@ const blocks = SHOTS.map((shot, i) => {
   }
   total += keys.length;
   const b = bolt(i), fl = birds(i);
+  // the shot's world, with this solve in place of what src/film.js holds now
+  const draft = { recipe: shot.recipe, at: shot.at, mood: shot.mood, sunAz: shot.sunAz, keys: new Float32Array(keys.flat()), bolt: new Float32Array(b.flat()) };
+  const data = { ...balance, film: { ...balance.film, shots: balance.film.shots.map((s, j) => (j === i ? draft : s)) } };
+  const gd = filmWorld(data, i);
+  for (const row of keys) seatCar(gd, data, row);
   return `  { // shot ${i + 1}
     first: ${shot.first}, frames: ${shot.frames}, recipe: ${shot.recipe}, at: [${shot.at.join(', ')}], mood: ${shot.mood}, sunAz: ${shot.sunAz},
     patch: [${shot.patch.map((p) => `[${list(p)}]`).join(', ')}],

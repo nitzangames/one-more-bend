@@ -5,7 +5,7 @@ import { balance } from '../src/balance.js';
 import * as E from '../src/enums.js';
 import { filmSeek, startFilm, tick } from '../src/logic/logic.js';
 import { filmShotOf, frameOfSource, KEY_STRIDE, sourceIndex } from '../src/logic/film.js';
-import { checkShot } from '../tools/filmcheck.mjs';
+import { checkShot, filmWorld, wheelGaps } from '../tools/filmcheck.mjs';
 import { newData } from './helpers.js';
 
 const film = balance.film;
@@ -208,4 +208,24 @@ test('playback holds the frame counter while a cut bakes, then carries on in the
   assert.equal(gd.filmActive, 0);
   assert.equal(gd.seed, 1);
   assert.equal(gd.autopilot, 1);
+});
+
+test('every wheel of the film car stands on the road in all 419 frames', (t) => {
+  const gap = new Float64Array(4), deg = 180 / Math.PI;
+  let frames = 0;
+  film.shots.forEach((shot, i) => {
+    const gd = filmWorld(balance, i);
+    let worst = 0, tilt = 0;
+    for (let f = shot.first; f < shot.first + shot.frames; f++, frames++) {
+      const k = sourceIndex(shot, f) * KEY_STRIDE;
+      wheelGaps(gd, balance, shot.keys.subarray(k, k + KEY_STRIDE), gap);
+      for (const g of gap) worst = Math.max(worst, Math.abs(g));
+      const pitch = Math.asin((gap[0] + gap[1] - gap[2] - gap[3]) / 2 / 2.5), roll = Math.asin((gap[0] + gap[2] - gap[1] - gap[3]) / 2 / 1.52);
+      tilt = Math.max(tilt, Math.abs(pitch) * deg, Math.abs(roll) * deg);
+    }
+    t.diagnostic(`shot ${i + 1}: wheels within ${worst.toFixed(3)} m, car within ${tilt.toFixed(2)} deg of the road`);
+    assert.ok(worst <= 0.05, `shot ${i + 1}: a wheel ${worst.toFixed(3)} m off the road`);
+    assert.ok(tilt <= 1.5, `shot ${i + 1}: car ${tilt.toFixed(2)} deg off the road`);
+  });
+  assert.equal(frames, film.frames);
 });

@@ -47,8 +47,9 @@ test('ten minutes of random input: finite, inside the walls, no drift outlasts l
     if (free >= 0) { gd.ctlSteer = 0; gd.ctlHandbrake = 0; }
     if (i % 6000 < 1200) { gd.ctlThrottle = 1; gd.ctlBrake = 0; gd.ctlHandbrake = 0; gd.ctlSteer *= 0.05; }
     drive(gd, DT);
-    // 1.5 s from letting go, or from the last wall hit since
-    if (gd.carHit > 0) hitAt = i;
+    // 1.5 s from letting go, or from the last wall touch since (a brush too light to count as a hit
+    // still shoves the car sideways for a few ticks)
+    if (gd.carHit > 0 || gd.carScrape > 0) hitAt = i;
     if (free >= 90 && i - hitAt >= 90 && gd.carSpeed > 3) {
       assert.ok(slipDeg(gd) < 5, `still sliding ${slipDeg(gd).toFixed(1)} deg at tick ${i}, ${(free * DT).toFixed(1)} s after letting go`);
       checked++;

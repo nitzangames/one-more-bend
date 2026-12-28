@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { balance, validate } from '../src/balance.js';
 import * as E from '../src/enums.js';
+import { footprintDist, footprintRadius } from '../src/logic/footprint.js';
 import { emitProps } from '../src/logic/place.js';
 import { ensureRoad } from '../src/logic/road.js';
 import { bakeBlock, terrainHeightAt } from '../src/logic/terrain.js';
@@ -130,4 +131,127 @@ test('no prop floats when it is shown, also where later road has cut the land un
     }
     assert.ok(shown > 200, `only ${shown} props`);
   }
+});
+
+test('no prop stands on the carriageway and no wire hangs from a missing one, 8 seeds x 40 km', (t) => {
+  const cap = balance.props.cap - 1, mask = balance.road.cap - 1;
+  let props = 0, wires = 0;
+  // the entries that stood on the road, [recipe, x, z]: now at least 1.5 m off its edge in the world
+  const moved = [[E.RC_A_DAWN, -10.4, 29.4], [E.RC_E_VILLAGE, 3, -64.06], [E.RC_E_VILLAGE, -33.5, 74.2], [E.RC_E_VILLAGE, -47.5, 75.75]];
+  const margins = [];
+  for (let seed = 1; seed <= 8; seed++) {
+    const gd = roadOnly(seed);
+    let checked = 0, strung = 0;
+    for (let s = 0; s < 40000; s += 200) {
+      while (gd.finalS < s + 2600) ensureRoad(gd, balance, gd.finalZ - 1);
+      gd.carS = s;
+      emitProps(gd, balance);
+      for (; checked < gd.propHead; checked++, props++) {
+        const i = checked & cap, type = gd.propType[i], scale = gd.propScale[i], parts = balance.props.parts[type];
+        const x = gd.propX[i], z = gd.propZ[i], cos = Math.cos(gd.propYaw[i]), sin = Math.sin(gd.propYaw[i]);
+        const reach = footprintRadius(parts, scale) + 8;
+        let gap = 1e9, centre = 1e9;
+        for (let id = gd.trackTail; id < gd.trackHead - 1; id++) {
+          const a = id & mask, b = (id + 1) & mask;
+          if (Math.abs(gd.trackZ[a] - z) > reach) continue;
+          for (let f = 0; f < 1; f += 0.125) {
+            const dx = gd.trackX[a] + (gd.trackX[b] - gd.trackX[a]) * f - x, dz = gd.trackZ[a] + (gd.trackZ[b] - gd.trackZ[a]) * f - z;
+            gap = Math.min(gap, footprintDist(parts, scale, dx * cos + dz * sin, dx * sin - dz * cos, 4) - gd.trackHalfW[a]);
+            centre = Math.min(centre, Math.hypot(dx, dz) - gd.trackHalfW[a]);
+          }
+        }
+        assert.ok(gap >= 0, `prop ${type} reaches ${(-gap).toFixed(2)} m onto the road, seed ${seed} s ${gd.propS[i].toFixed(0)}`);
+        if (seed === 1 && gd.propS[i] < 6000) {
+          for (const [rc, ax, az] of moved) {
+            for (let k = 0; k < Math.min(gd.finalInst, balance.road.instCap); k++) {
+              if (gd.instRecipe[k] !== rc) continue;
+              const h = gd.instHeading[k];
+              if (Math.hypot(gd.instAnchorX[k] + Math.cos(h) * ax + Math.sin(h) * az - x,
+                gd.instAnchorZ[k] + Math.sin(h) * ax - Math.cos(h) * az - z) < 0.3) margins.push(centre);
+            }
+          }
+        }
+      }
+      for (; strung < gd.wireHead; strung++, wires++) {
+        const o = (strung & (balance.props.wireCap - 1)) * 6;
+        for (let end = o; end < o + 6; end += 3) {
+          let near = 1e9;
+          for (let id = Math.max(0, gd.propHead - balance.props.cap); id < gd.propHead; id++) {
+            const i = id & cap;
+            near = Math.min(near, Math.hypot(gd.propX[i] - gd.wireData[end], gd.propZ[i] - gd.wireData[end + 2]));
+          }
+          assert.ok(near < 1, `a wire ends ${near.toFixed(1)} m from any prop, seed ${seed} s ${gd.wireS[strung & (balance.props.wireCap - 1)].toFixed(0)}`);
+        }
+      }
+    }
+  }
+  t.diagnostic(`${props} props, ${wires} wires, moved entries ${margins.map((m) => m.toFixed(2)).join(' ')} m off the edge`);
+  assert.equal(margins.length, moved.length, 'a moved entry was not found');
+  assert.ok(margins.every((m) => m >= 1.5), `moved entries ${margins}`);
+  assert.ok(props > 20000 && wires > 300);
+});
+
+test('the miniature backdrop props are never seen from close by', (t) => {
+  // shrunk turbines and a half-size ruin stand in for far things: the road must stay well off them
+  const least = [];
+  least[E.PROP_TURBINE] = 150;
+  least[E.PROP_RUIN] = 60;
+  const cap = balance.props.cap - 1, mask = balance.road.cap - 1;
+  let seen = 0;
+  const nearest = [];
+  for (let seed = 1; seed <= 4; seed++) {
+    const gd = roadOnly(seed);
+    let checked = 0;
+    for (let s = 0; s < 20000; s += 200) {
+      while (gd.finalS < s + 2600) ensureRoad(gd, balance, gd.finalZ - 1);
+      gd.carS = s;
+      emitProps(gd, balance);
+      for (; checked < gd.propHead; checked++) {
+        const i = checked & cap, type = gd.propType[i];
+        if (!(gd.propScale[i] < 0.9) || least[type] === undefined) continue;
+        let d = 1e9;
+        for (let id = gd.trackTail; id < gd.trackHead; id++) d = Math.min(d, Math.hypot(gd.trackX[id & mask] - gd.propX[i], gd.trackZ[id & mask] - gd.propZ[i]));
+        assert.ok(d >= least[type], `miniature prop ${type} is ${d.toFixed(0)} m from the road, seed ${seed} s ${gd.propS[i].toFixed(0)}`);
+        nearest[type] = Math.min(nearest[type] ?? 1e9, d);
+        seen++;
+      }
+    }
+  }
+  t.diagnostic(`${seen} miniatures, nearest turbine ${nearest[E.PROP_TURBINE].toFixed(0)} m, ruin ${nearest[E.PROP_RUIN].toFixed(0)} m`);
+  assert.ok(seen >= 16);
+});
+
+test('no prop is buried to fit: copies sink at most 0.1 m, nor do the gate, marker post, poles and houses of the opening', (t) => {
+  const cap = balance.props.cap - 1;
+  // types whose height the recipes used to bring down by sinking them
+  const opening = [E.PROP_GATE, E.PROP_MARKER_POST, E.PROP_HOUSE_A, E.PROP_HOUSE_B];
+  // posts and poles are shortened by scale instead (a pole may still end up lower where later road raised the ground);
+  // the gate and the houses keep their size and have the ground cut under them
+  for (const rec of balance.recipes) {
+    for (const p of rec.props) {
+      if (p[0] === E.PROP_MARKER_POST || p[0] === E.PROP_POLE) assert.ok((p[6] ?? 0) >= -0.1, `${rec.name}: prop ${p[0]} sunk ${p[6]}`);
+    }
+  }
+  let copies = 0, first = 0, worst = 0;
+  for (let seed = 1; seed <= 4; seed++) {
+    const gd = roadOnly(seed);
+    let checked = 0;
+    for (let s = 0; s < 20000; s += 200) {
+      while (gd.finalS < s + 2600) ensureRoad(gd, balance, gd.finalZ - 1);
+      gd.carS = s;
+      emitProps(gd, balance);
+      for (; checked < gd.propHead; checked++) {
+        const i = checked & cap, type = gd.propType[i], at = gd.propS[i];
+        const sunk = terrainHeightAt(gd, balance, gd.propX[i], gd.propZ[i]) - gd.propY[i];
+        if (at > 5000) copies++; // past the prologue: varied copies and links only
+        else if (seed === 1 && at < 3600 && opening.includes(type)) first++;
+        else continue;
+        worst = Math.max(worst, sunk);
+        // 0.05 m is the small bedding every prop gets
+        assert.ok(sunk < 0.2, `prop ${type} is ${sunk.toFixed(2)} m under ground, seed ${seed} s ${at.toFixed(0)}`);
+      }
+    }
+  }
+  t.diagnostic(`${first} opening props and ${copies} copied ones, deepest ${worst.toFixed(2)} m`);
+  assert.ok(first > 6 && copies > 3000);
 });

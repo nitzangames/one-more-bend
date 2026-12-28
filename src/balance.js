@@ -1,5 +1,6 @@
 // Static configuration. Never mutated after load.
 import { recipes } from './recipes.js';
+import { footprintDist } from './logic/footprint.js';
 import { moods } from './moods.js';
 import { film } from './film.js';
 import {
@@ -21,6 +22,7 @@ export const balance = {
     maxHeadingDeg: 70,
     minRadius: 18,
     yMin: 1.5, yMax: 75,
+    yMinAuthored: 1.25, // the measured descent to the bridge dips below what generated road may
     maxGrade: 0.22,     // steepest authored road segment (the mockup's hills reach 19%)
     copyGrade: 0.19,    // procedural copies are stretched until no segment is steeper than this
     copyRadius: 34,     // and turn-scaled so that no bend is tighter than about this, m
@@ -59,6 +61,10 @@ export const balance = {
   prologueExit: { headingDeg: -45, climb: 30, length: 600 }, // the road out of the last scene
   // minimum link length before each entry; B is pushed past the far ridge of scene A
   prologueLinkMin: [0, 900, 600, 900],
+  // The link before entry `entry` goes round scene A's far ruin and turbines, which the plain link ran
+  // between: south past them on headings[0], back on headings[1] (world degrees), through bends of
+  // `radius` m, with S bends of `swing` degrees on the second leg and `tail` m straight into the scene.
+  prologueDetour: { entry: 1, headings: [-65, 30], radius: 120, tail: 50, swing: 14, waves: 2 },
   // procedural pick weights, indexed by recipe id
   weights: [0.8, 0.8, 1, 0.6, 0.6, 1.2, 1.2, 0.8, 1.2, 1.2, 1.2],
   variation: {
@@ -114,6 +120,8 @@ export const balance = {
     // flat pad radius per prop type, 0 = none
     padMin: 1.2, // smaller pads (a prop shrunk to stand far off) are not worth flattening ground for
     padRadius: [0, 0, 0, 0, 0, 7, 3, 6, 7, 0, 0, 0, 0, 1.5, 0, 0, 0, 0],
+    // pad cut under a prop sunk to its measured height, so that it shows at full size (the field gate)
+    sunkRadius: [0, 0, 0, 0, 2.5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     // bounding boxes of each prop type at scale 1: [x right, y up, z forward, size x, y, z, colour]
     // colours: 0 stone, 1 wood, 2 white, 3 slate, 4 red, 5 dark
     // Far landmarks reach well below their origin (mast, footing): a later road may cut the hill under them.
@@ -124,7 +132,7 @@ export const balance = {
       [[0, 0.55, 0, 0.12, 1.1, 0.12, 2]],
       [[-1.6, 0.65, 0, 0.18, 1.3, 0.18, 5], [1.6, 0.65, 0, 0.18, 1.3, 0.18, 5], [0, 0.45, 0, 3.2, 0.07, 0.06, 5],
         [0, 0.8, 0, 3.2, 0.07, 0.06, 5], [0, 1.15, 0, 3.2, 0.07, 0.06, 5]],
-      [[0, 4.5, 0, 9, 9, 7, 0], [3.4, 8.5, -2.4, 1.7, 17, 1.7, 0], [0, -16, 0, 9, 32, 7, 0]],
+      [[0, 4.5, 0, 9, 9, 7, 0], [3.4, 8.5, -2.4, 1.7, 17, 1.7, 0], [0, -20, 0, 9, 40, 7, 0]],
       [[0, -12, 0, 2.2, 144, 2.2, 2], [0, 60, 1.2, 46, 1.3, 0.4, 2], [0, 70, 1.2, 1.3, 22, 0.4, 2]],
       [[0, 2.4, 0, 8.6, 4.8, 6, 0], [0, 5.4, 0, 9, 1.2, 3.6, 3], [-3.7, 6.4, 0, 0.8, 2.2, 1, 0], [3.7, 6.4, 0, 0.8, 2.2, 1, 0]],
       [[0, 3, 0, 9.4, 6, 7, 0], [0, 6.8, 0, 9.8, 1.6, 4.4, 3], [-3.2, 8.2, 0, 0.9, 2.4, 1.1, 0], [3.2, 8.2, 0, 0.9, 2.4, 1.1, 0],
@@ -139,7 +147,14 @@ export const balance = {
       [[0, 0.7, 0, 0.7, 1.4, 0.7, 0], [0, 1.47, 0, 0.9, 0.14, 0.9, 0]],
       [[0, -14, 0, 0.6, 40, 0.6, 5], [0, 8, 0, 6, 5, 1, 2]],
     ],
-    poleHeight: 9, wireHeight: 8.6, wireSpread: 0.65, eaveHeight: 4.4,
+    poleHeight: 9, wireHeight: 8.6, wireSpread: 0.65, eaveHeight: 4.4, wireMaxSpan: 90,
+    // A prop whose footprint (parts starting below `headroom` m) comes within halfW + roadClear[type] of a
+    // centreline is in the way: validate refuses it, and a varied copy drops it. The landmarks (ruin,
+    // turbine, houses, lamp pole) stand where the video has them, so they are allowed closer.
+    roadClear: [0.6, 0.6, 0.6, 0.6, 0.6, 0.3, 0.3, 0.3, 0.3, 0.6, 0.3, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6], headroom: 4,
+    // A shrunk prop stands for something far off (scene A's ruin and turbines): a copy drops it where a
+    // road comes nearer than this to its origin, per prop type.
+    backdropClear: [0, 0, 0, 0, 0, 60, 150, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
   },
 
   features: { cap: 1024, vegCap: 2048, moodCap: 256 },
@@ -275,7 +290,7 @@ function checkRecipe(b, r, i, errs) {
       const p = road[k];
       if (p.length !== 6 || !p.every(Number.isFinite)) { bad(`point ${k} malformed`); return; }
       if (Math.hypot(p[0], p[1]) < 2.5) hasAnchor = true; // the car drives beside the centreline
-      if (p[2] < b.road.yMin || p[2] > b.road.yMax) bad(`point ${k} height ${p[2]} outside limits`);
+      if (p[2] < b.road.yMinAuthored || p[2] > b.road.yMax) bad(`point ${k} height ${p[2]} outside limits`);
       if (p[3] < 1.5 || p[3] > 6) bad(`point ${k} half width ${p[3]}`);
       if (Math.abs(p[4]) > 0.8 || Math.abs(p[5]) > 0.8) bad(`point ${k} bank too steep`);
       if (k === 0) continue;
@@ -348,6 +363,44 @@ function checkPrologueHeadings(b, errs) {
   }
 }
 
+// No authored prop may stand on the carriageway, neither on the recipe's own road nor on the road's
+// straight continuation past either end (the link that follows heads roughly that way).
+function checkPropsOffRoad(b, r, i, errs) {
+  const p = b.props, road = r.road, last = road.length - 1, beyond = 80;
+  const along = [0];
+  let anchorS = 0, nearest = Infinity;
+  for (let k = 1; k <= last; k++) {
+    along.push(along[k - 1] + Math.hypot(road[k][0] - road[k - 1][0], road[k][1] - road[k - 1][1]));
+  }
+  for (let k = 0; k <= last; k++) {
+    const d = Math.hypot(road[k][0], road[k][1]);
+    if (d < nearest) { nearest = d; anchorS = along[k]; }
+  }
+  for (const prop of r.props) {
+    const [type, frame, a, c, yawDeg, scale] = prop;
+    const parts = p.parts[type], cos = Math.cos(yawDeg * Math.PI / 180), sin = Math.sin(yawDeg * Math.PI / 180);
+    let clear = Infinity;
+    for (let k = 1; k <= last; k++) {
+      const q0 = road[k - 1], q1 = road[k], len = along[k] - along[k - 1];
+      const from = k === 1 ? -beyond : 0, to = k === last ? len + beyond : len;
+      for (let t = from; t <= to; t += 0.5) {
+        const u = t / len, halfW = q0[3] + (q1[3] - q0[3]) * Math.min(1, Math.max(0, u));
+        let dx, dz; // from the prop to this centreline point, x right and z forward
+        if (frame === 0) { // road frame: this stretch is taken as straight round the prop
+          if (Math.abs(along[k - 1] + t - anchorS - a) > 0.5) continue;
+          dx = -c;
+          dz = 0;
+        } else {
+          dx = q0[0] + (q1[0] - q0[0]) * u - a;
+          dz = q0[1] + (q1[1] - q0[1]) * u - c;
+        }
+        clear = Math.min(clear, footprintDist(parts, scale, dx * cos - dz * sin, dx * sin + dz * cos, p.headroom) - halfW);
+      }
+    }
+    if (clear < p.roadClear[type]) errs.push(`recipe ${i} ${r.name}: prop ${prop} stands ${clear.toFixed(2)} m from the carriageway edge`);
+  }
+}
+
 // Author-time check; runtime logic then trusts balance completely. Throws with every problem found.
 export function validate(b) {
   const errs = [];
@@ -373,6 +426,7 @@ export function validate(b) {
   if (b.walls.height.length !== WALL_STYLE_COUNT) errs.push('walls.height needs one entry per style');
   if (b.walls.maxStones < 1280) errs.push('walls.maxStones too small for two tall walls');
   if (b.props.padRadius.length !== PROP_COUNT) errs.push('props.padRadius needs one entry per prop type');
+  if (['sunkRadius', 'backdropClear', 'roadClear'].some((k) => b.props[k].length !== PROP_COUNT)) errs.push('props.sunkRadius, backdropClear and roadClear need one entry per prop type');
   if (b.treeMixes.length !== MIX_COUNT || b.treeMixes.some((m) => m.length !== TREE_COUNT)) errs.push('treeMixes shape');
   if (b.recipes.length !== RC_COUNT) errs.push('recipes must match the RC_ ids');
   if (b.weights.length !== b.recipes.length || b.weights.some((w) => !(w >= 0))) errs.push('weights');
@@ -380,6 +434,10 @@ export function validate(b) {
   if (!b.prologue.length || b.prologue.some((r) => !(r >= 0 && r < b.recipes.length && r !== RC_LINK))) errs.push('prologue');
   if (b.prologueHeadingDeg.length !== b.prologue.length) errs.push('prologueHeadingDeg length');
   if (b.prologueLinkMin.length !== b.prologue.length) errs.push('prologueLinkMin length');
+  const way = b.prologueDetour;
+  if (!(way.entry > 0 && way.entry < b.prologue.length && b.prologueLinkMin[way.entry] > 0 && way.radius >= b.road.minRadius
+    && Math.abs(way.headings[0]) <= b.road.maxHeadingDeg && Math.abs(way.headings[1]) + way.swing <= b.road.maxHeadingDeg
+    && way.tail >= 0)) errs.push('prologueDetour');
   if (b.moods.length !== MOOD_COUNT || b.moods.some((m) => !m.every(Number.isFinite))) errs.push('moods need one finite row each');
   if (b.autopilot.cruise.length !== MOOD_COUNT) errs.push('autopilot.cruise needs one speed per mood');
   if (b.particleKinds.length !== PK_COUNT || b.particleKinds.some((k) => k.length !== 6)) errs.push('particleKinds shape');
@@ -392,6 +450,7 @@ export function validate(b) {
     if (s.events.length % 5 !== 0 || (s.birds && s.birds.n > b.birds) || s.bolt.length > b.boltPoints * 1.5) errs.push(`film shot ${i}: data shape`);
   }
   for (let i = 0; i < b.recipes.length; i++) checkRecipe(b, b.recipes[i], i, errs);
+  if (!errs.length) for (let i = 0; i < b.recipes.length; i++) if (i !== RC_LINK) checkPropsOffRoad(b, b.recipes[i], i, errs);
   if (!errs.length) checkPrologueHeadings(b, errs);
   if (errs.length) throw new Error('balance invalid:\n' + errs.join('\n'));
 }

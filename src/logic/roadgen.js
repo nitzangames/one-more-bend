@@ -242,6 +242,67 @@ function appendLink(gd, balance, turn, dy, minLen, seed) {
   endInstance(gd, slot);
 }
 
+// Displacement of an arc turning from heading a to b at radius r, into gd.arcX/arcZ.
+function arcStep(gd, a, b, r) {
+  const way = b > a ? r : -r;
+  gd.arcX += way * (Math.cos(a) - Math.cos(b));
+  gd.arcZ += way * (Math.sin(a) - Math.sin(b));
+}
+
+// A prologue link led round a backdrop: it leaves on heading h1, comes back on h2 and ends exactly where
+// the plain link would, so the scenes after it stay where they are.
+function appendDetour(gd, balance, turn, dy, minLen, seed) {
+  const link = balance.link, rec = balance.recipes[RC_LINK], way = balance.prologueDetour;
+  const x0 = gd.genX, z0 = gd.genZ, y0 = gd.genY, h0 = gd.genHeading, h3 = h0 + turn;
+  // lay the plain link to learn where it arrives, then take it back
+  appendLink(gd, balance, turn, dy, minLen, seed);
+  const x3 = gd.genX, z3 = gd.genZ;
+  gd.instHead--;
+  gd.nodeHead = gd.instNode0[gd.instHead & (balance.road.instCap - 1)] + 1;
+
+  const h1 = way.headings[0] * DEG, h2 = way.headings[1] * DEG, r = way.radius;
+  // the straights on h1 and h2 take up what the three arcs and the tail leave over
+  gd.arcX = Math.sin(h3) * way.tail;
+  gd.arcZ = -Math.cos(h3) * way.tail;
+  arcStep(gd, h0, h1, r);
+  arcStep(gd, h1, h2, r);
+  arcStep(gd, h2, h3, r);
+  const x = x3 - x0 - gd.arcX, z = z3 - z0 - gd.arcZ;
+  const det = Math.sin(h2 - h1);
+  const first = -(x * Math.cos(h2) + z * Math.sin(h2)) / det;
+  const second = (x * Math.cos(h1) + z * Math.sin(h1)) / det;
+  const bend0 = Math.abs(h1 - h0) * r, bend1 = Math.abs(h2 - h1) * r, bend2 = Math.abs(h3 - h2) * r;
+  const at1 = bend0, at2 = at1 + first, at3 = at2 + bend1, at4 = at3 + second, at5 = at4 + bend2;
+  const len = at5 + way.tail, n = Math.ceil(len / link.step), d = len / n;
+
+  const slot = beginInstance(gd, balance, RC_LINK, 0, 1);
+  const bends = Math.round(len / link.bendWave), crests = Math.max(1, Math.round(len / link.crestWave));
+  const rise = Math.max(0, Math.min(Math.max(0, link.crestGrade - Math.abs(dy) / len) * len / (Math.PI * 2 * crests),
+    Math.min(y0, y0 + dy) - balance.road.yMin, balance.road.yMax - Math.max(y0, y0 + dy)));
+  let px = x0, pz = z0;
+  for (let pass = 0; pass < 2; pass++) {
+    // the first pass measures the end it would miss by, the second lays the nodes with that shared out
+    const ex = pass === 0 ? 0 : x3 - px, ez = pass === 0 ? 0 : z3 - pz;
+    px = x0; pz = z0;
+    for (let k = 1; k <= n; k++) {
+      const s = (k - 0.5) * d;
+      const h = s < at1 ? h0 + (h1 - h0) * s / at1
+        : s < at2 ? h1
+          : s < at3 ? h1 + (h2 - h1) * (s - at2) / bend1
+            : s < at4 ? h2 + way.swing * DEG * Math.sin(Math.PI * 2 * way.waves * (s - at3) / second)
+              : s < at5 ? h2 + (h3 - h2) * (s - at4) / bend2 : h3;
+      px += Math.sin(h) * d;
+      pz -= Math.cos(h) * d;
+      if (pass === 0) continue;
+      const u = k / n, w = rec.halfW + link.widthSwing * Math.sin(Math.PI * 2 * bends * u);
+      gd.genY = y0 + dy * u + rise * Math.sin(Math.PI * 2 * crests * u);
+      pushNode(gd, balance, px + ex * u, pz + ez * u, gd.genY, w, rec.bankL, rec.bankR, k * d, gd.instHead);
+    }
+  }
+  gd.genX = x3; gd.genZ = z3; gd.genHeading = h3;
+  endInstance(gd, slot);
+}
+
 // Inserts a link road first when the next recipe cannot start where the road currently ends.
 function appendLinkIfNeeded(gd, balance, rc) {
   const dy = balance.recipes[rc].road[0][2] + gd.nextYOff - gd.genY;
@@ -260,7 +321,8 @@ function appendLinkIfNeeded(gd, balance, rc) {
   // the prologue's links are the same in every world, like the rest of it
   const prologue = gd.genPrologue < balance.prologue.length;
   const seed = prologue ? hash3(balance.terrainSeed, gd.genPrologue, 5) : hash3(gd.seed, gd.genChoice, 5);
-  appendLink(gd, balance, turn, dy, minLen, seed);
+  if (minLen > 0 && gd.genPrologue === balance.prologueDetour.entry) appendDetour(gd, balance, turn, dy, minLen, seed);
+  else appendLink(gd, balance, turn, dy, minLen, seed);
   return true;
 }
 

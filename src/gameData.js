@@ -192,12 +192,15 @@ export function allocateGameData(gd, balance) {
   gd.pendType = new Uint8Array(p.pendingCap);
   gd.pendS = new Float64Array(p.pendingCap);
   gd.pendLift = new Float32Array(p.pendingCap);
+  gd.pendKey = new Int16Array(p.pendingCap); // index into the recipe's props, -1 for anything else
   gd.wireHead = 0; gd.wireTail = 0;
   gd.wireData = new Float32Array(p.wireCap * 6);
   gd.wireS = new Float64Array(p.wireCap);
   gd.pwireHead = 0; gd.pwireTail = 0;
   gd.pwireData = new Float64Array(p.wireCap * 6);
   gd.pwireS = new Float64Array(p.wireCap);
+  gd.pwireEnd = new Int32Array(p.wireCap * 2); // pending slots of the two props each wire hangs on
+  gd.arcX = 0; gd.arcZ = 0; // scratch of the road generator
   gd.padHead = 0;
   gd.padX = new Float64Array(p.padCap);
   gd.padZ = new Float64Array(p.padCap);

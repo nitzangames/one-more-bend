@@ -9,12 +9,39 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ROOT } from './serve.mjs';
 import { balance } from '../src/balance.js';
-import { basis } from '../src/board/mat.js';
-import { KEY_STRIDE, samplePose, sourceIndex } from '../src/logic/film.js';
+import { allocateGameData } from '../src/gameData.js';
+import { basis, model } from '../src/board/mat.js';
+import { KEY_STRIDE, samplePose, setupShot, sourceIndex } from '../src/logic/film.js';
+import { roadSurfaceHeight } from '../src/logic/road.js';
 
 const DEG = Math.PI / 180;
 const ASPECT = 16 / 9;
 const CAR = { half: 0.85, height: 1.38, length: 1.95 };
+// the drawn car's wheels in its own axes (board/car.js): front left and right, rear left and right
+const WHEELS = [[-0.76, -1.25], [0.76, -1.25], [-0.76, 1.25], [0.76, 1.25]];
+const wheelBasis = new Float64Array(9), wheelModel = new Float64Array(16);
+
+// The world of film shot `index`: its road and the frame the shot's coordinates live in.
+export function filmWorld(data, index) {
+  const gd = {};
+  allocateGameData(gd, data);
+  gd.seed = 1;
+  setupShot(gd, data, index);
+  return gd;
+}
+
+// Height of each wheel's underside above the road below it, m, for a source key (13 floats, or a row).
+export function wheelGaps(gd, data, pose, out = new Float64Array(4)) {
+  const h = gd.filmAnchorH, s = Math.sin(h), c = Math.cos(h);
+  const x = gd.filmAnchorX + c * pose[7] + s * pose[9], z = gd.filmAnchorZ + s * pose[7] - c * pose[9];
+  const b = basis(wheelBasis, h + pose[10] * DEG, pose[11] * DEG, pose[12] * DEG);
+  const m = model(wheelModel, b, x, gd.filmAnchorY + pose[8], z);
+  for (let k = 0; k < WHEELS.length; k++) {
+    const [wx, wz] = WHEELS[k];
+    out[k] = m[1] * wx + m[9] * wz + m[13] - roadSurfaceHeight(gd, data, m[0] * wx + m[8] * wz + m[12], m[2] * wx + m[10] * wz + m[14]);
+  }
+  return out;
+}
 
 export function loadTrack(index) {
   return JSON.parse(fs.readFileSync(path.join(ROOT, `docs/analysis/shot${index + 1}_track.json`), 'utf8'));

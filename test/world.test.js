@@ -1,0 +1,534 @@
+// World logic: road generator, terrain, scatter, walls and streaming.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import v8 from 'node:v8';
+import vm from 'node:vm';
+import { balance, validate } from '../src/balance.js';
+import { allocateGameData } from '../src/gameData.js';
+import * as E from '../src/enums.js';
+import { initNoise, rand3 } from '../src/logic/rng.js';
+import { ensureRoad, resetRoad, sampleAtS, trackQuery, trackQueryFull, roadSurfaceHeight } from '../src/logic/road.js';
+import { bakeBlock, bakeFarBlock, idAtZ, sampleHeight, terrainHeightAt } from '../src/logic/terrain.js';
+import { emitProps } from '../src/logic/place.js';
+import { placeCar, rebase, tickStream } from '../src/logic/stream.js';
+import { beginWorld, buildWorld, warp } from '../src/logic/logic.js';
+
+const MASK = balance.road.cap - 1;
+const DEG = Math.PI / 180;
+
+function newData(seed) {
+  const gd = {};
+  allocateGameData(gd, balance);
+  gd.seed = seed;
+  return gd;
+}
+
+function world(seed = 1) {
+  const gd = newData(seed);
+  buildWorld(gd, balance);
+  return gd;
+}
+
+// Road, scenery and noise only: no terrain is baked.
+function roadOnly(seed) {
+  const gd = newData(seed);
+  initNoise(gd, balance.terrainSeed);
+  resetRoad(gd, balance);
+  return gd;
+}
+
+// Appends the next instance and keeps the prop queues drained, as a moving car would.
+function grow(gd) {
+  ensureRoad(gd, balance, gd.finalZ - 1);
+  gd.carS = gd.finalS;
+  emitProps(gd, balance);
+}
+
+function prologueEnd(gd) {
+  while (gd.genPrologue < balance.prologue.length) grow(gd);
+  grow(gd); // the next piece completes the last scene
+  return gd.finalS;
+}
+
+// Makes sure the block holding world texel (ix, iz) is baked and current.
+function needTexel(gd, ix, iz) {
+  const bx = ix >> 6, bz = iz >> 6, slot = (bz & 31) * 32 + (bx & 31);
+  if (gd.blockX[slot] !== bx || gd.blockZ[slot] !== bz || gd.blockStale[slot]) bakeBlock(gd, balance, slot, bx, bz);
+}
+
+function bakedHeight(gd, x, z) {
+  const ix = Math.floor(x / 1.5 - 0.5), iz = Math.floor(z / 1.5 - 0.5);
+  needTexel(gd, ix, iz);
+  needTexel(gd, ix + 1, iz);
+  needTexel(gd, ix, iz + 1);
+  needTexel(gd, ix + 1, iz + 1);
+  return sampleHeight(gd, balance, x, z);
+}
+
+// Brute-force distance from (x, z) to the road polyline near that z; also reports the half width there.
+function bruteRoad(gd, x, z, reach = 60) {
+  let best = 1e9, halfW = 3, bestId = -1;
+  for (let id = Math.max(gd.trackTail, idAtZ(gd, balance, z + reach) - 2); id + 1 < gd.trackHead; id++) {
+    const a = id & MASK, b = (id + 1) & MASK;
+    if (gd.trackZ[a] < z - reach) break;
+    const dx = gd.trackX[b] - gd.trackX[a], dz = gd.trackZ[b] - gd.trackZ[a];
+    const t = Math.max(0, Math.min(1, ((x - gd.trackX[a]) * dx + (z - gd.trackZ[a]) * dz) / (dx * dx + dz * dz)));
+    const d = Math.hypot(x - gd.trackX[a] - dx * t, z - gd.trackZ[a] - dz * t);
+    if (d < best) { best = d; halfW = gd.trackHalfW[a]; bestId = id; }
+  }
+  return { d: best, halfW, id: bestId };
+}
+
+test('validate accepts the balance and rejects broken configs', () => {
+  validate(balance);
+  const broken = [
+    (b) => { b.road.cap = 5000; },
+    (b) => { b.recipes[0].road[3][2] += 9; },
+    (b) => { b.recipes[5].road.splice(3, 2); },
+    (b) => { b.recipes[2].keys[0][1] = 99; },
+    (b) => { b.recipes[1].walls[0][0] = 0; },
+    (b) => { b.weights = b.weights.map((w, i) => (i === 0 ? 1 : 0)); },
+    (b) => { b.prologue[1] = E.RC_LINK; },
+    (b) => { b.walls.maxStones = 100; },
+    (b) => { b.terrain.rebaseDist = 10000; },
+    (b) => { b.recipes[8].road = b.recipes[8].road.map((p) => [p[0] + 3, p[1], p[2], p[3], p[4], p[5]]); },
+  ];
+  for (let i = 0; i < broken.length; i++) {
+    const b = structuredClone(balance);
+    broken[i](b);
+    assert.throws(() => validate(b), /balance invalid/, `mutation ${i}`);
+  }
+});
+
+test('road over 60 km and 5 seeds: advances north, stays near the axis, within grade and radius limits', (t) => {
+  let maxX = 0, maxGrade = 0, minRadius = 1e9, maxHead = 0, minY = 1e9, maxY = -1e9;
+  const seen = new Set();
+  for (let seed = 1; seed <= 5; seed++) {
+    const gd = roadOnly(seed);
+    let next = 0, lastZ = 1e9, lastH = 0, lastY = 0;
+    while (next * 2 < 60000) {
+      grow(gd);
+      for (; next < gd.trackHead; next++) {
+        const i = next & MASK, x = gd.trackX[i], z = gd.trackZ[i] + gd.originZ, h = gd.trackHeading[i], y = gd.trackY[i];
+        assert.ok(z < lastZ, `z not monotonic at s=${next * 2} seed ${seed}`);
+        assert.ok(Number.isFinite(x + y + h + gd.trackPitch[i] + gd.trackCurv[i]));
+        if (next > 0) {
+          maxGrade = Math.max(maxGrade, Math.abs(y - lastY) / 2);
+          let d = h - lastH;
+          d -= 2 * Math.PI * Math.round(d / (2 * Math.PI));
+          minRadius = Math.min(minRadius, 2 / Math.max(Math.abs(d), 1e-9));
+        }
+        maxX = Math.max(maxX, Math.abs(x));
+        maxHead = Math.max(maxHead, Math.abs(h));
+        minY = Math.min(minY, y);
+        maxY = Math.max(maxY, y);
+        seen.add(gd.trackRecipe[i]);
+        lastZ = z; lastH = h; lastY = y;
+      }
+      if (gd.trackHead - gd.trackTail > 6000) gd.trackTail = gd.trackHead - 4000;
+    }
+    assert.equal(gd.overflow, 0, `overflow, seed ${seed}`);
+  }
+  t.diagnostic(`max |x| ${maxX.toFixed(0)}  grade ${(maxGrade * 100).toFixed(1)}%  radius ${minRadius.toFixed(1)}  heading ${(maxHead / DEG).toFixed(1)}  y ${minY.toFixed(1)}..${maxY.toFixed(1)}`);
+  assert.ok(maxX < 900, `|x| ${maxX}`);
+  assert.ok(maxGrade <= 0.12, `grade ${maxGrade}`);
+  assert.ok(minRadius >= 18, `radius ${minRadius}`);
+  assert.ok(maxHead <= 75 * DEG, `heading ${maxHead / DEG}`);
+  assert.ok(minY >= balance.road.yMin - 0.1 && maxY <= balance.road.yMax + 0.1, `y ${minY}..${maxY}`);
+  assert.equal(seen.size, E.RC_COUNT, 'every recipe shows up');
+});
+
+test('prologue is unmodified, in order, with the scene heights and the bridge', () => {
+  const gd = roadOnly(3);
+  prologueEnd(gd);
+  const order = [];
+  for (let i = 0; i < gd.finalInst; i++) {
+    if (gd.instRecipe[i] !== E.RC_LINK) {
+      order.push(gd.instRecipe[i]);
+      assert.equal(gd.instMirror[i], 0);
+      assert.equal(gd.instVaried[i], 0);
+    }
+  }
+  assert.deepEqual(order.slice(0, 4), balance.prologue);
+  let bridge = 0;
+  for (let id = 0; id < gd.trackHead; id++) {
+    if (!(gd.trackFlags[id & MASK] & E.TRACK_BRIDGE) || gd.trackRecipe[id & MASK] !== E.RC_B_LAKE_BRIDGE) continue;
+    bridge++;
+    assert.ok(Math.abs(gd.trackY[id & MASK] - 8) < 0.3, 'deck height');
+  }
+  assert.ok(bridge >= 18 && bridge <= 22, `bridge samples ${bridge}`);
+  const moods = Array.from(gd.moodKeyId.slice(0, 5));
+  assert.deepEqual(moods, [E.MOOD_DAWN, E.MOOD_GREY, E.MOOD_STORM, E.MOOD_RAIN, E.MOOD_SUNRISE]);
+});
+
+test('terrain never pokes through the road (prologue + 5 km)', (t) => {
+  const gd = newData(1);
+  beginWorld(gd, balance);
+  const end = prologueEnd(gd) + 5000;
+  while (gd.finalS < end) grow(gd);
+  let worst = -1e9, checked = 0;
+  for (let id = 0; id * 2 < end; id++) {
+    const i = id & MASK;
+    let bridge = false;
+    for (let k = -3; k <= 3; k++) if (gd.trackFlags[(id + k) & MASK] & E.TRACK_BRIDGE) bridge = true;
+    if (bridge) continue;
+    const hw = gd.trackHalfW[i], h = gd.trackHeading[i];
+    const lats = [-hw - 1, -hw, -hw / 2, 0, hw / 2, hw, hw + 1];
+    for (let k = id % 2; k < lats.length; k += 2) { // alternate offsets along the road
+      const lat = lats[k];
+      const x = gd.trackX[i] + Math.cos(h) * lat, z = gd.trackZ[i] + Math.sin(h) * lat;
+      const across = Math.min(1, Math.abs(lat) / hw);
+      const surface = gd.trackY[i] + balance.road.crown * (1 - across * across);
+      const over = bakedHeight(gd, x, z) - surface;
+      if (over > worst) worst = over;
+      checked++;
+    }
+  }
+  t.diagnostic(`${checked} points, closest terrain is ${(-worst).toFixed(3)} m under the road`);
+  assert.ok(worst < 0, `terrain ${worst} m above the road`);
+});
+
+test('lakes are below water at their centres and the road stays dry', () => {
+  let lakes = 0;
+  for (let seed = 1; seed <= 3; seed++) {
+    const gd = roadOnly(seed);
+    let next = 0;
+    while (gd.finalS < 12000) {
+      grow(gd);
+      for (; next < gd.trackHead; next++) assert.ok(gd.trackY[next & MASK] > 1.5);
+    }
+    for (let f = 0; f < Math.min(gd.featHead, balance.features.cap); f++) {
+      if (gd.featType[f] !== E.FEAT_LAKE) continue;
+      if (bruteRoad(gd, gd.featX[f], gd.featZ[f], 80).d < 30) continue;
+      lakes++;
+      assert.ok(terrainHeightAt(gd, balance, gd.featX[f], gd.featZ[f]) < 0, `lake ${f} seed ${seed} is dry`);
+    }
+  }
+  assert.ok(lakes >= 4, `only ${lakes} lakes checked`);
+});
+
+test('no building pad is left standing in a lake', () => {
+  let pads = 0;
+  for (let seed = 1; seed <= 4; seed++) {
+    const gd = roadOnly(seed);
+    while (gd.finalS < 15000) grow(gd);
+    for (let p = 0; p < Math.min(gd.padHead, balance.props.padCap); p++) {
+      // ground just outside the pad's blend must be dry land too
+      const r = gd.padR[p] + balance.props.padBlend + 1;
+      for (let k = 0; k < 8; k++) {
+        const a = k * Math.PI / 4;
+        const h = terrainHeightAt(gd, balance, gd.padX[p] + Math.cos(a) * r, gd.padZ[p] + Math.sin(a) * r);
+        assert.ok(h > 0, `water beside pad ${p}, seed ${seed}`);
+      }
+      pads++;
+    }
+  }
+  assert.ok(pads > 10, `only ${pads} pads`);
+});
+
+test('near and far height windows agree away from the road', (t) => {
+  const gd = world();
+  let worst = 0, checked = 0;
+  for (let gz = -30; gz <= 30; gz++) {
+    for (let gx = -30; gx <= 30; gx++) {
+      const ix = Math.floor(gd.carX / 48) + gx, iz = Math.floor(gd.carZ / 48) + gz;
+      const x = (ix + 0.5) * 48, z = (iz + 0.5) * 48;
+      if (Math.abs(x - gd.carX) > 1400 || Math.abs(z - gd.carZ) > 1400 || bruteRoad(gd, x, z, 140).d < 130) continue;
+      let skip = false;
+      for (let f = 0; f < gd.featHead; f++) {
+        if (gd.featType[f] === E.FEAT_STREAM && Math.hypot(x - gd.featX[f], z - gd.featZ[f]) < gd.featSX[f] + 100) skip = true;
+      }
+      for (let p = 0; p < gd.padHead; p++) if (Math.hypot(x - gd.padX[p], z - gd.padZ[p]) < gd.padR[p] + 8) skip = true;
+      if (skip) continue;
+      const far = gd.heightFar[(iz & 511) * 512 + (ix & 511)];
+      worst = Math.max(worst, Math.abs(far - sampleHeight(gd, balance, x, z)));
+      checked++;
+    }
+  }
+  t.diagnostic(`${checked} points, worst difference ${worst.toFixed(3)} m`);
+  assert.ok(checked > 1000);
+  assert.ok(worst < 1);
+});
+
+test('block edges are seamless: every texel is a pure function of position', () => {
+  const gd = world();
+  const blocks = [];
+  for (let s = 0; s < 3000; s += 170) {
+    sampleAtS(gd, balance, s);
+    blocks.push([Math.floor(gd.qX / 96), Math.floor(gd.qZ / 96)]);
+  }
+  for (let f = 0; f < gd.featHead; f++) blocks.push([Math.floor(gd.featX[f] / 96) + 1, Math.floor(gd.featZ[f] / 96)]);
+  let checked = 0;
+  for (const [bx, bz] of blocks) {
+    const slot = (bz & 31) * 32 + (bx & 31);
+    if (gd.blockX[slot] !== bx || gd.blockZ[slot] !== bz) continue;
+    for (let k = 0; k < 64; k += 3) {
+      for (const [i, j] of [[0, k], [63, k], [k, 0], [k, 63]]) {
+        const ix = bx * 64 + i, iz = bz * 64 + j;
+        const at = (iz & 2047) * 2048 + (ix & 2047);
+        const exact = terrainHeightAt(gd, balance, (ix + 0.5) * 1.5, (iz + 0.5) * 1.5);
+        assert.equal(gd.heightNear[at], Math.fround(exact), `block ${bx},${bz} texel ${i},${j}`);
+        checked++;
+      }
+    }
+    // masks continue across the east edge
+    const next = (bz & 31) * 32 + ((bx + 1) & 31);
+    if (gd.blockX[next] !== bx + 1) continue;
+    for (let j = 0; j < 64; j++) {
+      const row = ((bz * 64 + j) & 2047) * 2048;
+      const a = (row + ((bx * 64 + 63) & 2047)) * 4, b = (row + ((bx * 64 + 64) & 2047)) * 4;
+      assert.ok(Math.abs(gd.maskNear[a] - gd.maskNear[b]) <= 11, 'road distance mask jumps');
+      assert.ok(Math.abs(gd.maskNear[a + 2] - gd.maskNear[b + 2]) <= 70, 'woodland mask jumps');
+    }
+  }
+  assert.ok(checked > 1000);
+});
+
+test('trees keep clear of road, water, pads and cliffs', (t) => {
+  const gd = world();
+  let total = 0;
+  for (const s of [balance.startS, 6500]) {
+    if (s !== balance.startS) warp(gd, balance, s);
+    let closest = 1e9;
+    for (let slot = 0; slot < 1024; slot++) {
+      assert.ok(gd.treeBlockCount[slot] <= E.TREES_PER_BLOCK);
+      for (let k = 0; k < gd.treeBlockCount[slot]; k++) {
+        const i = slot * E.TREES_PER_BLOCK + k;
+        const x = gd.treeX[i], z = gd.treeZ[i], type = gd.treeType[i];
+        total++;
+        assert.ok(type < E.TREE_COUNT && gd.treeScale[i] > 0.3);
+        assert.ok(x >= gd.blockX[slot] * 96 - 0.01 && x <= (gd.blockX[slot] + 1) * 96 + 0.01);
+        assert.ok(gd.treeY[i] > 0.4, 'tree in water');
+        const road = bruteRoad(gd, x, z, 20);
+        const bush = type === E.TREE_JUNIPER || type === E.TREE_GORSE;
+        const margin = road.d - road.halfW - (bush ? balance.trees.bushClear : balance.trees.trunkClear);
+        closest = Math.min(closest, margin);
+        for (let p = 0; p < gd.padHead; p++) assert.ok(Math.hypot(x - gd.padX[p], z - gd.padZ[p]) > gd.padR[p], 'tree on a pad');
+        // (the outermost blocks have no baked neighbour to difference against)
+        const inner = Math.abs(x - gd.carX) < 1400 && Math.abs(z - gd.carZ) < 1400;
+        if (inner && k % 7 === 0) {
+          const gx = (sampleHeight(gd, balance, x + 1.5, z) - sampleHeight(gd, balance, x - 1.5, z)) / 3;
+          const gz = (sampleHeight(gd, balance, x, z + 1.5) - sampleHeight(gd, balance, x, z - 1.5)) / 3;
+          assert.ok(Math.hypot(gx, gz) < 1.2, `tree on a slope of ${Math.hypot(gx, gz)}`);
+        }
+      }
+    }
+    assert.ok(closest >= 0, `tree ${-closest} m inside the road clearance`);
+  }
+  t.diagnostic(`${total} trees`);
+  assert.ok(total > 20000);
+});
+
+test('stones fit their chunk and stand on their wall line', (t) => {
+  const gd = world();
+  const max = balance.walls.maxStones;
+  let stones = 0, fullest = 0, metres = 0;
+  for (let slot = 0; slot < balance.walls.chunks; slot++) {
+    const n = gd.stoneCount[slot], chunk = gd.chunkId[slot];
+    assert.ok(n <= max);
+    fullest = Math.max(fullest, n);
+    if (chunk < 0) continue;
+    for (let id = chunk * 8; id < chunk * 8 + 8; id++) {
+      for (let side = 0; side < 2; side++) if (gd.wallSegStyle[(id & MASK) * 2 + side]) metres += 2;
+    }
+    for (let k = 0; k < n; k++) {
+      const o = (slot * max + k) * 8;
+      const x = gd.stoneData[o], y = gd.stoneData[o + 1], z = gd.stoneData[o + 2];
+      trackQuery(gd, balance, x, z, chunk * 8 + 4);
+      const side = gd.qLat < 0 ? 0 : 1, at = gd.qS / 2;
+      let off = 1e9;
+      for (let id = Math.floor(at) - 1; id <= Math.floor(at) + 2; id++) {
+        const j = (id & MASK) * 2 + side;
+        if (gd.wallSegStyle[j]) off = Math.min(off, Math.abs(Math.abs(gd.qLat) - Math.abs(gd.wallSegLat[j])));
+      }
+      assert.ok(off < 0.45, `stone ${off} m off its wall (s=${gd.qS.toFixed(1)})`);
+      const road = gd.trackY[gd.qIdx & MASK];
+      assert.ok(y > road - 1.2 && y < road + 2.2, `stone at height ${y - road} from the road`);
+      const style = Math.floor(gd.stoneData[o + 7] / 2);
+      assert.ok(style > E.WALL_NONE && style < E.WALL_STYLE_COUNT);
+      stones++;
+    }
+  }
+  t.diagnostic(`${stones} stones, fullest chunk ${fullest}/${max}, ${(stones / metres).toFixed(1)} per metre of wall`);
+  assert.ok(stones > 10000);
+  assert.equal(gd.overflow, 0);
+});
+
+test('same seed gives the same world, another seed differs after the prologue', () => {
+  const a = world(5), b = world(5), c = world(6);
+  const same = (x, y) => Buffer.from(x.buffer).equals(Buffer.from(y.buffer));
+  for (const name of ['trackX', 'trackY', 'trackZ', 'heightNear', 'maskNear', 'heightFar', 'treeX', 'treeType', 'stoneData', 'propX']) {
+    assert.ok(same(a[name], b[name]), name);
+  }
+  for (const gd of [a, c]) while (gd.finalS < 9000) grow(gd);
+  for (let id = 0; id < 1500; id++) assert.equal(a.trackX[id], c.trackX[id], 'prologue differs between seeds');
+  let differ = false;
+  for (let id = 1500; id < 4500; id++) if (Math.abs(a.trackX[id] - c.trackX[id]) > 5) differ = true;
+  assert.ok(differ, 'seeds give the same road');
+});
+
+test('warp gives the same road as driving there', () => {
+  const a = roadOnly(2), b = world(2);
+  while (a.finalS < 9000) grow(a);
+  warp(b, balance, 7000);
+  assert.ok(Math.abs(b.carS - 7000) < 0.01);
+  sampleAtS(b, balance, 7000);
+  const x = b.qX, z = b.qZ + b.originZ;
+  sampleAtS(a, balance, 7000);
+  assert.ok(Math.abs(a.qX - x) < 0.01 && Math.abs(a.qZ + a.originZ - z) < 0.01);
+  warp(b, balance, 100);
+  assert.equal(b.carS, 100);
+  assert.equal(b.trackTail, 0);
+});
+
+test('trackQuery agrees with brute force; roadSurfaceHeight follows the deck', () => {
+  const gd = world();
+  for (let k = 0; k < 600; k++) {
+    const id = 50 + Math.floor(rand3(9, k, 1) * 1500), i = id & MASK;
+    const h = gd.trackHeading[i], lat = (rand3(9, k, 2) - 0.5) * 30;
+    const x = gd.trackX[i] + Math.cos(h) * lat, z = gd.trackZ[i] + Math.sin(h) * lat;
+    const brute = bruteRoad(gd, x, z, 80);
+    const hint = k % 10 === 0 ? 0 : id + Math.floor((rand3(9, k, 3) - 0.5) * 120);
+    trackQuery(gd, balance, x, z, hint);
+    assert.ok(Math.abs(gd.qDist - brute.d) < 1e-3, `query ${gd.qDist} brute ${brute.d} (point ${k})`);
+    assert.ok(Math.abs(Math.abs(gd.qLat) - brute.d) < 0.05);
+    assert.equal(Math.sign(gd.qLat) || 1, brute.d < 0.01 ? Math.sign(gd.qLat) || 1 : Math.sign(lat));
+    trackQueryFull(gd, balance, x, z);
+    assert.ok(Math.abs(gd.qDist - brute.d) < 1e-3);
+  }
+  for (let id = 100; id < 1500; id += 37) {
+    const i = id & MASK;
+    const y = roadSurfaceHeight(gd, balance, gd.trackX[i], gd.trackZ[i]);
+    assert.ok(Math.abs(y - gd.trackY[i] - balance.road.crown) < 0.01, `surface at ${id * 2}`);
+  }
+});
+
+test('rebase moves positions without changing any height', () => {
+  const gd = world();
+  const points = [], before = [];
+  for (let k = 0; k < 300; k++) {
+    const x = gd.carX + (rand3(4, k, 1) - 0.5) * (k < 200 ? 1800 : 9000);
+    const z = gd.carZ + (rand3(4, k, 2) - 0.5) * (k < 200 ? 1800 : 9000);
+    points.push([x, z]);
+    before.push(sampleHeight(gd, balance, x, z), terrainHeightAt(gd, balance, x, z));
+  }
+  const carZ = gd.carZ, originZ = gd.originZ;
+  rebase(gd, balance, 12288);
+  assert.equal(gd.carZ, carZ + 12288);
+  assert.equal(gd.originZ, originZ - 12288);
+  points.forEach(([x, z], k) => {
+    assert.ok(Math.abs(sampleHeight(gd, balance, x, z + 12288) - before[k * 2]) < 0.01, `sampled ${k}`);
+    assert.ok(Math.abs(terrainHeightAt(gd, balance, x, z + 12288) - before[k * 2 + 1]) < 0.01, `exact ${k}`);
+  });
+  compareRebake(gd);
+});
+
+// Re-bakes the near and far blocks under the car and expects the same heights.
+function compareRebake(gd) {
+  const bx = Math.floor(gd.carX / 96), bz = Math.floor(gd.carZ / 96), slot = (bz & 31) * 32 + (bx & 31);
+  assert.equal(gd.blockX[slot], bx);
+  assert.equal(gd.blockZ[slot], bz);
+  const rows = [];
+  for (let j = 0; j < 64; j++) {
+    const row = ((bz * 64 + j) & 2047) * 2048 + ((bx * 64) & 2047);
+    rows.push(gd.heightNear.slice(row, row + 64));
+  }
+  bakeBlock(gd, balance, slot, bx, bz);
+  for (let j = 0; j < 64; j++) {
+    const row = ((bz * 64 + j) & 2047) * 2048 + ((bx * 64) & 2047);
+    for (let i = 0; i < 64; i++) assert.ok(Math.abs(gd.heightNear[row + i] - rows[j][i]) < 0.01, 'near height changed');
+  }
+  const fx = Math.floor(gd.carX / 1536), fz = Math.floor(gd.carZ / 1536), far = (fz & 15) * 16 + (fx & 15);
+  if (gd.farBlockX[far] !== fx || gd.farBlockZ[far] !== fz || gd.farBlockStale[far]) return;
+  const copy = gd.heightFar.slice();
+  bakeFarBlock(gd, balance, far, fx, fz);
+  for (let i = 0; i < copy.length; i++) assert.ok(Math.abs(gd.heightFar[i] - copy[i]) < 0.01, 'far height changed');
+}
+
+test('streaming: 30 km at 45 m/s with rebases, nothing near is ever stale', (t) => {
+  const gd = world();
+  const start = gd.carS, step = 45 / 60, max = balance.walls.maxStones;
+  let ticks = 0, rebases = 0, props = 0;
+  for (let s = start; s < start + 30000; s += step, ticks++) {
+    placeCar(gd, balance, s);
+    tickStream(gd, balance);
+    const cx = gd.carX, cz = gd.carZ;
+    for (let bz = Math.floor((cz - 1100) / 96); bz <= Math.floor((cz + 1100) / 96); bz++) {
+      const dz = Math.max(bz * 96 - cz, 0, cz - (bz + 1) * 96);
+      for (let bx = Math.floor((cx - 1100) / 96); bx <= Math.floor((cx + 1100) / 96); bx++) {
+        const dx = Math.max(bx * 96 - cx, 0, cx - (bx + 1) * 96);
+        if (dx * dx + dz * dz > 1100 * 1100) continue;
+        const slot = (bz & 31) * 32 + (bx & 31);
+        if (gd.blockX[slot] !== bx || gd.blockZ[slot] !== bz || gd.blockStale[slot]) {
+          assert.fail(`stale block ${Math.sqrt(dx * dx + dz * dz).toFixed(0)} m away at s=${s.toFixed(0)}`);
+        }
+      }
+    }
+    for (let c = Math.max(0, Math.floor((s - 100) / 16)); c <= Math.floor((s + 600) / 16); c++) {
+      if (gd.chunkId[c & 127] !== c) assert.fail(`wall chunk missing at ${c * 16 - s} m, s=${s.toFixed(0)}`);
+    }
+    if (ticks % 60 === 0) {
+      for (let dz = -3; dz <= 3; dz++) {
+        for (let dx = -3; dx <= 3; dx++) {
+          const bx = Math.floor(cx / 1536) + dx, bz = Math.floor(cz / 1536) + dz, slot = (bz & 15) * 16 + (bx & 15);
+          assert.ok(gd.farBlockX[slot] === bx && gd.farBlockZ[slot] === bz, `far block missing at s=${s.toFixed(0)}`);
+        }
+      }
+      for (let c = 0; c < balance.walls.chunks; c++) assert.ok(gd.stoneCount[c] <= max);
+      assert.ok(Number.isFinite(cx + cz + gd.carY));
+      assert.ok(Math.abs(cz) <= balance.terrain.rebaseDist + 1);
+      assert.ok(gd.propHead - gd.propTail <= balance.props.cap);
+      assert.ok(gd.trackHead - gd.trackTail <= balance.road.cap);
+      assert.equal(gd.overflow, 0);
+      props = Math.max(props, gd.propHead - gd.propTail);
+    }
+    if (ticks % 4000 === 0) {
+      assert.ok(gd.heightNear.every(Number.isFinite) && gd.heightFar.every(Number.isFinite), 'NaN height');
+      assert.ok(gd.stoneData.every(Number.isFinite) && gd.treeX.every(Number.isFinite) && gd.propY.every(Number.isFinite));
+    }
+    if (gd.rebaseCount !== rebases) {
+      rebases = gd.rebaseCount;
+      compareRebake(gd);
+    }
+  }
+  t.diagnostic(`${ticks} ticks, ${rebases} rebases, ${gd.instHead} road pieces, up to ${props} live props`);
+  assert.ok(rebases >= 1);
+});
+
+test('tickStream allocates next to nothing', (t) => {
+  v8.setFlagsFromString('--expose-gc');
+  const gc = vm.runInNewContext('gc');
+  const gd = world();
+  let s = gd.carS;
+  const drive = () => {
+    s += 0.75;
+    placeCar(gd, balance, s);
+    tickStream(gd, balance);
+  };
+  for (let i = 0; i < 6000; i++) drive();
+  // retained: what survives a collection
+  gc();
+  const kept = process.memoryUsage().heapUsed;
+  for (let i = 0; i < 2000; i++) drive();
+  gc();
+  const retained = process.memoryUsage().heapUsed - kept;
+  // garbage: heap growth between collections while driving, then while parked. Nothing here allocates
+  // objects; the few KB per driving tick are V8 boxing doubles at calls it does not inline.
+  const garbage = (step) => {
+    let sum = 0, last = process.memoryUsage().heapUsed;
+    for (let i = 0; i < 2000; i++) {
+      step();
+      const now = process.memoryUsage().heapUsed;
+      if (now > last) sum += now - last;
+      last = now;
+    }
+    return sum / 2000;
+  };
+  const moving = garbage(drive);
+  for (let i = 0; i < 3000; i++) tickStream(gd, balance);
+  const parked = garbage(() => tickStream(gd, balance));
+  t.diagnostic(`retained ${(retained / 1024).toFixed(0)} KB over 2000 ticks; per tick ${(moving / 1024).toFixed(1)} KB driving, ${parked.toFixed(0)} B parked`);
+  assert.ok(retained < 512 * 1024, `retained ${retained}`);
+  assert.ok(moving < 8 * 1024, `driving garbage ${moving} B/tick`);
+  assert.ok(parked < 1024, `parked garbage ${parked} B/tick`);
+});

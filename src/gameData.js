@@ -1,0 +1,253 @@
+// Every TypedArray the game will ever use, created once. No methods; logic/ is the only writer.
+import { MOOD_COUNT, RC_COUNT, SURF_STRIDE } from './enums.js';
+
+const NO_BLOCK = -2147483648;
+
+export function allocateGameData(gd, balance) {
+  const rc = balance.road.cap, t = balance.terrain, w = balance.walls, p = balance.props, f = balance.features;
+  const nodes = balance.road.nodeCap, inst = balance.road.instCap;
+  gd.seed = balance.defaultSeed;
+  gd.originZ = 0; // absolute z = local z + originZ (changes only on rebase)
+  gd.rebaseCount = 0; // renderer: refresh world-space instance data when this changes
+  gd.time = 0;
+  gd.overflow = 0; // counts ring capacity violations; stays 0 in a healthy run
+
+  // noise tables
+  gd.noisePerm = new Uint16Array(2048);
+  gd.noiseGX = new Float64Array(1024);
+  gd.noiseGZ = new Float64Array(1024);
+
+  // recipes compiled to turtle lists (entry k of a recipe is its k-th road point)
+  let points = 0;
+  for (let i = 0; i < balance.recipes.length; i++) points += balance.recipes[i].road.length;
+  gd.rcStart = new Int32Array(RC_COUNT);
+  gd.rcCount = new Int32Array(RC_COUNT);
+  gd.rcLen = new Float64Array(points);    // length of the segment ending at this point
+  gd.rcTurn = new Float64Array(points);   // heading change before that segment, rad
+  gd.rcLocal = new Float64Array(points);  // cumulative length from the first point
+  gd.rcHead0 = new Float64Array(RC_COUNT); // heading of the first chord in the anchor frame
+  gd.rcAnchorS = new Float64Array(RC_COUNT);
+  gd.rcMinRel = new Float64Array(RC_COUNT);
+  gd.rcMaxRel = new Float64Array(RC_COUNT);
+  gd.rcNetTurn = new Float64Array(RC_COUNT);
+  gd.rcMinY = new Float64Array(RC_COUNT);
+  gd.rcMaxY = new Float64Array(RC_COUNT);
+
+  // generator
+  gd.genX = 0; gd.genY = 0; gd.genZ = 0; gd.genHeading = 0;
+  gd.genChoice = 0; gd.genPrologue = 0; gd.genLast = -1;
+  gd.nextRecipe = -1; gd.nextMirror = 0; gd.nextTurnScale = 1; gd.nextLenScale = 1; gd.nextYOff = 0;
+  gd.nextHeading = 0; gd.predReach = 0; // wanted entry heading; scratch of the route prediction
+  gd.nodeHead = 0; gd.rsNode = 0; gd.rsArc = 0; gd.instHead = 0; gd.finalInst = 0;
+  gd.finalZ = 0; gd.finalS = 0; // end of the road whose scenery is complete
+  gd.nodeX = new Float64Array(nodes);
+  gd.nodeZ = new Float64Array(nodes);
+  gd.nodeY = new Float64Array(nodes);
+  gd.nodeHalfW = new Float64Array(nodes);
+  gd.nodeBankL = new Float64Array(nodes);
+  gd.nodeBankR = new Float64Array(nodes);
+  gd.nodeLocal = new Float64Array(nodes); // unscaled recipe-local s of this point
+  gd.nodeInst = new Int32Array(nodes);    // instance of the segment ending here
+  gd.nodeS = new Float64Array(nodes);     // world s, filled while resampling
+  gd.arcTab = new Float64Array(256);      // arc length table of the segment being resampled
+  gd.instRecipe = new Int32Array(inst);
+  gd.instMirror = new Uint8Array(inst);
+  gd.instVaried = new Uint8Array(inst);
+  gd.instNode0 = new Int32Array(inst);
+  gd.instNode1 = new Int32Array(inst);
+  gd.instSeed = new Uint32Array(inst);
+  gd.instMood = new Int32Array(inst);
+  gd.instAnchorX = new Float64Array(inst);
+  gd.instAnchorZ = new Float64Array(inst);
+  gd.instHeading = new Float64Array(inst); // world heading of the anchor frame's +z
+  // surface blend state: wet, puddle, dirt, dash, dry, grassL, grassR
+  gd.surfFrom = new Float64Array(7);
+  gd.surfTo = new Float64Array(7);
+  gd.surfCur = new Float64Array(7);
+  gd.surfKey = -1; gd.surfS = 0;
+
+  // road samples every 2 m, id & (cap - 1)
+  gd.trackHead = 0; gd.trackTail = 0;
+  gd.trackX = new Float32Array(rc);
+  gd.trackY = new Float32Array(rc);
+  gd.trackZ = new Float32Array(rc);
+  gd.trackHeading = new Float32Array(rc);
+  gd.trackPitch = new Float32Array(rc);
+  gd.trackHalfW = new Float32Array(rc);
+  gd.trackCurv = new Float32Array(rc);
+  gd.trackS = new Float64Array(rc);
+  gd.trackRecipe = new Uint8Array(rc);
+  gd.trackFlags = new Uint8Array(rc);
+  gd.trackLimL = new Float32Array(rc); // drivable distance left of the centreline (positive)
+  gd.trackLimR = new Float32Array(rc);
+  gd.trackSurf = new Float32Array(rc * SURF_STRIDE);
+  gd.trackBankL = new Float32Array(rc);
+  gd.trackBankR = new Float32Array(rc);
+  gd.trackDry = new Float32Array(rc);
+  gd.trackGrassL = new Float32Array(rc);
+  gd.trackGrassR = new Float32Array(rc);
+  // query results (trackQuery, sampleAtS)
+  gd.qIdx = 0; gd.qS = 0; gd.qLat = 0; gd.qHeading = 0; gd.qDist = 0;
+  gd.qX = 0; gd.qY = 0; gd.qZ = 0; gd.qPitch = 0; gd.qHalfW = 0;
+
+  // terrain windows
+  gd.heightNear = new Float32Array(t.nearSize * t.nearSize);
+  gd.maskNear = new Uint8Array(t.nearSize * t.nearSize * 4);
+  gd.heightFar = new Float32Array(t.farSize * t.farSize);
+  gd.blockX = new Int32Array(1024).fill(NO_BLOCK);
+  gd.blockZ = new Int32Array(1024).fill(NO_BLOCK);
+  gd.blockDirty = new Uint8Array(1024);
+  gd.blockStale = new Uint8Array(1024);
+  gd.blockMinY = new Float32Array(1024);
+  gd.blockMaxY = new Float32Array(1024);
+  gd.farBlockX = new Int32Array(256).fill(NO_BLOCK);
+  gd.farBlockZ = new Int32Array(256).fill(NO_BLOCK);
+  gd.farBlockDirty = new Uint8Array(256);
+  gd.farBlockStale = new Uint8Array(256);
+  gd.farBlockMinY = new Float32Array(256);
+  gd.farBlockMaxY = new Float32Array(256);
+
+  // scratch for terrain evaluation: one block plus a 1-texel apron
+  const e = (t.blockTexels + 2) * (t.blockTexels + 2);
+  gd.eH = new Float64Array(e);
+  gd.eW = new Float64Array(e);
+  gd.eWY = new Float64Array(e);
+  gd.eWSlope = new Float64Array(e);
+  gd.eWHW = new Float64Array(e);
+  gd.eWDry = new Float64Array(e);
+  gd.eWGrass = new Float64Array(e);
+  gd.eD2 = new Float64Array(e);
+  gd.eNearY = new Float64Array(e);
+  gd.eNearHW = new Float64Array(e);
+  gd.eBridgeD2 = new Float64Array(e);
+  gd.eBridgeY = new Float64Array(e);
+  gd.eDist = new Float64Array(e);   // result: distance to the road centreline (capped)
+  gd.eHW = new Float64Array(e);     // result: half width of that road
+  gd.eKeep = new Float64Array(e);    // how much water may carve here (0 next to the road)
+  // noise fields of the grid being evaluated
+  gd.nA = new Float64Array(e);
+  gd.nBump = new Float64Array(e);
+  gd.nShore = new Float64Array(e);
+  gd.nRipple = new Float64Array(e);
+  gd.nBroad = new Float64Array(e);
+  gd.nFine = new Float64Array(e);
+  gd.nGrass = new Float64Array(e);
+  gd.nBlob = new Float64Array(e);
+  gd.nOne = new Float64Array(1);
+  gd.eWood = new Float64Array(17 * 17);    // woodland density on a 6 m lattice over the block
+  gd.eConifer = new Float64Array(17 * 17);
+  gd.ovFeat = new Int32Array(f.cap);
+  gd.ovPad = new Int32Array(p.padCap);
+  gd.ovVeg = new Int32Array(f.vegCap);
+  gd.ovFeatN = 0; gd.ovPadN = 0; gd.ovVegN = 0;
+
+  // trees per block slot
+  const trees = 1024 * balance.trees.perBlock;
+  gd.treeX = new Float32Array(trees);
+  gd.treeY = new Float32Array(trees);
+  gd.treeZ = new Float32Array(trees);
+  gd.treeScale = new Float32Array(trees);
+  gd.treeRot = new Float32Array(trees);
+  gd.treeTint = new Float32Array(trees);
+  gd.treeType = new Uint8Array(trees);
+  gd.treeBlockCount = new Uint8Array(1024);
+
+  // walls
+  gd.stoneData = new Float32Array(w.chunks * w.maxStones * 8);
+  gd.stoneCount = new Int32Array(w.chunks);
+  gd.chunkId = new Int32Array(w.chunks).fill(-1);
+  gd.chunkDirty = new Uint8Array(w.chunks);
+  gd.wallSegLat = new Float32Array(rc * 2);  // per sample and side (0 left, 1 right)
+  gd.wallSegH = new Float32Array(rc * 2);
+  gd.wallSegStyle = new Uint8Array(rc * 2);
+  gd.wallGround = new Float64Array(w.chunkLen + 1);
+  gd.wallX = 0; gd.wallZ = 0; gd.wallHeading = 0;
+
+  // props: a pending queue (filled when a recipe is finished) feeds the visible ring near the car
+  gd.propHead = 0; gd.propTail = 0;
+  gd.propX = new Float32Array(p.cap);
+  gd.propY = new Float32Array(p.cap);
+  gd.propZ = new Float32Array(p.cap);
+  gd.propYaw = new Float32Array(p.cap);
+  gd.propScale = new Float32Array(p.cap);
+  gd.propType = new Uint8Array(p.cap);
+  gd.propS = new Float64Array(p.cap);
+  gd.pendHead = 0; gd.pendTail = 0;
+  gd.pendX = new Float64Array(p.pendingCap);
+  gd.pendY = new Float64Array(p.pendingCap);
+  gd.pendZ = new Float64Array(p.pendingCap);
+  gd.pendYaw = new Float64Array(p.pendingCap);
+  gd.pendScale = new Float64Array(p.pendingCap);
+  gd.pendType = new Uint8Array(p.pendingCap);
+  gd.pendS = new Float64Array(p.pendingCap);
+  gd.wireHead = 0; gd.wireTail = 0;
+  gd.wireData = new Float32Array(p.wireCap * 6);
+  gd.wireS = new Float64Array(p.wireCap);
+  gd.pwireHead = 0; gd.pwireTail = 0;
+  gd.pwireData = new Float64Array(p.wireCap * 6);
+  gd.pwireS = new Float64Array(p.wireCap);
+  gd.padHead = 0;
+  gd.padX = new Float64Array(p.padCap);
+  gd.padZ = new Float64Array(p.padCap);
+  gd.padY = new Float64Array(p.padCap);
+  gd.padR = new Float64Array(p.padCap);
+
+  // terrain features and vegetation patches (world space)
+  gd.featHead = 0;
+  gd.featType = new Uint8Array(f.cap);
+  gd.featX = new Float64Array(f.cap);
+  gd.featZ = new Float64Array(f.cap);
+  gd.featH = new Float64Array(f.cap);
+  gd.featSX = new Float64Array(f.cap);
+  gd.featSZ = new Float64Array(f.cap);
+  gd.featRot = new Float64Array(f.cap);
+  gd.vegHead = 0;
+  gd.vegKind = new Uint8Array(f.vegCap);
+  gd.vegX = new Float64Array(f.vegCap);
+  gd.vegZ = new Float64Array(f.vegCap);
+  gd.vegR = new Float64Array(f.vegCap);
+  gd.vegDensity = new Float64Array(f.vegCap); // blob density, or scale of a single tree
+  gd.vegType = new Uint8Array(f.vegCap);      // mix for blobs, species for single trees
+  gd.vegKey = new Uint32Array(f.vegCap);      // stable hash seed
+  gd.ptX = 0; gd.ptZ = 0; gd.ptRot = 0; gd.ptS = 0; // placement scratch
+
+  gd.moodKeyHead = 0;
+  gd.moodKeyS = new Float64Array(f.moodCap);
+  gd.moodKeyId = new Uint8Array(f.moodCap);
+  gd.moodKeySunAz = new Float32Array(f.moodCap);
+
+  // car and input (driven by the driving task)
+  gd.carX = 0; gd.carY = 0; gd.carZ = 0; gd.carHeading = 0; gd.carPitch = 0; gd.carRoll = 0;
+  gd.carSpeed = 0; gd.carLatV = 0; gd.carYawRate = 0; gd.carSteer = 0; gd.carThrottle = 0; gd.carBrake = 0;
+  gd.carRpm = 0; gd.carGear = 1; gd.carS = 0; gd.carLat = 0; gd.carTrackIdx = 0; gd.carSlip = 0;
+  gd.wheelSpin = new Float32Array(balance.car.wheels);
+  gd.wheelSteer = new Float32Array(balance.car.wheels);
+  gd.wheelY = new Float32Array(balance.car.wheels);
+  gd.wheelSlip = new Float32Array(balance.car.wheels);
+  gd.wheelWater = new Float32Array(balance.car.wheels);
+  gd.inThrottle = 0; gd.inBrake = 0; gd.inSteer = 0; gd.inHandbrake = 0; gd.autopilot = 0;
+
+  gd.mood = new Float32Array(MOOD_COUNT);
+  gd.boltPts = new Float32Array(balance.boltPoints * 3);
+  gd.boltCount = 0; gd.flash = 0; gd.thunderT = 0;
+  gd.camX = 0; gd.camY = 0; gd.camZ = 0; gd.camYaw = 0; gd.camPitch = 0; gd.camRoll = 0; gd.camFov = 1; gd.camMode = 0;
+
+  const n = balance.particles;
+  gd.partCount = 0;
+  gd.partX = new Float32Array(n);
+  gd.partY = new Float32Array(n);
+  gd.partZ = new Float32Array(n);
+  gd.partVX = new Float32Array(n);
+  gd.partVY = new Float32Array(n);
+  gd.partVZ = new Float32Array(n);
+  gd.partLife = new Float32Array(n);
+  gd.partMaxLife = new Float32Array(n);
+  gd.partSize = new Float32Array(n);
+  gd.partKind = new Uint8Array(n);
+  gd.partSeed = new Float32Array(n);
+  gd.birdCount = 0;
+  gd.birdX = new Float32Array(balance.birds);
+  gd.birdY = new Float32Array(balance.birds);
+  gd.birdZ = new Float32Array(balance.birds);
+  gd.birdPhase = new Float32Array(balance.birds);
+}

@@ -1,0 +1,189 @@
+// Static configuration. Never mutated after load.
+import { recipes } from './recipes.js';
+import {
+  MOOD_COUNT, MIX_COUNT, TREE_COUNT, TREES_PER_BLOCK, WALL_STYLE_COUNT, PROP_COUNT, RC_COUNT, RC_LINK,
+  RC_A_DAWN, RC_B_LAKE_BRIDGE, RC_D_RIDGE, RC_E_VILLAGE,
+} from './enums.js';
+
+export const balance = {
+  defaultSeed: 1,
+  terrainSeed: 7, // fixed, so the authored scenes look the same whatever the world seed
+  startS: 150,    // car start on the first recipe
+
+  road: {
+    step: 2,            // sample spacing, m of arc
+    cap: 8192,          // sample ring
+    nodeCap: 2048,
+    instCap: 16,
+    // limit on node headings; the spline overshoots a degree or so, keeping the road within 72
+    maxHeadingDeg: 70,
+    minRadius: 18,
+    yMin: 6, yMax: 75,
+    linkGrade: 0.06,    // planned grade of link roads; the spline peaks about 1.33x higher
+    linkRadius: 90,
+    linkMin: 60,
+    crown: 0.05,
+    ahead: 2600,        // axis distance of finished road ahead of the car
+    behind: 1800,       // samples further behind than this are retired
+    surfBlend: 40,
+  },
+
+  terrain: {
+    texel: 1.5, nearSize: 2048, blockTexels: 64,
+    farTexel: 48, farSize: 512, farBlockTexels: 32,
+    rebaseDist: 12288,
+    conformReach: 115,
+  },
+
+  // [prologue order, desired world heading at each anchor in degrees]
+  prologue: [RC_A_DAWN, RC_B_LAKE_BRIDGE, RC_D_RIDGE, RC_E_VILLAGE],
+  prologueHeadingDeg: [0, 8, -4, 0],
+  // minimum link length before each entry; B is pushed past the far ridge of scene A
+  prologueLinkMin: [0, 900, 0, 0],
+  // procedural pick weights, indexed by recipe id
+  weights: [0.8, 0.8, 1, 0.6, 1, 1.2, 1.2, 0.8, 1.2],
+  variation: {
+    turnScaleMin: 0.75, turnScaleMax: 1.3,
+    lenScaleMin: 0.85, lenScaleMax: 1.25,
+    yJitter: 8,
+    headingPullDeg: 45, headingPullX: 400,
+    comfortX: 450, lookAhead: 400, // recipes are chosen to stay within comfortX of the axis
+    propJitter: 0.6,
+  },
+
+  // [oak, birch, spruce, juniper, gorse, hawthorn]
+  treeMixes: [
+    [0.45, 0.2, 0, 0, 0, 0.35],
+    [0, 0, 1, 0, 0, 0],
+    [0, 0, 0, 0.5, 0.5, 0],
+    [0, 0.8, 0, 0, 0, 0.2],
+    [0.9, 0, 0, 0, 0, 0.1],
+    [0.3, 0.2, 0.3, 0, 0, 0.2],
+  ],
+  trees: {
+    perBlock: TREES_PER_BLOCK,
+    woodThreshold: 0.115, // fbm level above which hills are wooded (about 38% cover)
+    farDist: 150,        // blocks further from the road use fewer, larger trees
+    trunkClear: 5, bushClear: 2.6,
+  },
+
+  walls: {
+    chunkLen: 16, chunks: 128, chunksBehind: 24,
+    maxStones: 1536,
+    offset: 1.9, parapetOffset: 0.35,
+    // indexed by wall style; 0 = none
+    height: [0, 1.05, 1.35, 0.8, 1.05, 1.0],
+    // slightly coarser than 0.17 / 0.22-0.42 so a wall stays near 25 stones per metre
+    course: 0.2, stoneMin: 0.25, stoneMax: 0.45, thick: 0.45,
+    copeLen: 0.14, copeHeight: 0.28, copeSpacing: 0.2,
+    merlonHeight: 0.45, merlonSpacing: 1.3, merlonLen: 0.62,
+    limitMargin: 0.95, openLimit: 9,
+  },
+
+  fence: { offset: 2.6, spacing: 2.6 },
+
+  props: {
+    cap: 1024, pendingCap: 4096, wireCap: 512, padCap: 256,
+    ahead: 1600, behind: 600,
+    padBlend: 6,
+    // flat pad radius per prop type, 0 = none
+    padRadius: [0, 0, 0, 0, 0, 10, 6, 7.5, 9, 0, 0, 0, 0, 1.5, 0, 0],
+    poleHeight: 8, wireHeight: 7.6, wireSpread: 0.65, eaveHeight: 4.4,
+  },
+
+  features: { cap: 256, vegCap: 512, moodCap: 256 },
+
+  car: { wheels: 4 },
+  particles: 4096,
+  birds: 32,
+  boltPoints: 128,
+
+  recipes,
+};
+
+function isPow2(n) {
+  return n > 0 && (n & (n - 1)) === 0;
+}
+
+function checkRecipe(b, r, i, errs) {
+  const bad = (msg) => errs.push(`recipe ${i} ${r.name}: ${msg}`);
+  if (i !== RC_LINK) {
+    const road = r.road;
+    if (road.length < 4) { bad('needs at least 4 road points'); return; }
+    let head0 = 0, prev = 0, lo = 0, hi = 0, hasAnchor = false;
+    for (let k = 0; k < road.length; k++) {
+      const p = road[k];
+      if (p.length !== 6 || !p.every(Number.isFinite)) { bad(`point ${k} malformed`); return; }
+      if (Math.hypot(p[0], p[1]) < 0.5) hasAnchor = true;
+      if (p[2] < b.road.yMin || p[2] > b.road.yMax) bad(`point ${k} height ${p[2]} outside limits`);
+      if (p[3] < 1.5 || p[3] > 6) bad(`point ${k} half width ${p[3]}`);
+      if (Math.abs(p[4]) > 0.8 || Math.abs(p[5]) > 0.8) bad(`point ${k} bank too steep`);
+      if (k === 0) continue;
+      const q = road[k - 1];
+      const len = Math.hypot(p[0] - q[0], p[1] - q[1]);
+      if (len < 10 || len > 32) bad(`segment ${k} length ${len.toFixed(1)} outside 10..32`);
+      if (Math.abs(p[2] - q[2]) / len > 0.08) bad(`segment ${k} grade above 8%`);
+      const h = Math.atan2(p[0] - q[0], p[1] - q[1]) * 180 / Math.PI;
+      if (k === 1) head0 = h;
+      let turn = h - head0 - prev;
+      turn -= 360 * Math.round(turn / 360);
+      if (Math.abs(turn) > 35) bad(`segment ${k} turns ${turn.toFixed(0)} deg at once`);
+      prev += turn;
+      lo = Math.min(lo, prev);
+      hi = Math.max(hi, prev);
+    }
+    if (hi - lo > 2 * b.road.maxHeadingDeg - 4) bad('heading range does not fit the heading limit');
+    if (!hasAnchor) bad('no road point at the anchor');
+  }
+  if (!r.keys.length) bad('no keys');
+  for (let k = 0; k < r.keys.length; k++) {
+    const key = r.keys[k];
+    if (key.length !== 8) bad(`key ${k} needs 8 values`);
+    if (!(key[1] >= 0 && key[1] < MOOD_COUNT)) bad(`key ${k} mood`);
+    if (k > 0 && key[0] <= r.keys[k - 1][0]) bad('keys not sorted by s');
+  }
+  for (const w of r.walls) {
+    if (Math.abs(w[0]) !== 1 || !(w[1] < w[2]) || !(w[3] > 0 && w[3] < WALL_STYLE_COUNT)) bad(`wall ${w}`);
+  }
+  for (const f of r.fences) if (Math.abs(f[0]) !== 1 || !(f[1] < f[2])) bad(`fence ${f}`);
+  for (const p of r.props) if (p.length !== 6 || !(p[0] >= 0 && p[0] < PROP_COUNT) || (p[1] !== 0 && p[1] !== 1)) bad(`prop ${p}`);
+  for (const h of r.hills) if (!(h[3] > 0 && h[4] > 0)) bad(`hill ${h}`);
+  for (const l of r.lakes) if (!(l[2] > 0 && l[3] > 0)) bad(`lake ${l}`);
+  for (const v of r.blobs) if (!(v[2] > 0 && v[3] > 0 && v[4] >= 0 && v[4] < MIX_COUNT)) bad(`blob ${v}`);
+  for (const t of r.trees) if (!(t[2] >= 0 && t[2] < TREE_COUNT && t[3] > 0)) bad(`tree ${t}`);
+  for (const [mood, weight] of r.procMoods) if (!(mood >= 0 && mood < MOOD_COUNT && weight > 0)) bad('procMoods');
+  if (i !== RC_LINK && !r.procMoods.length) bad('needs procMoods');
+}
+
+// Author-time check; runtime logic then trusts balance completely. Throws with every problem found.
+export function validate(b) {
+  const errs = [];
+  const t = b.terrain;
+  for (const [name, n] of [['road.cap', b.road.cap], ['road.nodeCap', b.road.nodeCap], ['road.instCap', b.road.instCap],
+    ['walls.chunks', b.walls.chunks], ['props.cap', b.props.cap], ['props.pendingCap', b.props.pendingCap],
+    ['props.wireCap', b.props.wireCap], ['props.padCap', b.props.padCap], ['features.cap', b.features.cap],
+    ['features.vegCap', b.features.vegCap], ['features.moodCap', b.features.moodCap],
+    ['terrain.nearSize', t.nearSize], ['terrain.farSize', t.farSize]]) {
+    if (!isPow2(n)) errs.push(`${name} must be a power of two`);
+  }
+  if (t.blockTexels * 32 !== t.nearSize) errs.push('near window must be 32 blocks wide');
+  if (t.farBlockTexels * 16 !== t.farSize) errs.push('far window must be 16 blocks wide');
+  if (t.rebaseDist % (t.nearSize * t.texel) !== 0) errs.push('rebaseDist must be a multiple of the near window');
+  if (t.rebaseDist * 2 !== t.farSize * t.farTexel) errs.push('rebaseDist must be half the far window');
+  if (b.road.step !== 2) errs.push('road.step must be 2');
+  if (b.road.ahead < 1900) errs.push('road.ahead must be at least 1900');
+  if (b.road.cap * b.road.step < b.road.ahead + b.road.behind + 4000) errs.push('road ring too small');
+  if (b.trees.perBlock !== TREES_PER_BLOCK) errs.push('trees.perBlock must match TREES_PER_BLOCK');
+  if (b.walls.height.length !== WALL_STYLE_COUNT) errs.push('walls.height needs one entry per style');
+  if (b.walls.maxStones < 1280) errs.push('walls.maxStones too small for two tall walls');
+  if (b.props.padRadius.length !== PROP_COUNT) errs.push('props.padRadius needs one entry per prop type');
+  if (b.treeMixes.length !== MIX_COUNT || b.treeMixes.some((m) => m.length !== TREE_COUNT)) errs.push('treeMixes shape');
+  if (b.recipes.length !== RC_COUNT) errs.push('recipes must match the RC_ ids');
+  if (b.weights.length !== b.recipes.length || b.weights.some((w) => !(w >= 0))) errs.push('weights');
+  if (b.weights.filter((w) => w > 0).length < 2) errs.push('need two weighted recipes to avoid repeats');
+  if (!b.prologue.length || b.prologue.some((r) => !(r >= 0 && r < b.recipes.length && r !== RC_LINK))) errs.push('prologue');
+  if (b.prologueHeadingDeg.length !== b.prologue.length) errs.push('prologueHeadingDeg length');
+  if (b.prologueLinkMin.length !== b.prologue.length) errs.push('prologueLinkMin length');
+  for (let i = 0; i < b.recipes.length; i++) checkRecipe(b, b.recipes[i], i, errs);
+  if (errs.length) throw new Error('balance invalid:\n' + errs.join('\n'));
+}

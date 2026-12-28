@@ -1,5 +1,6 @@
 // Static configuration. Never mutated after load.
 import { recipes } from './recipes.js';
+import { moods } from './moods.js';
 import {
   MOOD_COUNT, MIX_COUNT, TREE_COUNT, TREES_PER_BLOCK, WALL_STYLE_COUNT, PROP_COUNT, RC_COUNT, RC_LINK,
   RC_A_DAWN, RC_B_LAKE_BRIDGE, RC_D_RIDGE, RC_E_VILLAGE,
@@ -99,6 +100,22 @@ export const balance = {
   boltPoints: 128,
 
   recipes,
+
+  moods,                 // indexed by MOOD_*, each a Float32Array indexed by MP_*
+  moodBlend: 160,        // m of road over which one mood hands over to the next
+
+  render: {
+    near: 0.25, far: 14000,
+    shadowSize: 2048, shadowSplits: [16, 70, 320],
+    clipLevels: 8, clipCells: 128, clipCell: 1,
+    nearFadeStart: 1100, nearFadeEnd: 1400, // where the near height window hands over to the far one
+    fogSteps: 28, fogReach: 1400,
+    shutter: 0.015,      // s of motion smeared per frame, the mockup's 24 fps at about 190 deg
+    maxBlur: 0.04,       // of screen width
+    taaBlend: 0.08, taaGamma: 1.15,
+    warpDistance: 5,     // camera jump that resets the history
+    blocksPerFrame: 6, farBlocksPerFrame: 4,
+  },
 };
 
 function isPow2(n) {
@@ -184,6 +201,7 @@ export function validate(b) {
   if (!b.prologue.length || b.prologue.some((r) => !(r >= 0 && r < b.recipes.length && r !== RC_LINK))) errs.push('prologue');
   if (b.prologueHeadingDeg.length !== b.prologue.length) errs.push('prologueHeadingDeg length');
   if (b.prologueLinkMin.length !== b.prologue.length) errs.push('prologueLinkMin length');
+  if (b.moods.length !== MOOD_COUNT || b.moods.some((m) => !m.every(Number.isFinite))) errs.push('moods need one finite row each');
   for (let i = 0; i < b.recipes.length; i++) checkRecipe(b, b.recipes[i], i, errs);
   if (errs.length) throw new Error('balance invalid:\n' + errs.join('\n'));
 }

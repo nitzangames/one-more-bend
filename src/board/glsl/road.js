@@ -1,0 +1,162 @@
+// Road ribbon: one instance per 2 m track segment, positions splined in the vertex shader from a
+// data texture of samples. Tarmac, mud, ruts, puddles and paint are all worked out per pixel.
+import { fragment, vertex } from './common.js';
+import { LIGHTING } from './lighting.js';
+
+export const ROAD_VS = vertex(`
+uniform sampler2D uTex0;
+uniform ivec3 uRange; // first segment id, tail, head
+uniform float uCrown;
+layout(location = 0) in vec2 aGrid; // along 0..1, across -1..1
+out vec3 vWorld;
+out vec3 vN;
+out vec3 vT;
+out vec2 vRoad; // metres right of the centreline, metres along (mod 12288)
+out vec4 vSurf;
+out vec2 vInfo; // half width, bridge
+vec4 data(int id, int k) {
+  int m = id & 8191;
+  return texelFetch(uTex0, ivec2((m & 1023) * 3 + k, m >> 10), 0);
+}
+void main() {
+  int id = uRange.x + gl_InstanceID;
+  vec4 a = data(max(id - 1, uRange.y), 0), b = data(id, 0), c = data(id + 1, 0), d = data(min(id + 2, uRange.z - 1), 0);
+  float t = aGrid.x, t2 = t * t;
+  vec3 k1 = c.xyz - a.xyz, k2 = 2.0 * a.xyz - 5.0 * b.xyz + 4.0 * c.xyz - d.xyz, k3 = -a.xyz + 3.0 * b.xyz - 3.0 * c.xyz + d.xyz;
+  vec3 p = 0.5 * (2.0 * b.xyz + k1 * t + k2 * t2 + k3 * t2 * t);
+  vec3 T = normalize(k1 + 2.0 * k2 * t + 3.0 * k3 * t2);
+  vec3 right = normalize(vec3(-T.z, 0.0, T.x));
+  float halfW = mix(b.w, c.w, t);
+  float lat = aGrid.y * (halfW + 0.9);
+  p += right * lat;
+  float across = min(abs(lat) / halfW, 1.0);
+  p.y += uCrown * (1.0 - across * across) - max(abs(lat) - halfW, 0.0) * 0.14;
+  // far away the terrain mesh is coarse: ride a little higher
+  float dist = distance(p, uCamPos.xyz);
+  p.y += 0.008 + smoothstep(60.0, 450.0, dist) * 0.45 + max(dist - 450.0, 0.0) * 0.0025;
+  vec4 s = data(id, 1);
+  vWorld = p;
+  vT = T;
+  vN = normalize(cross(right, T));
+  vRoad = vec2(lat, s.x + t * 2.0);
+  vSurf = mix(data(id, 2), data(id + 1, 2), t);
+  vInfo = vec2(halfW, s.y);
+  gl_Position = uPassViewProj * vec4(p, 1.0);
+}
+`);
+
+export const ROAD_FS = fragment(LIGHTING + `
+uniform sampler2DArray uMatAlbedo;
+uniform sampler2DArray uMatNormal;
+in vec3 vWorld;
+in vec3 vN;
+in vec3 vT;
+in vec2 vRoad;
+in vec4 vSurf;
+in vec2 vInfo;
+out vec4 outColor;
+
+// expanding rings where raindrops land
+vec2 ripples(vec2 p, float t) {
+  vec2 cell = floor(p), sum = vec2(0.0);
+  for (int y = -1; y <= 0; y++) for (int x = -1; x <= 0; x++) {
+    vec2 c = cell + vec2(x, y) + 1.0;
+    vec2 o = vec2(hash12(mod(c, 512.0)), hash12(mod(c, 512.0) + 7.7));
+    float phase = fract(t * (1.1 + 0.5 * o.x) + o.y);
+    vec2 d = p - (c - 0.5 + o * 0.8 - 0.4 + 0.5) + 0.5;
+    float r = length(d);
+    float ring = r - phase * 0.9;
+    float w = sin(ring * 34.0) * exp(-ring * ring * 90.0) * (1.0 - phase);
+    sum += d / max(r, 1e-3) * w;
+  }
+  return sum;
+}
+
+void main() {
+  float lat = vRoad.x, s = vRoad.y, al = abs(lat);
+  vec3 P = vWorld;
+  vec2 rd = vec2(lat, s);
+  vec4 n1 = texture(uNoise2D, rd / 6.0);
+  vec4 n2 = texture(uNoise2D, rd / 24.0 + 0.37);
+  vec4 n3 = texture(uNoise2D, rd / 96.0 + 0.71);
+  float halfW = vInfo.x, bridge = vInfo.y;
+  float edge = halfW - 0.05 + (n1.r - 0.5) * 0.8 + (n2.g - 0.5) * 0.6;
+  edge = mix(edge, halfW + 0.3, bridge);
+  if (al - edge - 0.22 + (n1.a - 0.5) * 0.9 > 0.0) discard;
+  vec2 far = abs(P.xz - uCarPos.xz);
+  if (max(far.x, far.y) > 1380.0) discard;
+  float wet = sat((vSurf.x + uWeather.y) * 0.55 + uWeather.x * 0.25);
+
+  vec4 tar = texture(uMatAlbedo, vec3(P.xz / 2.0, 3.0));
+  vec4 soil = texture(uMatAlbedo, vec3(P.xz / 3.0, 2.0));
+  vec3 grav = texture(uMatAlbedo, vec3(P.xz / 2.0 + 0.5, 4.0)).rgb;
+  float dirt = vSurf.z * (1.0 - bridge * 0.7);
+
+  float verge = smoothstep(edge - 0.5, edge + 0.05, al);
+  float centre = exp(-lat * lat / 0.1);
+  float mud = smoothstep(edge - 1.25, edge - 0.25, al + (n1.g - 0.5) * 1.3) * (0.25 + dirt)
+    + centre * dirt * 1.1 * smoothstep(0.38, 0.62, n2.r)
+    + smoothstep(0.6, 0.72, n2.r * 0.6 + n3.g * 0.4 + (dirt - 0.5) * 0.36) * dirt * 1.4;
+  mud = sat(mud);
+  vec3 alb = mix(tar.rgb * 1.15, soil.rgb * 0.9, mud);
+  alb = mix(alb, grav * 0.7, verge * 0.75);
+  // long streaks in the direction of travel
+  float streak = texture(uNoise2D, vec2(lat / 2.2, s / 96.0)).g;
+  float fine = texture(uNoise2D, vec2(lat / 0.9, s / 48.0)).r;
+  alb *= 0.55 + 0.6 * streak + 0.3 * fine;
+  float wander = (n3.r - 0.5) * 0.35;
+  float rx = (al - 0.82 - wander) / 0.2;
+  float rut = exp(-rx * rx);
+  float groove = exp(-pow((lat - 0.72 - wander) / 0.055, 2.0));
+  alb *= 1.0 - rut * 0.25 - groove * dirt * 0.35;
+  float patched = smoothstep(0.66, 0.675, n3.r) * (1.0 - mud);
+  alb *= 1.0 - patched * 0.3;
+
+  vec4 h12 = texture(uNoise2D, rd / 12.0);
+  float hole = (1.0 - smoothstep(0.14, 0.32, h12.b + (n1.g - 0.5) * 0.3)) * smoothstep(0.5, 0.66, h12.r) * sat(dirt * 0.6 + vSurf.y);
+  alb *= 1.0 - hole * 0.45;
+
+  // water collects in the low noise, the wheel tracks and the holes
+  float low = texture(uNoise2D, vec2(lat / 9.0, s / 32.0)).r;
+  float level = low + rut * 0.11 + hole * 0.2 + (n1.g - 0.5) * 0.16 - verge * 0.15;
+  float thr = 0.9 - vSurf.y * wet * 0.4;
+  float puddle = smoothstep(thr, thr + 0.02, level) * (1.0 - smoothstep(edge - 0.3, edge, al));
+  float damp = smoothstep(thr - 0.17, thr, level);
+
+  float rough = mix(0.82, 0.48, wet) - rut * wet * 0.14 - patched * 0.05 + mud * 0.05 + (tar.a - 0.5) * 0.25;
+  rough = mix(rough, 0.26, damp * wet);
+  alb *= mix(1.0, 0.56, wet * (1.0 - verge * 0.5));
+  alb *= mix(1.0, 0.7, damp * wet);
+
+  float dist = distance(P, uCamPos.xyz);
+  float aa = max(fwidth(lat), 0.004);
+  float line = 1.0 - smoothstep(0.065 - aa, 0.065 + aa, al);
+  float dash = line * step(mod(s, 6.0), 2.0) * step(0.5, vSurf.w);
+  float worn = smoothstep(0.34, 0.6, n1.g + (tar.a - 0.5) * 0.7);
+  alb = mix(alb, vec3(0.5, 0.47, 0.38) * mix(1.0, 0.7, wet), dash * worn * (1.0 - mud * 0.5) * (1.0 - puddle));
+  // expansion joints on the bridge deck
+  alb *= 1.0 - bridge * step(mod(s, 8.0), 0.14) * 0.6;
+
+  vec4 nt = texture(uMatNormal, vec3(P.xz / 2.0, 3.0));
+  vec4 ns = texture(uMatNormal, vec3(P.xz / 3.0, 2.0));
+  vec2 tn = mix(nt.rg * 2.0 - 1.0, (ns.rg * 2.0 - 1.0) * 1.3, mud);
+  vec3 up = normalize(vN);
+  vec3 right = normalize(cross(vT, up));
+  float rutSlope = rut * rx * 0.13 * sign(lat) * (0.4 + dirt);
+  vec3 N = up + vec3(tn.x, 0.0, tn.y) * 0.8 + right * rutSlope;
+  N += right * (n1.r - 0.5) * 0.12 * dirt;
+  if (puddle > 0.0) {
+    vec3 flatN = up;
+    if (uWeather.x > 0.01 && dist < 60.0) {
+      vec2 r = ripples(P.xz * 5.0, uCamPos.w * 1.6) + ripples(P.zx * 3.3 + 17.0, uCamPos.w * 1.3);
+      flatN = normalize(up + vec3(r.x, 0.0, r.y) * 0.22 * uWeather.x);
+    }
+    N = mix(N, flatN, puddle);
+    rough = mix(rough, 0.035, puddle);
+    alb *= 1.0 - puddle * 0.6;
+  }
+  N = normalize(N);
+  float ao = mix(nt.a, ns.a, mud) * (1.0 - hole * 0.3);
+  outColor = vec4(shadeSurface(alb, N, clamp(rough, 0.035, 1.0), 0.0, mix(ao, 1.0, puddle), 0.0, P), 1.0);
+}
+`);

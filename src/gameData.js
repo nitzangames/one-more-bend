@@ -1,5 +1,5 @@
 // Every TypedArray the game will ever use, created once. No methods; logic/ is the only writer.
-import { MOOD_COUNT, RC_COUNT, SURF_STRIDE } from './enums.js';
+import { MOOD_COUNT, MP_COUNT, RC_COUNT, SURF_STRIDE } from './enums.js';
 
 const NO_BLOCK = -2147483648;
 
@@ -228,6 +228,12 @@ export function allocateGameData(gd, balance) {
   gd.inThrottle = 0; gd.inBrake = 0; gd.inSteer = 0; gd.inHandbrake = 0; gd.autopilot = 0;
 
   gd.mood = new Float32Array(MOOD_COUNT);
+  gd.env = new Float32Array(MP_COUNT); // mood parameters blended at the car (logic/mood.js)
+  gd.sunAz = 0; gd.sunDim = 1; gd.sunAzBias = 0; gd.envRefY = 0;
+  // extra pool of sunlight through the clouds, for scenes that light one particular hill
+  gd.sunPatchX = 0; gd.sunPatchZ = 0; gd.sunPatchR = 1; gd.sunPatchK = 0;
+  // anchor frame of the recipe a debug shot is posed in (logic/shotCam.js)
+  gd.anchorX = 0; gd.anchorY = 0; gd.anchorZ = 0; gd.anchorH = 0; gd.anchorS = 0;
   gd.boltPts = new Float32Array(balance.boltPoints * 3);
   gd.boltCount = 0; gd.flash = 0; gd.thunderT = 0;
   gd.camX = 0; gd.camY = 0; gd.camZ = 0; gd.camYaw = 0; gd.camPitch = 0; gd.camRoll = 0; gd.camFov = 1; gd.camMode = 0;

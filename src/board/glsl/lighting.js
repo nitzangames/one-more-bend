@@ -1,0 +1,127 @@
+// Shared surface lighting. Any scene program includes LIGHTING and ends with
+//   vec3 shadeSurface(albedo, N, rough, metal, ao, translucency, worldPos)
+// plus CLOUD_SHADOW alone for programs that only need the dappled sun (fog).
+
+export const CLOUD_SHADOW = `
+uniform sampler2D uNoise2D;
+uniform sampler2DArrayShadow uShadowMap;
+
+// Slow dapples of sun through the cloud layer, projected along the sun onto the ground.
+float cloudShadow(vec3 p) {
+  float cover = uSunColor.w;
+  if (cover <= 0.0) return 1.0;
+  vec2 q = p.xz - uSunDir.xz / max(uSunDir.y, 0.2) * p.y;
+  q += uCamPos.w * uWeather.z * vec2(9.0, 4.0);
+  float n = textureLod(uNoise2D, q / 1536.0, 0.0).r * 0.62 + textureLod(uNoise2D, q.yx / 768.0 + 0.37, 0.0).g * 0.38;
+  float th = 0.5 + (cover - 0.5) * 0.36;
+  float lit = smoothstep(th - 0.045, th + 0.075, n);
+  if (uSunPatch.w > 0.0) {
+    float d = length(p.xz - uSunPatch.xy) + (n - 0.5) * uSunPatch.z * 1.4;
+    lit = max(lit, uSunPatch.w * (1.0 - smoothstep(uSunPatch.z * 0.45, uSunPatch.z, d)));
+  }
+  return mix(0.12, 1.0, lit);
+}
+
+int cascadeAt(float z) {
+  return z < uShadowSplits.x ? 0 : z < uShadowSplits.y ? 1 : z < uShadowSplits.z ? 2 : 3;
+}
+`;
+
+export const LIGHTING = CLOUD_SHADOW + `
+uniform sampler2D uSkyEnv;
+
+const vec2 POISSON[5] = vec2[5](vec2(0.0), vec2(0.94, 0.31), vec2(-0.55, 0.78), vec2(-0.82, -0.52), vec2(0.35, -0.9));
+
+float shadowFactor(vec3 p, vec3 N) {
+  float z = dot(p - uCamPos.xyz, uCamFwd.xyz);
+  int c = cascadeAt(z);
+  if (c == 3) return 1.0;
+  float texel = uShadowTexel[c];
+  vec3 q = p + N * (texel * 1.6 + 0.01) + uSunDir.xyz * texel;
+  vec4 s = uShadowMat[c] * vec4(q, 1.0);
+  float a = ignFrame(gl_FragCoord.xy) * TAU;
+  mat2 rot = mat2(cos(a), sin(a), -sin(a), cos(a));
+  float ref = min(s.z, 0.9999), r = 2.2 * uShadowSplits.w, sum = 0.0;
+  for (int i = 0; i < 5; i++) sum += texture(uShadowMap, vec4(s.xy + rot * POISSON[i] * r, float(c), ref));
+  sum *= 0.2;
+  return c == 2 ? mix(sum, 1.0, smoothstep(uShadowSplits.z * 0.8, uShadowSplits.z, z)) : sum;
+}
+
+// radiance of the sky around n, from a high mip of the environment
+vec3 skyAmbient(vec3 n) {
+  vec3 up = textureLod(uSkyEnv, equirectUV(normalize(n * 0.75 + vec3(0.0, 0.6, 0.001))), 6.0).rgb;
+  vec3 down = textureLod(uSkyEnv, vec2(0.5, 0.2), 7.0).rgb;
+  return mix(down, up, sat(n.y * 0.5 + 0.62)) * uShaft.w;
+}
+
+vec3 fresnel(vec3 f0, float c) { return f0 + (1.0 - f0) * pow(1.0 - c, 5.0); }
+
+vec3 ggx(vec3 N, vec3 V, vec3 L, float rough, vec3 f0) {
+  vec3 H = normalize(V + L);
+  float a = max(rough * rough, 0.03), a2 = a * a;
+  float nh = sat(dot(N, H)), nv = max(dot(N, V), 0.02), nl = sat(dot(N, L));
+  float k = nh * nh * (a2 - 1.0) + 1.0;
+  float d = a2 / (PI * k * k);
+  float vis = 0.5 / (nl * sqrt(nv * nv * (1.0 - a2) + a2) + nv * sqrt(nl * nl * (1.0 - a2) + a2) + 1e-4);
+  return min(d * vis, 5.0) * fresnel(f0, sat(dot(V, H)));
+}
+
+vec3 headLamp(vec4 lamp, vec3 P, vec3 N, vec3 V, vec3 diffuse, float rough, vec3 f0) {
+  vec3 to = P - lamp.xyz;
+  float d2 = dot(to, to);
+  if (d2 > 3600.0) return vec3(0.0);
+  vec3 dir = to * inversesqrt(d2);
+  float spot = smoothstep(0.84, 0.985, dot(dir, normalize(uCarFwd.xyz + vec3(0.0, -0.1, 0.0))));
+  if (spot <= 0.0) return vec3(0.0);
+  vec3 rad = vec3(1.0, 0.86, 0.62) * (lamp.w * 320.0 * spot / (d2 + 25.0));
+  // grazing light on a rough road still scatters back: never let it fall to nothing
+  float nl = max(dot(N, -dir), 0.22);
+  return (diffuse + ggx(N, V, -dir, rough, f0) * 0.4) * rad * nl;
+}
+
+vec3 tailLamp(vec4 lamp, vec3 P, vec3 N, vec3 V, vec3 diffuse, float rough, vec3 f0) {
+  vec3 to = lamp.xyz - P;
+  float d2 = dot(to, to);
+  if (d2 > 400.0) return vec3(0.0);
+  vec3 L = to * inversesqrt(d2);
+  // lamps face backwards: nothing ahead of the glass, the car included, is lit by them
+  float behind = smoothstep(0.15, -0.15, dot(-to, uCarFwd.xyz));
+  vec3 rad = vec3(1.0, 0.035, 0.02) * (lamp.w * 2.5 * behind / (d2 + 0.8));
+  return (diffuse + ggx(N, V, L, max(rough, 0.12), f0)) * rad * max(dot(N, L), 0.08);
+}
+
+vec3 shadeSurface(vec3 albedo, vec3 N, float rough, float metal, float ao, float translucency, vec3 P) {
+  vec3 V = normalize(uCamPos.xyz - P);
+  vec3 L = uSunDir.xyz;
+  float nl = sat(dot(N, L)), nv = max(dot(N, V), 0.02);
+  vec3 f0 = mix(vec3(0.04), albedo, metal);
+  vec3 diffuse = albedo * (1.0 - metal) / PI;
+
+  float shadow = nl > 0.0 || translucency > 0.0 ? shadowFactor(P, N) : 0.0;
+  vec3 sun = uSunColor.rgb * (uSunDir.w * shadow * cloudShadow(P));
+  // rough ground (turf, gravel) has no coherent sheen; only smooth surfaces mirror the sun
+  vec3 col = (diffuse + ggx(N, V, L, rough, f0) * sat(1.2 - rough * 1.15)) * sun * nl;
+
+  if (translucency > 0.0) {
+    float back = pow(sat(dot(-L, V)), 4.0);
+    float wrap = sat((dot(N, L) + 0.6) / 1.6);
+    col += translucency * diffuse * sun * (back * 1.8 + wrap * 0.45);
+  }
+
+  col += albedo * (1.0 - metal) * skyAmbient(N) * ao;
+
+  vec3 R = reflect(-V, N);
+  vec3 fr = f0 + (max(vec3(1.0 - rough), f0) - f0) * pow(1.0 - nv, 5.0);
+  float horizon = sat(1.0 + 1.6 * R.y);
+  col += textureLod(uSkyEnv, equirectUV(R), rough * 8.0).rgb * fr * horizon * ao * (1.0 - rough * 0.65);
+
+  if (uHeadL.w > 0.0) col += headLamp(uHeadL, P, N, V, diffuse, rough, f0) + headLamp(uHeadR, P, N, V, diffuse, rough, f0);
+  if (uTailL.w > 0.0) col += tailLamp(uTailL, P, N, V, diffuse, rough, f0) + tailLamp(uTailR, P, N, V, diffuse, rough, f0);
+
+  if (uWeather.w > 0.0) {
+    float k = max(dot(N, vec3(0.3, 0.75, -0.59)), 0.0);
+    col += uWeather.w * albedo * ao * (vec3(0.45, 0.55, 0.85) * (0.5 + 0.5 * N.y) + vec3(0.6, 0.68, 0.9) * k);
+  }
+  return col;
+}
+`;

@@ -83,3 +83,67 @@ export const RC_MOOR = 6;
 export const RC_HAIRPINS = 7;
 export const RC_LAKESIDE = 8;
 export const RC_COUNT = 9;
+
+// Render passes a scene module is asked to draw into.
+export const PASS_MAIN = 0;
+export const PASS_SHADOW = 1;
+export const PASS_REFLECT = 2;
+
+// Layers of the matAlbedo / matNormal texture arrays.
+export const MAT_GRASS = 0;
+export const MAT_DRYGRASS = 1;
+export const MAT_SOIL = 2;
+export const MAT_TARMAC = 3;
+export const MAT_GRAVEL = 4;
+export const MAT_ROCK = 5;
+export const MAT_STONE = 6;
+export const MAT_PLASTER = 7;
+export const MAT_SLATE = 8;
+export const MAT_BARK = 9;
+export const MAT_WOOD = 10;
+export const MAT_FORESTFLOOR = 11;
+export const MAT_COUNT = 12;
+
+// Indices into gd.env, the blended mood parameters (colours are linear, distances metres).
+export const MP_SUN_EL = 0;        // degrees
+export const MP_SUN_R = 1;         // 1..3
+export const MP_SUN_INT = 4;
+export const MP_ZEN_R = 5;         // 5..7
+export const MP_HOR_R = 8;         // 8..10
+export const MP_GLOW_R = 11;       // 11..13
+export const MP_CLOUD_COVER = 14;
+export const MP_CLOUD_DARK = 15;
+export const MP_CLOUD_SCALE = 16;
+export const MP_CLOUD_SPEED = 17;
+export const MP_CLOUD_R = 18;      // 18..20
+export const MP_CLOUD_SHADOW = 21;
+export const MP_FOG_DENSITY = 22;
+export const MP_FOG_FALLOFF = 23;
+export const MP_FOG_BASE = 24;     // relative to the road height
+export const MP_FOG_G = 25;
+export const MP_FOG_R = 26;        // 26..28
+export const MP_FOG_SUN = 29;
+export const MP_MIST_DENSITY = 30;
+export const MP_MIST_TOP = 31;     // relative to the road height
+export const MP_MIST_SCALE = 32;
+export const MP_MIST_SPEED = 33;
+export const MP_RAIN = 34;
+export const MP_WET = 35;
+export const MP_WIND = 36;
+export const MP_LIGHTNING = 37;    // strikes per second
+export const MP_EXPOSURE = 38;
+export const MP_CONTRAST = 39;
+export const MP_SATURATION = 40;
+export const MP_WARMTH = 41;
+export const MP_LIFT = 42;
+export const MP_VIGNETTE = 43;
+export const MP_GRAIN = 44;
+export const MP_BLOOM = 45;
+export const MP_SHAFT_AZ = 46;     // degrees, relative to the sun azimuth
+export const MP_SHAFT_WIDTH = 47;  // radians
+export const MP_SHAFT_STRENGTH = 48;
+export const MP_HEADLIGHTS = 49;
+export const MP_TAILLIGHTS = 50;
+export const MP_AMBIENT = 51;
+export const MP_DRY = 52; // shifts the turf towards straw
+export const MP_COUNT = 53;

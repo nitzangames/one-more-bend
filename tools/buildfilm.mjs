@@ -58,6 +58,7 @@ const frameArg = process.argv.indexOf('--frames');
 const byImage = frameArg > 0 ? duplicatesByImage(process.argv[frameArg + 1]) : null;
 
 const solves = SHOTS.map((_, i) => load(`solve_shot${i + 1}.json`));
+const lamps = load('tail_lamps.json').frames;
 const tracks = SHOTS.map((_, i) => load(`shot${i + 1}_track.json`));
 
 function camAt(shot, f) {
@@ -210,6 +211,8 @@ function motion(rows) {
 // camera through its middle (same place on screen, size within SLIDE) until the wheels touch. Where
 // that ray runs along the road a slide cannot do it, and the rest is a straight lift or drop.
 const SLIDE = 0.025, PITCH_SLACK = 0.6, ROLL_SLACK = 0.6, MIDDLE = 0.69, SOFT = 0.4;
+const LEAN = [2, 8]; // deg, the most the body pitches and rolls over the wheels
+const LAMP = [0.68, 0.79, -1.94]; // m, a tail lamp's centre: out from the middle, up, ahead
 // per angle: row column, distance between the wheel pairs, slack, one pair, the other
 const LEVELS = [[11, 2.5, PITCH_SLACK, [0, 1], [2, 3]], [12, 1.52, ROLL_SLACK, [0, 2], [1, 3]]];
 const gaps = new Float64Array(4);
@@ -249,6 +252,58 @@ function seatCar(gd, data, row) {
   row[8] -= mean();
 }
 
+// Screen angle, deg, of the line between the tail lamps of a car at the row's pose with `roll` added.
+function lampAngle(row, roll) {
+  const cb = basis(new Float64Array(9), row[3] * DEG, row[4] * DEG, row[5] * DEG), t = Math.tan((row[6] * DEG) / 2);
+  const b = basis(new Float64Array(9), row[10] * DEG, row[11] * DEG, (row[12] + roll) * DEG);
+  const at = (side) => {
+    // lamp centre in the car's axes (right, up, forward), then in the shot frame, from the camera
+    const d = [0, 1, 2].map((c) => row[7 + c] + [b[0], b[1], -b[2]][c] * side * LAMP[0] + [b[3], b[4], -b[5]][c] * LAMP[1]
+      + [b[6], b[7], -b[8]][c] * LAMP[2] - row[c]);
+    const along = (x, y, z) => d[0] * x + d[1] * y + d[2] * z;
+    const depth = along(cb[6], cb[7], -cb[8]);
+    return [(along(cb[0], cb[1], -cb[2]) / depth / (2 * t * ASPECT)) * 1920, (-along(cb[3], cb[4], -cb[5]) / depth / (2 * t)) * 1080];
+  };
+  const l = at(-1), r = at(1);
+  return { angle: Math.atan2(r[1] - l[1], r[0] - l[0]) / DEG, width: r[0] - l[0] };
+}
+
+// The roll the body needs over its wheels for its lamps to lie as the video's do, or null where the
+// frame does not show both of them cleanly.
+function rollSeen(row, seen) {
+  if (!seen) return null;
+  const [lx, ly, rx, ry] = seen;
+  const flat = lampAngle(row, 0), per = lampAngle(row, 1).angle - flat.angle;
+  const fits = (rx - lx) / flat.width;
+  if (!(fits > 0.88 && fits < 1.15) || Math.abs(per) < 0.6) return null;
+  return (Math.atan2(ry - ly, rx - lx) / DEG - flat.angle) / per;
+}
+
+// What the body did over its wheels. Pitch: the solve's less the road's. Roll: read off the tail lamps
+// in the video (the solve's own roll is weak), gaps bridged. Both clamped to what springs allow and
+// low-passed over +-3 keys.
+function bodyLean(solved, rows, frames) {
+  const roll = rows.map((row, i) => rollSeen(row, lamps[frames[i]]));
+  const known = roll.map((v, i) => (v === null ? -1 : i)).filter((i) => i >= 0);
+  const filled = roll.map((v, i) => {
+    if (v !== null) return v;
+    const after = known.find((k) => k > i), before = known.findLast((k) => k < i);
+    if (after === undefined) return before === undefined ? 0 : roll[before];
+    if (before === undefined) return roll[after];
+    return roll[before] + ((roll[after] - roll[before]) * (i - before)) / (after - before);
+  });
+  const raw = rows.map((row, i) => [solved[i] - row[11], filled[i]].map((v, c) => Math.max(-LEAN[c], Math.min(LEAN[c], v))));
+  return raw.map((_, i) => [0, 1].map((c) => {
+    let sum = 0, weight = 0;
+    for (let k = -3; k <= 3; k++) {
+      if (i + k < 0 || i + k >= raw.length) continue;
+      sum += raw[i + k][c] * (4 - Math.abs(k));
+      weight += 4 - Math.abs(k);
+    }
+    return sum / weight;
+  }));
+}
+
 const num = (v) => String(Math.round(v * 1000) / 1000);
 const list = (a) => a.map(num).join(', ');
 const rows = (a, n) => {
@@ -275,7 +330,10 @@ const blocks = SHOTS.map((shot, i) => {
   const draft = { recipe: shot.recipe, at: shot.at, mood: shot.mood, sunAz: shot.sunAz, keys: new Float32Array(keys.flat()), bolt: new Float32Array(b.flat()) };
   const data = { ...balance, film: { ...balance.film, shots: balance.film.shots.map((s, j) => (j === i ? draft : s)) } };
   const gd = filmWorld(data, i);
+  const solved = keys.map((row) => row[11]);
   for (const row of keys) seatCar(gd, data, row);
+  const frames = solve.frames.filter((fr) => !dups.includes(fr.f)).map((fr) => fr.f);
+  const lean = bodyLean(solved, keys, frames);
   return `  { // shot ${i + 1}
     first: ${shot.first}, frames: ${shot.frames}, recipe: ${shot.recipe}, at: [${shot.at.join(', ')}], mood: ${shot.mood}, sunAz: ${shot.sunAz},
     patch: [${shot.patch.map((p) => `[${list(p)}]`).join(', ')}],
@@ -283,6 +341,10 @@ const blocks = SHOTS.map((shot, i) => {
     // per distinct source frame: camera x y z yaw pitch roll vfov, car x y z yaw pitch roll
     keys: new Float32Array([
 ${keys.map((k) => `      ${list(k)},`).join('\n')}
+    ]),
+    // per key: body pitch and roll over the wheels, deg
+    lean: new Float32Array([
+${lean.map((l) => `      ${list(l)},`).join('\n')}
     ]),
     // per key: car speed and sideways speed m/s, yaw rate rad/s, low-passed
     motion: new Float32Array([

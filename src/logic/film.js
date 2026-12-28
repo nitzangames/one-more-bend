@@ -208,8 +208,12 @@ function advance(gd, balance, dt, local) {
   gd.carY = gd.filmAnchorY + pose[8];
   gd.carZ = gd.filmAnchorZ + sh * pose[7] - ch * pose[9];
   gd.carHeading = H + pose[10] * DEG;
-  gd.carPitch = pose[11] * DEG;
-  gd.carRoll = pose[12] * DEG;
+  // the keys hold the attitude of the wheels on the road; the lean holds what the body did on top
+  const lean = shot.lean, li = Math.max(0, Math.min(n - 2, Math.floor(u))), lt = Math.max(0, Math.min(1, u - li));
+  gd.susPitch = (lean[li * 2] + (lean[li * 2 + 2] - lean[li * 2]) * lt) * DEG;
+  gd.susRoll = (lean[li * 2 + 1] + (lean[li * 2 + 3] - lean[li * 2 + 1]) * lt) * DEG;
+  gd.carPitch = pose[11] * DEG + gd.susPitch;
+  gd.carRoll = pose[12] * DEG + gd.susRoll;
 
   // motion, smoothed when the film data was built: single key differences of the solve twitch
   const i = Math.max(0, Math.min(n - 2, Math.floor(u))), t = Math.max(0, Math.min(1, u - i));

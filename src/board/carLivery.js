@@ -171,8 +171,8 @@ function paintRear(g) {
   // tailgate outline, shelf crease and the hatch's side gaps
   s.gap([[-0.565, 0.945], [-0.565, 0.68], [-0.52, 0.645], [0.52, 0.645], [0.565, 0.68], [0.565, 0.945]]);
   s.gap([[-0.755, 0.952], [0.755, 0.952]]);
-  s.gap([[-0.675, 0.96], [-0.665, 1.08], [-0.565, 1.33]]);
-  s.gap([[0.675, 0.96], [0.665, 1.08], [0.565, 1.33]]);
+  s.gap([[-0.68, 0.96], [-0.665, 1.05], [-0.562, 1.33]]);
+  s.gap([[0.68, 0.96], [0.665, 1.05], [0.562, 1.33]]);
   s.dot('#222', 0.44, 0.71, 5);
   for (const x of [-0.52, -0.42, 0.42, 0.52]) s.dot('rgba(30,30,30,0.55)', x, 0.93, 3);
 }
@@ -244,7 +244,7 @@ function paintDecals(g) {
 
   [x, y, w, h] = DECALS.flap;
   fill('flap', '#0e0e0e');
-  label(g, 'GLINA', x + w * 0.5, y + h * 0.72, w * 0.82, h * 0.2, '#d8d4c8', { italic: true, bold: 3 });
+  label(g, 'GLINA', x + w * 0.5, y + h * 0.66, w * 0.76, h * 0.22, '#77736a', { italic: true, bold: 3 });
 
   [x, y, w, h] = DECALS.crew;
   fill('crew', '#2f5a45');

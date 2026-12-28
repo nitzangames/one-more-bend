@@ -4,8 +4,9 @@
 .shade { text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85), 0 0 14px rgba(0, 0, 0, 0.45); }
 
 /* one look for everything that can be clicked */
-.ui button, button.ui { font: inherit; color: #eef2f4; background: rgba(20, 28, 34, 0.72); border: 1px solid rgba(233, 240, 244, 0.45);
+.ui button, button.ui { color: #eef2f4; background: rgba(20, 28, 34, 0.72); border: 1px solid rgba(233, 240, 244, 0.45);
   border-radius: 6px; padding: 5px 14px; min-height: 34px; cursor: pointer; }
+.ui button { font: inherit; }
 .ui button:hover, button.ui:hover { background: rgba(78, 96, 108, 0.85); border-color: #fff; }
 .ui button.on { background: #e9eef1; color: #141c22; border-color: #e9eef1; font-weight: 600; }
 

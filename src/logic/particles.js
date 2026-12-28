@@ -92,13 +92,16 @@ function emitFromCar(gd, balance, dt) {
   const scale = film ? gd.filmCh[FEV_SPRAY] : 1;
   for (let w = 0; w < 4; w++) {
     const side = w & 1 ? c.halfTrack : -c.halfTrack, ahead = w < 2 ? c.cgFront : -c.cgRear - 0.25;
-    const water = film ? balance.filmMode.wetSpray : gd.wheelWater[w];
-    const rate = (w < 2 ? e.sprayFront : e.sprayRear) * speedK * smoothstep(0.25, 0.8, wet) * (0.4 + water) * scale;
-    burst(gd, balance, dt, PK_SPRAY, due(gd, w, rate, dt), ahead, side, 0.1, 0.3, 1.5, w < 2 ? 1.5 : 2.3);
+    // out of the film the wet road itself always carries a film of water, so the trail never breaks up;
+    // puddles add to it
+    const water = film ? balance.filmMode.wetSpray : e.roadWater + (1 - e.roadWater) * gd.wheelWater[w];
+    const rate = (w < 2 ? e.sprayFront : e.sprayRear) * speedK * smoothstep(0.25, 0.8, wet) * (0.4 + water) * (film ? scale : e.roadSpray);
+    burst(gd, balance, dt, PK_SPRAY, due(gd, w, rate, dt), ahead, side, 0.1, 0.3, film ? 1.5 : 1.1, (w < 2 ? 1.5 : 2.3) * (film ? 1 : e.roadLift));
     // the churned water right off the rear tyres
     if (w >= 2) {
       // none where the film shows only a little spray: a few lone clumps would read as litter
-      const churn = e.churn * speedK * smoothstep(0.25, 0.8, wet) * (0.4 + water) * scale * scale;
+      // out of the film it flies only where a tyre is in a puddle: elsewhere the clumps read as puffs
+      const churn = e.churn * speedK * smoothstep(0.25, 0.8, wet) * (film ? (0.4 + water) * scale * scale : gd.wheelWater[w]);
       burst(gd, balance, dt, PK_SPLASH, due(gd, 16 + w, churn, dt), ahead - 0.3, side, 0.1, 0.5, 1.1, 1.9);
     }
     const drops = (w < 2 ? e.dropFront : e.dropRear) * speedK * smoothstep(0.25, 0.8, wet) * (0.4 + water) * scale;

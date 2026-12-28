@@ -6,7 +6,7 @@
 import { createMesh, finishMesh, face, quadV, table, add, scale, normalize, lerp } from './meshKit.js';
 import { decalUV } from './carLivery.js';
 import {
-  MAT, AXLE_Z, TYRE_RADIUS, HATCH_N, hatchPoint, beltY, roofY, eaveY, glassX, beltX, archY, section, sideX,
+  MAT, AXLE_Z, TYRE_RADIUS, HATCH_N, HATCH_LEN, HATCH_Y, HATCH_Z, hatchPoint, beltY, roofY, eaveY, glassX, beltX, archY, section, sideX,
   sideUV, rearUV, topUV, frontUV, tailZ, occlusion,
 } from './carShape.js';
 import { addDetails } from './carParts.js';
@@ -44,9 +44,9 @@ function chamfered(pts, soft = []) {
 function stations() {
   const zs = [];
   for (let z = -1.86; z < 1.9; z += 0.13) zs.push(z);
-  zs.push(1.90, -1.72, -1.55, -0.5, 0.3, 0.80, 0.83);
+  zs.push(1.90, HATCH_Z, -1.55, -0.5, 0.3, 0.80, 0.83);
   for (const zc of [-AXLE_Z, AXLE_Z]) {
-    for (const d of [0, 0.22, 0.28, 0.34, 0.38, 0.415, 0.432, 0.45]) zs.push(zc - d, zc + d);
+    for (const d of [0, 0.09, 0.15, 0.21, 0.27, 0.32, 0.36, 0.395, 0.418, 0.434, 0.45]) zs.push(zc - d, zc + d);
   }
   return zs.filter((z) => z >= -1.86 && z <= 1.90).sort((a, b) => a - b).filter((z, i, all) => i === 0 || z - all[i - 1] > 0.004);
 }
@@ -103,7 +103,7 @@ function endCap(mesh, z, dir, zAt, top, uv) {
 function tailAndNose(mesh) {
   const rear = endCap(mesh, -1.86, -1, tailZ, 0.955, rearUV);
   // the sloping deck under the glass and the hatch up to the roof
-  const rows = [rear[rear.length - 1], [beltX(-1.86), beltY(-1.86), -1.86], [glassX(1.075), 1.075, -1.72], [glassX(eaveY(-1.43)), eaveY(-1.43), -1.43]];
+  const rows = [rear[rear.length - 1], [beltX(-1.86), beltY(-1.86), -1.86], [glassX(HATCH_Y), HATCH_Y, HATCH_Z], [glassX(eaveY(-1.43)), eaveY(-1.43), -1.43]];
   for (let i = 0; i + 1 < rows.length; i++) {
     const a = rows[i], b = rows[i + 1];
     face(mesh, [[-a[0], a[1], a[2]], a, b, [-b[0], b[1], b[2]]], [0, 1, -1], MAT.PAINT, rearUV);
@@ -158,10 +158,10 @@ function roof(mesh) {
 }
 
 function glasshouse(mesh) {
-  const hatch = (z) => table([[-1.72, 1.075], [-1.43, eaveY(-1.43)]], z);
+  const hatch = (z) => table([[HATCH_Z, HATCH_Y], [-1.43, eaveY(-1.43)]], z);
   const pillar = (z) => table([[0.21, eaveY(0.21)], [0.80, beltY(0.80)]], z);
   const top = (z) => (z < -1.43 ? hatch(z) : z > 0.21 ? pillar(z) : eaveY(z));
-  const zs = [-1.72, -1.55, -1.43, -1.25, -1.0, -0.65, -0.5, -0.2, 0.02, 0.21, 0.3, 0.45, 0.6, 0.80];
+  const zs = [HATCH_Z, -1.55, -1.43, -1.25, -1.0, -0.65, -0.5, -0.2, 0.02, 0.21, 0.3, 0.45, 0.6, 0.80];
   for (const sign of [-1, 1]) {
     const lo = zs.map((z) => [sign * glassX(beltY(z)), beltY(z), z]);
     const hi = zs.map((z) => [sign * glassX(top(z)), top(z), z]);
@@ -217,7 +217,8 @@ function glassUnit(mesh, corners, radius, place, n) {
 }
 
 function windows(mesh) {
-  glassUnit(mesh, [[-0.578, 0.022], [0.578, 0.022], [0.522, 0.37], [-0.522, 0.37]], 0.045, hatchPoint, HATCH_N);
+  const lip = HATCH_LEN - 0.012;
+  glassUnit(mesh, [[-0.60, 0.018], [0.60, 0.018], [0.53, lip], [-0.53, lip]], 0.02, hatchPoint, HATCH_N);
   // the windscreen lies from the foot of the screen to the roof's front edge
   const foot = [0, beltY(0.80), 0.80], up = [0, eaveY(0.21) - foot[1], 0.21 - foot[2]];
   const length = Math.hypot(up[1], up[2]), dir = normalize(up), screenN = [0, -dir[2], dir[1]];
@@ -241,7 +242,8 @@ function windows(mesh) {
 
 // The boxy flares that stand proud round each wheel, and the dark wells behind them.
 function arches(mesh) {
-  const line = [[-0.437, 0.27], [-0.415, 0.47], [-0.34, 0.65], [-0.22, 0.735], [0.22, 0.735], [0.34, 0.65], [0.415, 0.47], [0.437, 0.27]];
+  const line = [[-0.437, 0.27], [-0.42, 0.45], [-0.375, 0.565], [-0.29, 0.66], [-0.16, 0.718], [0, 0.73],
+    [0.16, 0.718], [0.29, 0.66], [0.375, 0.565], [0.42, 0.45], [0.437, 0.27]];
   for (const zc of [-AXLE_Z, AXLE_Z]) {
     for (const sign of [-1, 1]) {
       // a point `grow` outwards from the opening, at x (mirrored)
@@ -255,15 +257,18 @@ function arches(mesh) {
       // a broad low blister that grows out of the flank, with a thin black lip round the opening
       const body = (y, z) => sideX(y, z) - 0.006;
       const bands = [
-        [path(0.095, body), path(0.048, 0.872), [sign, 0.35, 0], MAT.PAINT],
-        [path(0.048, 0.872), path(0.014, 0.882), [sign, 0.15, 0], MAT.PAINT],
-        [path(0.014, 0.882), path(0, 0.880), [sign, 0, 0], MAT.TRIM],
-        [path(0, 0.880), path(0, 0.82), [0, -1, 0], MAT.DARK],
+        [path(0.085, body), path(0.042, 0.857), [sign, 0.45, 0], MAT.PAINT],
+        [path(0.042, 0.857), path(0.012, 0.866), [sign, 0.2, 0], MAT.PAINT],
+        [path(0.012, 0.866), path(0, 0.864), [sign, 0, 0], MAT.TRIM],
+        [path(0, 0.864), path(0, 0.81), [0, -1, 0], MAT.DARK],
       ];
       for (const [a, b, out, mat] of bands) {
         for (let i = 0; i + 1 < a.length; i++) {
           const up = i === 0 || i === a.length - 2 ? [sign * 0.5, 0, i ? 1 : -1] : [out[0], out[1], 0];
-          face(mesh, [a[i], a[i + 1], b[i + 1], b[i]], out[1] < 0 ? out : up, mat, sideUV(sign), occlusion(Math.max(a[i][1], 0.4)));
+          // smooth across the arc: each corner takes its own outward normal
+          const n = (p) => normalize(out[1] < 0 ? out : [out[0] * 0.95, out[1] + (p[1] - TYRE_RADIUS) * 0.9, -(p[2] - zc) * 0.9]);
+          const v = [a[i], a[i + 1], b[i + 1], b[i]].map((p) => ({ p, n: i === 0 || i === a.length - 2 ? normalize(up) : n(p), uv: sideUV(sign)(p), ao: occlusion(Math.max(p[1], 0.4)) }));
+          quadV(mesh, v[0], v[1], v[2], v[3], mat);
         }
       }
       const rim = path(0, 0.84), back = path(0, 0.46);

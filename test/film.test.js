@@ -41,7 +41,8 @@ function shown(gd) {
   const turn = (a) => (a - 2 * Math.PI * Math.round(a / (2 * Math.PI))) / DEG;
   return [
     ...local(gd.camX, gd.camY, gd.camZ), turn(gd.camYaw - gd.filmAnchorH), gd.camPitch / DEG, gd.camRoll / DEG, gd.camFov / DEG,
-    ...local(gd.carX, gd.carY, gd.carZ), turn(gd.carHeading - gd.filmAnchorH), gd.carPitch / DEG, gd.carRoll / DEG,
+    // the keys hold the attitude of the wheels; the body leans over them by the suspension's share
+    ...local(gd.carX, gd.carY, gd.carZ), turn(gd.carHeading - gd.filmAnchorH), (gd.carPitch - gd.susPitch) / DEG, (gd.carRoll - gd.susRoll) / DEG,
   ];
 }
 
@@ -140,6 +141,26 @@ test('film camera and car sit where the video has them', (t) => {
     t.diagnostic(`shot ${i + 1}: car centre within ${worst.toFixed(2)}% of the frame width`);
     assert.ok(worst < limits[i], `shot ${i + 1}: ${worst}%`);
     assert.ok(rows.every((r) => !(r.landmarks > 1)), `shot ${i + 1} landmarks`);
+  }
+});
+
+test('the film car leans on its springs as the solve saw it, over wheels that stay flat', () => {
+  const at = (frame) => {
+    const gd = newData(1);
+    gd.filmExact = 1;
+    filmSeek(gd, balance, frame);
+    return { roll: gd.susRoll / DEG, pitch: gd.susPitch / DEG };
+  };
+  // the tail lamp line of the video: the body rolls left on the bridge, at the end of shot 3 and off the
+  // crest of shot 4, and stands level by the middle of shot 4
+  assert.ok(at(121).roll < -5, `frame 121 rolls ${at(121).roll}`);
+  assert.ok(at(274).roll < -3, `frame 274 rolls ${at(274).roll}`);
+  assert.ok(at(281).roll < -3.5, `frame 281 rolls ${at(281).roll}`);
+  assert.ok(Math.abs(at(322).roll) < 1.5, `frame 322 rolls ${at(322).roll}`);
+  for (const shot of film.shots) {
+    for (let i = 0; i < shot.lean.length; i += 2) {
+      assert.ok(Math.abs(shot.lean[i]) <= 2 && Math.abs(shot.lean[i + 1]) <= 8, 'lean within what springs allow');
+    }
   }
 });
 

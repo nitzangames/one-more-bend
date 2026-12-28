@@ -309,8 +309,8 @@ function suspend(gd, balance, dt) {
   const odo = gd.carOdo * 1.1;
   const shake = (valueNoise(0.5, odo, 1 << 20) - 0.5) * 2 * rough;
   const tilt = (valueNoise(7.5, odo * 0.8, 1 << 20) - 0.5) * rough * 0.5;
-  const dive = clamp(gd.carAccLong * c.dive, -0.06, 0.05);
-  const lean = clamp(-gd.carAccLat * c.lean, -0.07, 0.07);
+  const dive = clamp(gd.carAccLong * c.dive, -c.maxDive, c.maxDive * 0.85);
+  const lean = clamp(-gd.carAccLat * c.lean, -c.maxLean, c.maxLean);
   const n = Math.max(1, Math.ceil(dt / c.substep)), h = dt / n;
   for (let k = 0; k < n; k++) {
     gd.susHeaveV += (shake - c.spring * gd.susHeave - c.damper * gd.susHeaveV) * h;
@@ -323,7 +323,8 @@ function suspend(gd, balance, dt) {
   gd.carY = ground + gd.susHeave;
   gd.carPitch = gd.groundPitch + gd.susPitch;
   gd.carRoll = gd.groundRoll + gd.susRoll;
-  const sp = Math.sin(gd.carPitch), sr = Math.sin(gd.carRoll);
+  // the wheels hang below the body on the ground's plane, so the lean does not lift them
+  const sp = Math.sin(gd.groundPitch), sr = Math.sin(gd.groundRoll);
   for (let w = 0; w < 4; w++) {
     const side = w & 1 ? c.halfTrack : -c.halfTrack, ahead = w < 2 ? c.cgFront : -c.cgRear;
     gd.wheelY[w] = clamp(g[w] - (gd.carY + ahead * sp - side * sr), -c.wheelTravel, c.wheelTravel);

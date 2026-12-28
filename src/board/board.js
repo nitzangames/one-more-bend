@@ -151,6 +151,7 @@ export function renderBoard(res, gd, balance, dt) {
     wires.update(gl, res.wires, gd, balance, fr);
   }
   res.car.model.set(fr.car);
+  res.car.wheelModel.set(fr.carWheels);
   bindMaterialTextures(gl, res.textures);
   terrain.bindTextures(gl, res.terrain);
   endPass(gl, perf);

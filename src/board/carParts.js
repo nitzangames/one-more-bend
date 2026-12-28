@@ -67,10 +67,10 @@ function bumpers(mesh) {
     loop.push([0.54 + Math.cos(a) * 0.022, 0.36 + Math.sin(a) * 0.04, -1.985]);
   }
   redTube(mesh, loop, 0.009);
-  // two tail pipes
-  for (const [x, r] of [[-0.545, 0.047], [-0.43, 0.034]]) {
-    tube(mesh, [[x, 0.318, -1.82], [x, 0.318, -2.0]], r, 12, MAT.METAL, 0.7);
-    disc(mesh, [x, 0.318, -1.985], [0, 0, -1], 0, r * 0.82, 12, MAT.DARK, null, 0.05);
+  // two tail pipes, sooted black
+  for (const [x, r] of [[-0.545, 0.043], [-0.445, 0.028]]) {
+    tube(mesh, [[x, 0.318, -1.82], [x, 0.318, -1.985]], r, 12, MAT.TRIM, 0.45);
+    disc(mesh, [x, 0.318, -1.975], [0, 0, -1], 0, r * 0.82, 12, MAT.DARK, null, 0.05);
   }
 }
 
@@ -109,7 +109,7 @@ function plate(mesh) {
 function wing(mesh) {
   const half = 0.535;
   // the lettered face looks back and a little down, so from above it narrows to a dark lip
-  const a = [1.378, -1.490], b = [1.505, -1.505], c = [1.508, -1.468], d = [1.370, -1.455];
+  const a = [1.400, -1.492], b = [1.502, -1.505], c = [1.505, -1.470], d = [1.394, -1.457];
   const quad = (p, q, out, mat, uv) => face(mesh, [[-half, p[0], p[1]], [half, p[0], p[1]], [half, q[0], q[1]], [-half, q[0], q[1]]], out, mat, uv);
   quad(a, b, [0, -0.12, -1], MAT.DECAL, (p) => decalUV('wing', (p[0] + half) / (2 * half), (b[0] - p[1]) / (b[0] - a[0])));
   quad(b, c, [0, 1, 0], MAT.DECAL, wingGreen);
@@ -134,9 +134,9 @@ function wing(mesh) {
 
 function wiperAndAerials(mesh) {
   const lift = 0.022;
-  disc(mesh, hatchPoint(0.27, -0.022, 0.012), HATCH_N, 0, 0.03, 10, MAT.TRIM);
-  tube(mesh, [hatchPoint(0.27, -0.022, lift), hatchPoint(0.19, 0.038, lift + 0.01), hatchPoint(-0.04, 0.062, lift)], 0.010, 5, MAT.TRIM);
-  tube(mesh, [hatchPoint(0.22, 0.040, lift), hatchPoint(-0.35, 0.068, 0.018)], 0.012, 5, MAT.TRIM);
+  disc(mesh, hatchPoint(0.27, 0.004, 0.012), HATCH_N, 0, 0.028, 10, MAT.TRIM);
+  tube(mesh, [hatchPoint(0.27, 0.004, lift), hatchPoint(0.19, 0.062, lift + 0.01), hatchPoint(-0.04, 0.086, lift)], 0.009, 5, MAT.TRIM);
+  tube(mesh, [hatchPoint(0.22, 0.064, lift), hatchPoint(-0.35, 0.095, 0.018)], 0.011, 5, MAT.TRIM);
   // roof aerial
   bevelBox(mesh, [0, 1.397, -0.17], [0.018, 0.012, 0.028], 0.008, MAT.TRIM);
   tube(mesh, [[0, 1.39, -0.17], [0, 1.73, -0.245]], 0.0065, 5, MAT.TRIM);
@@ -166,11 +166,11 @@ function sideFittings(mesh) {
 
 function mudFlaps(mesh) {
   for (const sign of [-1, 1]) {
-    for (const [z, x, hw] of [[-1.69, 0.752, 0.125], [0.775, 0.765, 0.105]]) {
-      bevelBox(mesh, [sign * x, 0.245, z], [hw, 0.162, 0.008], 0.004, MAT.TRIM);
-      const zb = z - 0.0095;
-      face(mesh, [[sign * x - hw * 0.9, 0.095, zb], [sign * x + hw * 0.9, 0.095, zb], [sign * x + hw * 0.9, 0.29, zb], [sign * x - hw * 0.9, 0.29, zb]],
-        [0, 0, -1], MAT.DECAL, (p) => decalUV('flap', (p[0] - sign * x + hw * 0.9) / (hw * 1.8), (0.29 - p[1]) / 0.195));
+    for (const [z, x, hw] of [[-1.69, 0.76, 0.092], [0.775, 0.772, 0.082]]) {
+      bevelBox(mesh, [sign * x, 0.235, z], [hw, 0.125, 0.007], 0.004, MAT.TRIM);
+      const zb = z - 0.0085;
+      face(mesh, [[sign * x - hw * 0.9, 0.12, zb], [sign * x + hw * 0.9, 0.12, zb], [sign * x + hw * 0.9, 0.265, zb], [sign * x - hw * 0.9, 0.265, zb]],
+        [0, 0, -1], MAT.DECAL, (p) => decalUV('flap', (p[0] - sign * x + hw * 0.9) / (hw * 1.8), (0.265 - p[1]) / 0.145));
     }
   }
 }

@@ -207,7 +207,8 @@ export const balance = {
     scrapeBounce: 0.2, bounceMax: 2.5, scrapeFriction: 0.45, scrapeDrag: 2,
     softHit: 1.5, hitTime: 0.25, hitAlign: 14, wallAlign: 12, wallSnap: 0.06, contactSkin: 0.08,
     spring: 128, damper: 13.6,    // body heave / pitch / roll springs
-    dive: 0.006, lean: 0.007,     // rad per m/s2
+    dive: 0.007, lean: 0.011,     // rad per m/s2
+    maxDive: 0.065, maxLean: 0.095, // rad, where the springs stop
     roughness: 0.7, roughDirt: 1.8, roughOff: 5, // random heave, m/s2
     wheelTravel: 0.12,
   },
@@ -253,6 +254,8 @@ export const balance = {
     sprayRear: 260, sprayFront: 90, // particles per second per wheel at 20 m/s on a wet road
     dust: 90, grass: 70, smoke: 7, spark: 260, mud: 45, splash: 260,
     dropRear: 240, dropFront: 80, churn: 70,
+    roadWater: 0.6, roadLift: 0.6,  // endless drive: water the wet road itself gives a wheel, and how low it flies
+    roadSpray: 2,                   // and how much thicker than the film's, seen from the closer chase camera
     windSpeed: 7,                   // m/s at mood wind 1
   },
 
@@ -529,7 +532,7 @@ export function validate(b) {
   if ((bolt.mainSegments + 5 * bolt.branchSegments) * 2 > b.boltPoints) errs.push('boltPoints too small');
   for (let i = 0; i < b.film.shots.length; i++) {
     const s = b.film.shots[i];
-    if (s.keys.length !== (s.frames - s.duplicates.length) * 13 || s.motion.length * 13 !== s.keys.length * 3) errs.push(`film shot ${i}: keys do not match the frame count`);
+    if (s.keys.length !== (s.frames - s.duplicates.length) * 13 || s.motion.length * 13 !== s.keys.length * 3 || s.lean.length * 13 !== s.keys.length * 2) errs.push(`film shot ${i}: keys do not match the frame count`);
     if (s.events.length % 5 !== 0 || (s.birds && s.birds.n > b.birds) || s.bolt.length > b.boltPoints * 1.5) errs.push(`film shot ${i}: data shape`);
   }
   for (let i = 0; i < b.recipes.length; i++) checkRecipe(b, b.recipes[i], i, errs);

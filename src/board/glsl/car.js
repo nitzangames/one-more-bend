@@ -121,23 +121,23 @@ void nearer(inout float best, inout vec3 col, float t, vec3 c) {
 vec4 cabin(vec3 ro, vec3 rd) {
   float best = 1e5;
   vec3 col = vec3(0.0);
-  const vec3 STEEL = vec3(0.19, 0.15, 0.10), SEAT = vec3(0.052, 0.012, 0.009), SUIT = vec3(0.022, 0.022, 0.026);
+  const vec3 STEEL = vec3(0.105, 0.09, 0.068), SEAT = vec3(0.026, 0.009, 0.008), SUIT = vec3(0.016, 0.016, 0.019);
   for (int i = 0; i < 2; i++) {
     float s = i == 0 ? -1.0 : 1.0;
     // roll cage (z is positive towards the tail here)
-    nearer(best, col, rayRod(ro, rd, vec3(0.60 * s, 0.55, 0.45), vec3(0.55 * s, 1.27, 0.45), 0.024), STEEL);
-    nearer(best, col, rayRod(ro, rd, vec3(0.55 * s, 1.27, 0.45), vec3(0.55 * s, 1.27, -0.20), 0.022), STEEL);
-    nearer(best, col, rayRod(ro, rd, vec3(0.55 * s, 1.27, -0.20), vec3(0.68 * s, 0.98, -0.72), 0.022), STEEL);
-    nearer(best, col, rayRod(ro, rd, vec3(0.55 * s, 1.26, 0.48), vec3(0.57 * s, 0.80, 1.62), 0.022), STEEL);
+    nearer(best, col, rayRod(ro, rd, vec3(0.57 * s, 0.55, 0.45), vec3(0.50 * s, 1.26, 0.45), 0.014), STEEL);
+    nearer(best, col, rayRod(ro, rd, vec3(0.50 * s, 1.26, 0.45), vec3(0.50 * s, 1.26, -0.20), 0.013), STEEL);
+    nearer(best, col, rayRod(ro, rd, vec3(0.50 * s, 1.26, -0.20), vec3(0.66 * s, 0.98, -0.72), 0.013), STEEL);
+    nearer(best, col, rayRod(ro, rd, vec3(0.50 * s, 1.25, 0.48), vec3(0.55 * s, 0.80, 1.62), 0.013), STEEL);
     nearer(best, col, rayEgg(ro, rd, vec3(0.34 * s, 1.02, 0.20), vec3(0.085, 0.16, 0.06)), SEAT);
     nearer(best, col, rayEgg(ro, rd, vec3(0.34 * s, 0.86, 0.12), vec3(0.20, 0.34, 0.13)), SEAT);
     nearer(best, col, rayEgg(ro, rd, vec3(0.34 * s, 1.14, -0.02), vec3(0.13, 0.135, 0.14)), s < 0.0 ? vec3(0.085, 0.085, 0.08) : vec3(0.09, 0.015, 0.010));
     nearer(best, col, rayEgg(ro, rd, vec3(0.34 * s, 0.90, -0.04), vec3(0.23, 0.24, 0.15)), SUIT);
   }
-  nearer(best, col, rayRod(ro, rd, vec3(-0.55, 1.27, 0.45), vec3(0.55, 1.27, 0.45), 0.024), STEEL);
-  nearer(best, col, rayRod(ro, rd, vec3(-0.55, 0.62, 0.45), vec3(0.55, 1.24, 0.45), 0.022), STEEL);
-  nearer(best, col, rayRod(ro, rd, vec3(0.50, 1.24, 0.52), vec3(-0.50, 0.90, 1.45), 0.018), STEEL);
-  nearer(best, col, rayRod(ro, rd, vec3(-0.55, 1.27, -0.20), vec3(0.55, 1.27, -0.20), 0.02), STEEL);
+  nearer(best, col, rayRod(ro, rd, vec3(-0.50, 1.26, 0.45), vec3(0.50, 1.26, 0.45), 0.014), STEEL);
+  nearer(best, col, rayRod(ro, rd, vec3(-0.53, 0.62, 0.45), vec3(0.50, 1.23, 0.45), 0.013), STEEL);
+  nearer(best, col, rayRod(ro, rd, vec3(0.47, 1.23, 0.52), vec3(-0.48, 0.90, 1.45), 0.011), STEEL);
+  nearer(best, col, rayRod(ro, rd, vec3(-0.50, 1.26, -0.20), vec3(0.50, 1.26, -0.20), 0.012), STEEL);
   if (best < 1e4) return vec4(col, 0.0);
   // nothing in the way: the trim, or daylight through a window on the other side
   vec3 far = mix(vec3(-0.72, 0.66, -0.72), vec3(0.72, 1.34, 1.80), step(vec3(0.0), rd));
@@ -183,6 +183,10 @@ void main() {
     float dirt = grime(vLocal, ln);
     float gloss = m == M_PAINT ? 1.0 - dirt * 0.9 : 0.25;
     alb = mix(alb, MUD, dirt * (m == M_PAINT ? 1.0 : 0.6));
+    // in heavy rain the tail is soaked and back-lit: dark under the glass, nearly black at the bumper,
+    // and a silhouette against a lightning flash
+    float soak = sat((uWeather.x - 0.6) * 4.0) * smoothstep(0.35, 0.8, ln.z);
+    alb *= 1.0 - soak * (0.22 * smoothstep(1.02, 0.94, vLocal.y) + 0.20 * smoothstep(0.66, 0.6, vLocal.y) + 0.4 * sat(uWeather.w * 1.3));
     // the video never lets a panel that squares up to the low sun run away to white
     alb *= 1.0 - 0.3 * smoothstep(0.3, 0.85, dot(N, uSunDir.xyz));
     // wet paint is a little darker and much smoother
@@ -209,11 +213,12 @@ void main() {
     float F = min(fres(0.038, max(dot(Nw, V), 0.02)), 0.85);
     vec3 light = skyAmbient(vec3(0.0, 1.0, 0.0));
     // warm light bouncing round the cabin picks out the cage and the seats
-    vec3 cabinLight = light * 0.75 + uSunColor.rgb * uSunDir.w * 0.006;
+    // in the rain the glass is streaked and dim: little of the cabin shows
+    vec3 cabinLight = (light * 0.75 + uSunColor.rgb * uSunDir.w * 0.006) * (1.0 - 0.75 * sat(uWeather.x * 2.0 - 0.7));
     vec3 through = envColour(normalize(mat3(uModel) * rd), 3.0) * 0.13;
     col = mix(inside.rgb * cabinLight, through, inside.w) * (1.0 - F) + envColour(R, 0.6) * F * 0.8 + sunGlint(Nw, V, 0.06, P);
     // beads catch the sky as bright specks
-    col += dot(drop, drop) * light * 0.45;
+    col += dot(drop, drop) * light * 0.24;
     col += uWeather.w * vec3(0.5, 0.6, 0.9) * F;
   } else if (m == M_LAMP) {
     float v = clamp(vUv.y, 0.0, 1.0);
@@ -226,7 +231,7 @@ void main() {
     float tail = uLamp.x, brake = uLamp.y;
     // the red is held under the tonemapper's shoulder, where brighter would only turn it pink
     vec3 glow = amber ? vec3(0.03, 0.0, 0.0) * tail + vec3(0.30, 0.034, 0.0) * brake * (1.0 - 0.6 * tail)
-       : vec3(1.0, 0.0, 0.0) * min(v < 0.5 ? brake * 0.62 + tail * 0.46 : tail * 0.52 + brake * 0.30, 0.64);
+       : vec3(1.0, 0.0, 0.0) * min(v < 0.5 ? brake * 0.62 + tail * 0.46 : tail * 0.52 + brake * (0.04 + 0.26 * min(tail, 1.0)), 0.64);
     // a hotter middle to each band
     float hot = 1.0 - 0.35 * abs(vUv.x - 0.5) * 2.0;
     col += glow * rib * seam * hot;
@@ -244,7 +249,7 @@ void main() {
     col = shadeSurface(alb, N, 0.82, 0.0, ao, 0.0, P);
   } else if (m == M_RIM || m == M_SPOKE) {
     float n = textureLod(uNoise3D, vLocal * 2.2, 0.0).g;
-    vec3 alb = mix(vec3(0.34, 0.34, 0.32), MUD * 1.4, smoothstep(0.45, 0.85, n) * 0.6);
+    vec3 alb = mix(vec3(0.22, 0.215, 0.195), MUD * 1.4, smoothstep(0.35, 0.8, n) * 0.7);
     col = shadeSurface(alb, N, 0.38, 0.0, ao, 0.0, P);
   } else if (m == M_DISC) {
     float r = vUv.x;
@@ -263,6 +268,8 @@ void main() {
     if (body < 0.03 + ignFrame(gl_FragCoord.xy) * 0.34) discard;
     col = mix(vec3(0.85, 0.20, 0.015), vec3(3.4, 1.9, 0.65), smoothstep(0.3, 0.95, body));
   }
+  // the low mist of the village morning lifts the car's blacks before it takes the road round it
+  col = mix(col, uAirColor.rgb * 0.55, sat(uGroundFog.x * 8.0) * smoothstep(5.0, 16.0, dist));
   outColor = vec4(col, 0.0);
 }
 `);

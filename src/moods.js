@@ -96,7 +96,7 @@ moods[E.MOOD_DAWN] = row({
   fog: [0.0008, 0.024, -36, 0.7], fogColor: lin(0x728289), fogSun: 0.51,
   mist: [0.01094, -23, 96, 1.2], rain: 0, wet: 0.75, wind: 0.35, lightning: 0,
   grade: [1.02, 1.08, 0.85, 0.018, 0.014, 0.16, 0.014, 0.07], shaft: [0, 0.2, 0], headlights: 0, tail: 0, ambient: 0.8586, dry: -0.32,
-  paint: [0.68, 0.70, 0.72],
+  paint: [0.60, 0.60, 0.59],
   veg: [1.05, -0.06, 0.9, 0.0], flowers: [0.25, 0.1, 0], lush: 0.9, leaf: [0.836, 0.82], stone: [0.55, 0.55, 0.52, 0.3],
   air: [0.0018, 40, 0.004, 0.74], airColor: lin(0x7892a4), sheets: [2.5, 10, 8, 30], ground: [0, 3, 40], skyFx: [0.6, 1, 0.05, 0], band: lin(0x000000),
 });
@@ -107,7 +107,7 @@ moods[E.MOOD_GREY] = row({
   fog: [0.0004, 0.016, -30, 0.6], fogColor: lin(0xaba699), fogSun: 0.05,
   mist: [0.0022, -12, 96, 1.5], rain: 0, wet: 0.2, wind: 0.4, lightning: 0,
   grade: [1, 1.19, 0.92, -0.005, 0.004, 0.28, 0.014, 0.05], shaft: [0, 0.2, 0], headlights: 0, tail: 0, ambient: 2.003, dry: 0.12,
-  paint: [0.82, 0.87, 0.94],
+  paint: [0.58, 0.575, 0.55],
   veg: [1.0, -0.14, 0.4, 0.0], flowers: [0.9, 0.3, 0], lush: 0.8, leaf: [1, 0.85], stone: [0.8, 0.78, 0.68, 0.25],
   air: [0.001, 140, 0.004, 0.02, 0.006], airColor: lin(0x616f8a), sheets: [2.5, 6, 5, 60], ground: [0, 3, 60], skyFx: [0, 0, 0.04, 0], band: lin(0x000000),
 });
@@ -129,7 +129,7 @@ moods[E.MOOD_RAIN] = row({
   fog: [0.00225, 0.01152, -40, 0.66], fogColor: lin(0x707a82), fogSun: 0.05,
   mist: [0.001, 0, 96, 2.0], rain: 0.85, wet: 0.9, wind: 0.7, lightning: 0.05,
   grade: [1, 0.98, 1, 0.008, 0.012, 0.24, 0.018, 0.08], shaft: [-27, 0.3, 1.12], headlights: 0, tail: 1, ambient: 1.9, dry: -0.14,
-  paint: [0.65, 0.66, 0.68],
+  paint: [0.43, 0.45, 0.455],
   veg: [1.05, -0.06, 0.9, 0.15], flowers: [0.65, 0.1, 0], lush: 0.95, leaf: [1.1, 0.72], stone: [0.78, 0.76, 0.66, 0.55],
   air: [0.001121, 30, 0.006, 0.406], airColor: lin(0x71787c), sheets: [4.0, 10, 8, 40], ground: [0, 3, 40], skyFx: [0.3, 0, 0.08, 0], band: lin(0x000000),
 });

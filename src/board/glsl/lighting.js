@@ -153,7 +153,8 @@ vec3 shadeSurface(vec3 albedo, vec3 N, float rough, float metal, float ao, float
     // the exhaust flame lights the road and the tail of the car
     vec3 to = uFlame.xyz - P;
     float d2 = dot(to, to);
-    if (d2 < 40.0) col += diffuse * vec3(1.0, 0.42, 0.1) * (uFlame.w * 7.0 / (d2 + 0.5)) * max(dot(N, to * inversesqrt(d2)), 0.12);
+    // on the car itself it is only a warm touch round the pipe, not a lamp
+    if (d2 < 40.0) col += diffuse * vec3(1.0, 0.42, 0.1) * (uFlame.w * (gIsCar ? 2.2 : 7.0) / (d2 + 0.5)) * max(dot(N, to * inversesqrt(d2)), 0.12);
   }
 
   if (uWeather.w > 0.0) {

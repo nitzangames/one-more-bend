@@ -81,6 +81,7 @@ export const PASS_GLSL = `layout(std140) uniform Pass {
 
 // Halton(2,3) jitter, in pixels around the centre
 const JITTER = new Float32Array(16);
+const ROLL_HEIGHT = 0.45; // m above the road, the axis the body leans about
 for (let i = 0; i < 8; i++) {
   for (let axis = 0; axis < 2; axis++) {
     const base = axis ? 3 : 2;
@@ -103,9 +104,9 @@ export function createFrame(gl) {
   gl.bindBufferBase(gl.UNIFORM_BUFFER, 1, passBuf);
   return {
     data, buf, passData, passBuf,
-    camBasis: new Float64Array(9), carBasis: new Float64Array(9),
+    camBasis: new Float64Array(9), carBasis: new Float64Array(9), wheelBasis: new Float64Array(9),
     view: mat4(), proj: mat4(), viewProjNJ: mat4(), viewProj: mat4(), invViewProj: mat4(),
-    prevViewProj: mat4(), car: mat4(), prevCar: mat4(), invCar: mat4(), carDelta: mat4(), shift: mat4(), tmp: mat4(),
+    prevViewProj: mat4(), car: mat4(), carWheels: mat4(), prevCar: mat4(), invCar: mat4(), carDelta: mat4(), shift: mat4(), tmp: mat4(),
     index: 0, reset: true, cut: -1, camX: 0, camY: 0, camZ: 0, rebase: 0, originZ: 0,
   };
 }
@@ -197,8 +198,12 @@ export function writeFrame(fr, gd, balance, width, height, zeroToOne) {
   }
   invert(fr.invViewProj, fr.viewProj);
 
+  // the wheels stand on the ground's plane; the body leans and dives over them on its springs,
+  // about an axis ROLL_HEIGHT above the road
+  const wb = basis(fr.wheelBasis, gd.carHeading, gd.carPitch - gd.susPitch, gd.carRoll - gd.susRoll);
+  model(fr.carWheels, wb, gd.carX, gd.carY, gd.carZ);
   const cb = basis(fr.carBasis, gd.carHeading, gd.carPitch, gd.carRoll);
-  model(fr.car, cb, gd.carX, gd.carY, gd.carZ);
+  model(fr.car, cb, gd.carX + (wb[3] - cb[3]) * ROLL_HEIGHT, gd.carY + (wb[4] - cb[4]) * ROLL_HEIGHT, gd.carZ + (wb[5] - cb[5]) * ROLL_HEIGHT);
   if (fr.reset) {
     fr.prevViewProj.set(fr.viewProjNJ);
     fr.prevCar.set(fr.car);

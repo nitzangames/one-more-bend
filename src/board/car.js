@@ -40,7 +40,7 @@ export function init(gl) {
     livery: livery(gl),
     main: createProgram(gl, 'car', CAR_VS, CAR_FS),
     shadow: createProgram(gl, 'carShadow', CAR_VS, TERRAIN_SHADOW_FS),
-    model: new Float32Array(16), part: new Float32Array(16),
+    model: new Float32Array(16), wheelModel: new Float32Array(16), part: new Float32Array(16),
     uModel: null, uPart: null, uModelShadow: null, uPartShadow: null, uLamp: null, uCar: null, uPaint: null, uCamLocal: null,
   };
 }
@@ -78,8 +78,9 @@ function wheelMatrix(m, gd, i) {
 export function draw(gl, res, gd, balance, pass) {
   const shadow = pass === PASS_SHADOW;
   const uPart = shadow ? res.uPartShadow : res.uPart;
+  const uModel = shadow ? res.uModelShadow : res.uModel;
   gl.useProgram(shadow ? res.shadow.p : res.main.p);
-  gl.uniformMatrix4fv(shadow ? res.uModelShadow : res.uModel, false, res.model);
+  gl.uniformMatrix4fv(uModel, false, res.model);
   if (!shadow) {
     const m = res.model;
     const x = gd.camX - m[12], y = gd.camY - m[13], z = gd.camZ - m[14];
@@ -91,7 +92,9 @@ export function draw(gl, res, gd, balance, pass) {
     bindTexture(gl, UNITS.uLivery, gl.TEXTURE_2D, res.livery);
   }
   part(gl, uPart, res.body, IDENTITY);
+  gl.uniformMatrix4fv(uModel, false, res.wheelModel);
   for (let i = 0; i < 4; i++) part(gl, uPart, res.wheel, wheelMatrix(res.part, gd, i));
+  gl.uniformMatrix4fv(uModel, false, res.model);
   if (!shadow && gd.flame > 0.05) {
     // flicker about the tail pipe
     const k = gd.flame * (0.8 + 0.35 * Math.abs(Math.sin(gd.time * 71)));

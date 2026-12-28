@@ -59,6 +59,8 @@ export function init(gl, gd, balance) {
     mirror: createProgram(gl, 'terrainReflect', TERRAIN_VS, TERRAIN_REFLECT_FS),
     uLevel: [null, null, null], uWindow: [null, null, null], // by PASS_*
     epoch: -1, // gd.worldEpoch of the last full upload
+    paint: createTexture(gl, gl.TEXTURE_2D, gl.RGBA8, balance.features.paintSize, balance.features.paintSize, 1),
+    paintRev: -1,
   };
 }
 
@@ -82,6 +84,12 @@ function uploadBlock(gl, tex, size, texels, x, y, format, type, data) {
 export function update(gl, res, gd, balance) {
   const t = balance.terrain, r = balance.render;
   gl.activeTexture(gl.TEXTURE15);
+  if (res.paintRev !== gd.paintRev) {
+    res.paintRev = gd.paintRev;
+    const n = balance.features.paintSize;
+    gl.bindTexture(gl.TEXTURE_2D, res.paint);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, n, n, gl.RGBA, gl.UNSIGNED_BYTE, gd.paintMap);
+  }
   if (res.epoch !== gd.worldEpoch) {
     res.epoch = gd.worldEpoch;
     gl.bindTexture(gl.TEXTURE_2D, res.heightNear);
@@ -120,6 +128,7 @@ export function bindTextures(gl, res) {
   bindTexture(gl, UNITS.uHeightNear, gl.TEXTURE_2D, res.heightNear);
   bindTexture(gl, UNITS.uHeightFar, gl.TEXTURE_2D, res.heightFar);
   bindTexture(gl, UNITS.uMaskNear, gl.TEXTURE_2D, res.maskNear);
+  bindTexture(gl, UNITS.uPaintMap, gl.TEXTURE_2D, res.paint);
 }
 
 export function draw(gl, res, gd, balance, pass, cascade = 0) {

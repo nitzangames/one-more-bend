@@ -13,6 +13,7 @@ import { trackQueryFull } from './road.js';
 import { bakeItems, bakeSome, placeRoad, tickStream } from './stream.js';
 import { locateCar, spinWheels } from './car.js';
 import { setDrift, setSunPatch } from './mood.js';
+import { addRidge, addShotVeg } from './place.js';
 import { resetParticles, tickParticles } from './particles.js';
 import { flapBirds } from './birds.js';
 
@@ -93,6 +94,15 @@ export function setupShot(gd, balance, index) {
   gd.filmAnchorH = frame + yaw * DEG;
   gd.filmAnchorY = ay + gd.instY[slot] + balance.road.crown;
   gd.filmShot = index;
+  // distant scenery that only this camera looks at: heights as a recipe's, about the anchor's ground
+  const far = shot.ranges, lift = gd.instY[slot], c = Math.cos(frame), n = Math.sin(frame);
+  const ox = gd.instAnchorX[slot], oz = gd.instAnchorZ[slot];
+  for (let k = 0; far && k < far.length; k++) {
+    const [x0, z0, h0, x1, z1, h1, width] = far[k];
+    addRidge(gd, balance, ox + c * x0 + n * z0, oz + n * x0 - c * z0, h0 + lift,
+      ox + c * x1 + n * z1, oz + n * x1 - c * z1, h1 + lift, width);
+  }
+  addShotVeg(gd, balance, shot, ox, oz, c, n);
   gd.cutCount++;
   setMood(gd, balance, shot);
   setBolt(gd, shot);
@@ -101,7 +111,7 @@ export function setupShot(gd, balance, index) {
 
 function setMood(gd, balance, shot) {
   const env = gd.env;
-  env.set(balance.moods[shot.mood]);
+  env.set(balance.filmMoods[shot.mood]);
   gd.envRefY = gd.filmAnchorY + shot.keys[8];
   env[MP_FOG_BASE] += gd.envRefY;
   env[MP_MIST_TOP] += gd.envRefY;

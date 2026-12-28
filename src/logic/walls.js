@@ -114,7 +114,7 @@ function buildCaps(gd, balance, slot, n, side, s0, s1) {
     if (style === WALL_NONE || style === WALL_PARAPET) continue;
     const key = hash3(gd.seed ^ 0x6c0b, side, k);
     // uneven: a few stand well proud, most sit close to the wall's height
-    const r = rand3(key, 3, 0), h = w.copeHeight * (0.8 + 0.5 * r * r);
+    const r = rand3(key, 3, 0), h = w.copeHeight * (0.68 + 0.72 * r * r);
     const y = groundAt(gd, s, s0) + heightAt(gd, balance, s, side) - h / 2 + 0.04 + (rand3(key, 4, 0) - 0.5) * 0.06;
     n = stone(gd, balance, slot, n, s, side, 0, y, w.copeLen * (0.75 + 0.6 * rand3(key, 5, 0)), h,
       0.36 + 0.1 * rand3(key, 6, 0), style, 1, key);
@@ -123,9 +123,11 @@ function buildCaps(gd, balance, slot, n, side, s0, s1) {
     const s = (k + 0.5) * w.merlonSpacing;
     if (styleAt(gd, balance, s, side) !== WALL_PARAPET) continue;
     const key = hash3(gd.seed ^ 0x3e71, side, k);
-    const h = w.merlonHeight * (0.82 + 0.36 * rand3(key, 3, 0));
-    n = stone(gd, balance, slot, n, s, side, 0, groundAt(gd, s, s0) + heightAt(gd, balance, s, side) - h / 2 + 0.03,
-      w.merlonLen * (0.9 + 0.2 * rand3(key, 4, 0)), h, 0.36, WALL_PARAPET, 0, key);
+    // uneven: every block stands on the course below, so its top is as ragged as its height
+    const h = w.merlonHeight * (0.65 + 0.7 * rand3(key, 3, 0));
+    const foot = groundAt(gd, s, s0) + heightAt(gd, balance, s, side) - w.merlonHeight + 0.03;
+    n = stone(gd, balance, slot, n, s, side, 0, foot + h / 2,
+      w.merlonLen * (0.75 + 0.55 * rand3(key, 4, 0)), h, 0.32, WALL_PARAPET, 0, key);
   }
   return n;
 }
@@ -214,7 +216,7 @@ function buildLinePiece(gd, balance, x0, z0, dx, dz, len, height, style, key) {
   }
   for (let k = 0; (k + 0.5) * w.copeSpacing < len; k++) {
     const kk = hash3(key, 91, k), a = (k + 0.5) * w.copeSpacing, r = rand3(kk, 3, 0);
-    const h = w.copeHeight * (0.8 + 0.5 * r * r);
+    const h = w.copeHeight * (0.68 + 0.72 * r * r);
     put(a, groundAt(gd, a, 0) + height - h / 2 + 0.04, w.copeLen * (0.75 + 0.6 * rand3(kk, 5, 0)), h, 0.4, 1, kk);
   }
   gd.stoneCount[slot] = n;

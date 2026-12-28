@@ -1,6 +1,7 @@
 // Furnishes a recipe instance once its road samples exist: terrain features, vegetation patches,
 // wall spans and drive limits, pads, props, fences, wires and mood keys. Props and wires go into a
 // pending queue ordered by s; emitProps moves them into the visible rings near the car.
+import { addPaint } from './paint.js';
 import { buildWallLine } from './walls.js';
 import {
   RC_LINK, FEAT_HILL, FEAT_LAKE, FEAT_STREAM, FEAT_RIDGE, FEAT_BASIN, VEG_BLOB, VEG_TREE, VEG_CLEAR, WALL_NONE, WALL_PARAPET, FRAME_ROAD,
@@ -49,7 +50,9 @@ function worldS(gd, balance, slot, local) {
 // Road-relative placement: local s (may run past either end) and lateral offset -> gd.ptX/ptZ/ptS.
 function placeRoad(gd, balance, slot, local, lat) {
   const rc = gd.instRecipe[slot];
-  const length = gd.rcLocal[gd.rcStart[rc] + gd.rcCount[rc] - 1];
+  // a link's length is its own, whatever the recipe it is built on says
+  const length = rc === RC_LINK ? gd.nodeLocal[gd.instNode1[slot] & (balance.road.nodeCap - 1)]
+    : gd.rcLocal[gd.rcStart[rc] + gd.rcCount[rc] - 1];
   const inside = local < 0 ? 0 : local > length ? length : local;
   const s = worldS(gd, balance, slot, inside);
   sampleAtS(gd, balance, s);
@@ -131,6 +134,13 @@ function dropPad(gd, balance, p) {
   markNear(gd, gd.padX[p] - reach, gd.padZ[p] - reach, gd.padX[p] + reach, gd.padZ[p] + reach);
 }
 
+// A crest line from one world point to another, rising to the given absolute heights.
+export function addRidge(gd, balance, x0, z0, h0, x1, z1, h1, width) {
+  const dx = x1 - x0, dz = z1 - z0;
+  addFeature(gd, balance, FEAT_RIDGE, x0 + dx / 2, z0 + dz / 2, (h0 + h1) / 2, Math.hypot(dx, dz) / 2, width,
+    Math.atan2(dx, -dz), (h1 - h0) / 2);
+}
+
 function addVeg(gd, balance, kind, x, z, r, density, type, key) {
   const v = gd.vegHead & (balance.features.vegCap - 1);
   gd.vegKind[v] = kind;
@@ -142,6 +152,21 @@ function addVeg(gd, balance, kind, x, z, r, density, type, key) {
   gd.vegKey[v] = key;
   gd.vegHead++;
   markNear(gd, x - r * BLOB_REACH, z - r * BLOB_REACH, x + r * BLOB_REACH, z + r * BLOB_REACH);
+}
+
+// Woods and single trees that only one film camera looks at: blobs as a recipe's, [x, z, radius,
+// density, mix, size], and trees [x, z, species, size], in the frame at (ox, oz) with heading cos c, sin n.
+export function addShotVeg(gd, balance, shot, ox, oz, c, n) {
+  const blobs = shot.blobs, trees = shot.trees;
+  for (let k = 0; blobs && k < blobs.length; k++) {
+    const a = blobs[k];
+    gd.vegScale[gd.vegHead & (balance.features.vegCap - 1)] = a[5];
+    addVeg(gd, balance, VEG_BLOB, ox + c * a[0] + n * a[1], oz + n * a[0] - c * a[1], a[2], a[3], a[4], hash3(0x5ce7, 1, k));
+  }
+  for (let k = 0; trees && k < trees.length; k++) {
+    const a = trees[k];
+    addVeg(gd, balance, VEG_TREE, ox + c * a[0] + n * a[1], oz + n * a[0] - c * a[1], 1, a[3], a[2], hash3(0x5ce7, 2, k));
+  }
 }
 
 function placeFeatures(gd, balance, slot, rec) {
@@ -186,14 +211,19 @@ function placeFeatures(gd, balance, slot, rec) {
     placePoint(gd, balance, slot, a[0], a[1]);
     addFeature(gd, balance, FEAT_BASIN, gd.ptX, gd.ptZ, a[5] + lift, a[2], a[3], gd.ptRot + a[4] * DEG * sign, a[6]);
   }
-  for (let k = 0; k < rec.ridges.length; k++) {
-    const a = rec.ridges[k];
+  const ridges = gd.instVaried[slot] && rec.copyRidges ? rec.copyRidges : rec.ridges;
+  for (let k = 0; k < ridges.length; k++) {
+    const a = ridges[k];
     placePoint(gd, balance, slot, a[0], a[1]);
     const x0 = gd.ptX, z0 = gd.ptZ;
     placePoint(gd, balance, slot, a[3], a[4]);
-    const dx = gd.ptX - x0, dz = gd.ptZ - z0;
-    addFeature(gd, balance, FEAT_RIDGE, x0 + dx / 2, z0 + dz / 2, (a[2] + a[5]) / 2 + lift, Math.hypot(dx, dz) / 2, a[6],
-      Math.atan2(dx, -dz), (a[5] - a[2]) / 2);
+    addRidge(gd, balance, x0, z0, a[2] + lift, gd.ptX, gd.ptZ, a[5] + lift, a[6]);
+  }
+  const paint = rec.paint;
+  for (let k = 0; paint && k < paint.length; k++) {
+    const a = paint[k];
+    placePoint(gd, balance, slot, a[0], a[1]);
+    addPaint(gd, balance, gd.ptX, gd.ptZ, a[2], a[3], gd.ptRot + a[4] * DEG * sign, a[5], a[6]);
   }
   for (let k = 0; k < rec.clears.length; k++) {
     const a = rec.clears[k];
@@ -210,6 +240,12 @@ function placeFeatures(gd, balance, slot, rec) {
     const a = rec.trees[k];
     placePoint(gd, balance, slot, a[0], a[1]);
     addVeg(gd, balance, VEG_TREE, gd.ptX, gd.ptZ, 1, a[3], a[2], hash3(seed, 4, k));
+  }
+  const more = gd.instVaried[slot] && rec.copyTrees;
+  for (let k = 0; more && k < more.length; k++) {
+    const a = more[k];
+    placePoint(gd, balance, slot, a[0], a[1]);
+    addVeg(gd, balance, VEG_TREE, gd.ptX, gd.ptZ, 1, a[3], a[2], hash3(seed, 9, k));
   }
 }
 
@@ -540,6 +576,30 @@ function placeLinkProps(gd, balance, slot, s0, s1) {
   }
 }
 
+// The first link road is dressed like a scene, in its own road coordinates (balance.detourDress).
+function dressLink(gd, balance, slot, first, last, s0, s1) {
+  const dress = balance.detourDress, seed = gd.instSeed[slot];
+  placeWalls(gd, balance, slot, dress, first, last);
+  placeFences(gd, balance, slot, dress);
+  placeProps(gd, balance, slot, dress, first, last, s0, s1);
+  for (let k = 0; k < dress.blobs.length; k++) {
+    const a = dress.blobs[k];
+    placeRoad(gd, balance, slot, a[0], a[1]);
+    gd.vegScale[gd.vegHead & (balance.features.vegCap - 1)] = a[5];
+    addVeg(gd, balance, VEG_BLOB, gd.ptX, gd.ptZ, a[2], a[3], a[4], hash3(seed, 11, k));
+  }
+  for (let k = 0; k < dress.trees.length; k++) {
+    const a = dress.trees[k];
+    placeRoad(gd, balance, slot, a[0], a[1]);
+    addVeg(gd, balance, VEG_TREE, gd.ptX, gd.ptZ, 1, a[3], a[2], hash3(seed, 12, k));
+  }
+  for (let k = 0; k < dress.paint.length; k++) {
+    const a = dress.paint[k];
+    placeRoad(gd, balance, slot, a[0], a[1]);
+    addPaint(gd, balance, gd.ptX, gd.ptZ, a[2], a[3], gd.ptRot + a[4] * DEG, a[5], a[6]);
+  }
+}
+
 export function finalizeInstance(gd, balance, inst) {
   const slot = inst & (balance.road.instCap - 1);
   const rc = gd.instRecipe[slot], rec = balance.recipes[rc];
@@ -563,7 +623,8 @@ export function finalizeInstance(gd, balance, inst) {
 
   placeCameraKeys(gd, balance, slot, rec);
   if (rc === RC_LINK) {
-    placeLinkProps(gd, balance, slot, s0, s1);
+    if (gd.instDetour[slot]) dressLink(gd, balance, slot, first, last, s0, s1);
+    else placeLinkProps(gd, balance, slot, s0, s1);
   } else {
     placeFeatures(gd, balance, slot, rec);
     placeWalls(gd, balance, slot, rec, first, last);

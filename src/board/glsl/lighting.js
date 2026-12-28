@@ -5,9 +5,22 @@
 export const CLOUD_SHADOW = `
 uniform sampler2D uNoise2D;
 uniform sampler2DArrayShadow uShadowMap;
+uniform sampler2D uPaintMap;
+
+// What the recipes painted on the land at xz (logic/paint.js), with ragged edges: x = a pool of sun,
+// y = a hollow in shadow, z = bare earth, w = fresh green growth.
+vec4 paintAt(vec2 xz) {
+  vec4 m = textureLod(uPaintMap, (xz - uPaintWin.xy) * uPaintWin.z, 0.0);
+  if (max(max(m.r, m.g), max(m.b, m.a)) < 0.004) return vec4(0.0);
+  vec2 n = textureLod(uNoise2D, xz / 96.0 + 0.7, 0.0).rg + 0.6 * textureLod(uNoise2D, xz.yx / 27.0, 0.0).gb - 0.8;
+  return smoothstep(vec4(0.1), vec4(0.8), m + n.xyxy * vec4(0.9, 0.9, 1.3, 1.1)) * smoothstep(vec4(0.0), vec4(0.12), m);
+}
 
 // Slow dapples of sun through the cloud layer, projected along the sun onto the ground.
-float cloudShadow(vec3 p) {
+// how much of the painted sun a surface takes: trees set it low, or a pool of light turns them white
+float paintLit = 1.0;
+
+float cloudLit(vec3 p) {
   float cover = uSunColor.w;
   if (cover <= 0.0) return 1.0;
   vec2 q = p.xz - uSunDir.xz / max(uSunDir.y, 0.2) * p.y;
@@ -19,6 +32,14 @@ float cloudShadow(vec3 p) {
     float d = length(p.xz - uSunPatch.xy) + (n - 0.5) * uSunPatch.z * 1.4;
     lit = max(lit, uSunPatch.w * (1.0 - smoothstep(uSunPatch.z * 0.45, uSunPatch.z, d)));
   }
+  return lit;
+}
+
+float cloudShadow(vec3 p) {
+  if (uSunColor.w <= 0.0) return 1.0;
+  float lit = cloudLit(p);
+  vec4 paint = paintAt(p.xz);
+  lit = mix(lit, 1.0, paint.x * paintLit) * (1.0 - paint.y);
   return mix(0.12, 1.0, lit);
 }
 

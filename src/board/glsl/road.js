@@ -252,6 +252,10 @@ void main() {
   // broken patches on the wet
   float grit = texture(uNoise2D, rd / 2.6).g * 0.6 + texture(uNoise2D, vec2(lat / 1.3, s / 9.0)).r * 0.4;
   gHeadK = mix(1.0, sat((grit - 0.5) * 1.8 + 0.5) * 0.9 + stone * 0.8 + 0.55, 1.0 - puddle) * (1.0 - rut * 0.35);
+  // the film's gravel climb throws the beam back more than tarmac does, stone by stone: lit tops and
+  // dark gaps, never a flat wash
+  float pebble = texture(uNoise2D, rd / 0.83 + 0.31).r * 0.65 + texture(uNoise2D, rd / 0.29).g * 0.35;
+  gHeadK *= mix(1.0, 0.3 + 1.65 * smoothstep(0.36, 0.68, pebble), uGround.y);
   gTailK = 0.25 + 1.1 * smoothstep(0.38, 0.72, grit + (n1.r - 0.5) * 0.6) * (1.0 - puddle * 0.5);
   vec3 col = shadeSurface(alb, N, clamp(rough, 0.035, 1.0), 0.0, mix(ao, 1.0, puddle), 0.0, P);
   // the film of water mirrors the sky more than plain fresnel would: it is what reads as wet

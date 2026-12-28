@@ -29,6 +29,8 @@ vec3 stoneColour(vec3 p, vec3 n, vec3 world, float style, float up, float gain, 
   float grain = luma(grit) / 0.12;
   vec3 alb = mix(vec3(luma(tex)), tex, 0.5) * mix(1.0, clamp(grain, 0.4, 1.8), 0.6);
   alb *= uStone.rgb * gain;
+  // the parapet is an older, browner sandstone, blotched dark
+  if (style == ${WALL_PARAPET}.0) alb *= vec3(0.9, 0.9, 0.74) * mix(0.6, 1.15, smoothstep(0.34, 0.68, texture(uNoise3D, world * 1.7).r));
   vec4 big = textureLod(uNoise3D, world * 0.11, 0.0);
   float fine = texture(uNoise3D, world * 0.9).g;
   // pale lichen rosettes and, where water sits, moss
@@ -117,7 +119,7 @@ void main() {
   vec3 N = normalize(mix(normalize(vNormal), flat_, 0.72));
   float dist = distance(vWorld, uCamPos.xyz);
   float style = floor(vData.y + 0.5), gain = vData.z;
-  if (style == ${WALL_PARAPET}.0) gain = mix(gain, 1.0, 0.25) * 1.35;
+  if (style == ${WALL_PARAPET}.0) gain = mix(gain, 1.0, 0.1) * 0.85;
   else if (style == ${WALL_RUBBLE_DARK}.0) gain = 0.12 + gain * gain * 0.62;
   float rough;
   vec3 alb = stoneColour(vLocal, vLocalN, vWorld, style, N.y, gain, rough);
@@ -184,7 +186,7 @@ void main() {
   vec3 r = hash33(vec3(floor(cell), row, style));
   float joint = max(smoothstep(0.62, 0.95, abs(fract(v / 0.2) * 2.0 - 1.0)), smoothstep(0.75, 0.97, abs(fract(cell) * 2.0 - 1.0)));
   float gain = mix(1.05, (0.7 + 0.7 * r.x) * (1.0 - 0.6 * joint), detail);
-  if (parapet) gain *= 1.2;
+  if (parapet) gain *= 0.85;
   else if (style == ${WALL_RUBBLE_DARK}.0) gain *= 0.8;
   // near by, this is only what shows in the gaps between stones
   gain *= mix(0.3, 1.0, far);

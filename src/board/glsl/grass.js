@@ -188,6 +188,7 @@ void main() {
   if (edge < -0.08 || vm.y > 0.5) DEAD
 
   Growth g = growthAt(root, mk, bankAt(ground.y, road));
+  paintGrowth(g, root);
   float verge = smoothstep(0.0, 1.1, edge);
   // now and then a tuft stands well above its neighbours
   float tuftH = 0.62 + 0.6 * ht.z + 0.9 * pow(hash12(key + 5.1), 6.0);
@@ -195,6 +196,15 @@ void main() {
   bool seed = fract(r.z * 17.13) < g.seed * 0.3 && h > 0.2;
   // and here and there one stem stands clear of the sward, its head against the sky
   if (seed) h *= fract(r.x * 29.7) < 0.09 * g.gold ? 2.3 : 1.4;
+  // tall straw along the foot of a wall, where the sward is dry
+  float foot = smoothstep(0.03, 0.4, vm.y) * smoothstep(0.42, 0.68, mk.g + uVeg.y);
+  // in clumps: some tufts hold several such stems, most hold none
+  bool stem = fract(r.x * 53.1 + ht.z) < 0.22 * foot * smoothstep(0.55, 0.95, fract(ht.y * 7.7 + ht.z));
+  if (stem) {
+    seed = true;
+    float tall = fract(r.y * 31.7);
+    h = max(h, 0.4 + 0.45 * ht.z + 0.55 * tall * tall);
+  }
   h *= alive * carClear(vec3(root.x, y, root.y));
   if (h < 0.015) DEAD
 
@@ -226,9 +236,12 @@ void main() {
   vec3 tip = (straw ? g.straw : g.tip) * (0.64 + 0.55 * ht.y) * mix(vec3(1.0), vec3(1.18, 1.0, 0.7), ht.x * 0.6);
   vec3 albedo = mix(g.base, tip, smoothstep(straw ? 0.1 : 0.02, straw ? 0.95 : 0.8, t));
   if (seed && row >= 3) albedo = g.head * (0.75 + 0.5 * r.y);
+  if (stem) albedo = mix(g.base, vec3(0.42, 0.27, 0.07) * (0.65 + 0.7 * r.y), smoothstep(0.1, 0.75, t));
   // deep between the stems hardly any light arrives
   float ao = mix(0.17, 1.0, sat(t * 1.1));
   float shadow = shadowTap(P) * mix(0.35, 1.0, sat(t * 1.5));
+  // a tall stem's top stands clear of the wall's shade and glows with the sun behind it
+  if (stem) shadow = max(shadow, 0.8 * t * t);
   vColor = albedo * leafLight(P, N, ao, 0.25 + 0.75 * t, shadow);
   gl_Position = uPassViewProj * vec4(P, 1.0);
 }
@@ -280,6 +293,7 @@ void main() {
   if (edge < 0.3 || vm.y > 0.5) DEAD
 
   Growth g = growthAt(root, mk, bankAt(ground.y, road));
+  paintGrowth(g, root);
   float h, width, mirror = hb.y < 0.5 ? -1.0 : 1.0;
   float atlas;
   vec3 tint = (0.75 + 0.5 * hb.z) * mix(vec3(1.0), vec3(1.16, 1.0, 0.72), ha.x * 0.55);
@@ -384,12 +398,13 @@ void main() {
   vec2 vm = vegMapAt(root, road);
   if (vm.x < 0.9 || vm.y > 0.5) DEAD
   Growth g = growthAt(root, mk, bankAt(ground.y, road));
+  paintGrowth(g, root);
   // bracken likes banks, ditches and the shade of trees
   vec4 patchy = textureLod(uNoise2D, root / 24.0 + 0.71, 0.0);
   float bank = smoothstep(0.025, 0.2, 1.0 - ground.y);
   float like = smoothstep(0.52, 0.66, patchy.r) * (0.35 + 0.65 * max(bank, smoothstep(9.0, 3.0, vm.x))) + g.wood * 0.7 + bank * 0.22 + g.rough * 0.7;
   // nor among standing straw
-  if (hb.x > like * (1.0 - smoothstep(14.0, 30.0, vm.x) * 0.6) * (1.0 - 0.7 * g.gold)) DEAD
+  if (hb.x > like * (1.0 - smoothstep(14.0, 30.0, vm.x) * 0.6) * (1.0 - 0.7 * g.gold) * (1.0 - paintAt(root).z)) DEAD
 
   bool bramble = hb.y < 0.3;
   float len = (bramble ? 0.45 + 0.4 * ha.z : 0.55 + 0.6 * ha.z) * smoothstep(0.7, 2.5, vm.x);

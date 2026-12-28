@@ -1,6 +1,7 @@
 // Keeps the world window around the car: road ahead, near blocks, wall chunks, props and far blocks.
 // A tick does a bounded amount of work; loading and warps do all of it at once or in timed slices.
 import { bakeBlock, bakeFarBlock } from './terrain.js';
+import { tickPaint } from './paint.js';
 import { ensureRoad, resetRoad } from './roadgen.js';
 import { sampleAtS } from './samples.js';
 import { emitProps } from './place.js';
@@ -118,6 +119,7 @@ export function bakeSome(gd, balance, maxMs, nowFn) {
     if (!bakeNearest(gd, balance) && !bakeNearestFar(gd, balance) && !buildNearestChunk(gd, balance)) break;
   } while (nowFn() - start < maxMs);
   emitProps(gd, balance);
+  tickPaint(gd, balance);
   return progress(gd, balance);
 }
 
@@ -146,10 +148,12 @@ export function tickStream(gd, balance) {
   bakeNearest(gd, balance);
   buildNearestChunk(gd, balance);
   bakeNearestFar(gd, balance);
+  tickPaint(gd, balance);
 }
 
 // Bakes up to n blocks or wall chunks and returns progress 0..1 (film cuts, no clock needed).
 export function bakeItems(gd, balance, n) {
+  tickPaint(gd, balance);
   for (let k = 0; k < n; k++) {
     if (!bakeNearest(gd, balance) && !bakeNearestFar(gd, balance) && !buildNearestChunk(gd, balance)) break;
   }
@@ -211,6 +215,8 @@ export function rebase(gd, balance, shift) {
   shiftArray(gd.trackZ, shift);
   shiftArray(gd.featZ, shift);
   shiftArray(gd.vegZ, shift);
+  shiftArray(gd.paintZ, shift);
+  gd.paintMapHead = -1;
   shiftArray(gd.padZ, shift);
   shiftArray(gd.pendZ, shift);
   shiftArray(gd.propZ, shift);

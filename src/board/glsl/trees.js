@@ -25,6 +25,7 @@ vec3 treeTint(float species, float t) {
 // what the light of the mood does to a crown
 vec3 leafColour(vec3 a, float species, float t) {
   vec3 c = a * treeTint(species, t);
+  c *= mix(vec3(1.0), vec3(0.72, 0.96, 1.34), uLeaf.z);
   return mix(vec3(luma(c)), c, uLeaf.y) * uLeaf.x;
 }
 `;
@@ -111,6 +112,7 @@ void main() {
   }
   // foliage is never a solid caster: some sun always finds its way down through a crown
   float shadow = mix(trans > 0.0 ? 0.24 : 0.0, 1.0, shadowFactor(vWorld, N));
+  paintLit = 0.25;
   outColor = vec4(albedo * leafLight(vWorld, N, vAo, trans, shadow), 1.0);
 }
 `);
@@ -250,6 +252,7 @@ void main() {
   // the edge colour is mixed with the clear colour: undo it
   vec3 albedo = leafColour(t.rgb, vKind.x, vKind.y);
   float shadow = shadowFactor(vWorld, N);
+  paintLit = 0.25;
   outColor = vec4(albedo * leafLight(vWorld, N, nd.a, 0.55, shadow), 1.0);
 }
 `);

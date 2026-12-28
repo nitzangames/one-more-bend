@@ -110,7 +110,8 @@ function pickType(balance, mix, r) {
 function scatterBlob(gd, balance, slot, ox, oz, v, far) {
   const vx = gd.vegX[v], vz = gd.vegZ[v], r = gd.vegR[v], key = gd.vegKey[v];
   const t = balance.trees;
-  const sp = Math.max(t.blobSpacing, t.blobSpacing / Math.sqrt(gd.vegDensity[v])) * (far ? t.farSpread : 1);
+  // a density above 1 closes the crowns up into a wood
+  const sp = Math.max(t.blobSpacing * t.denseMin, t.blobSpacing / Math.sqrt(gd.vegDensity[v])) * (far ? t.farSpread : 1);
   const n = Math.ceil(r * BLOB_REACH / sp);
   const gx0 = Math.max(-n, Math.floor((ox - vx) / sp) - 1), gx1 = Math.min(n, Math.ceil((ox + BLOCK - vx) / sp) + 1);
   const gz0 = Math.max(-n, Math.floor((oz - vz) / sp) - 1), gz1 = Math.min(n, Math.ceil((oz + BLOCK - vz) / sp) + 1);

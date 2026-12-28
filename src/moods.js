@@ -65,6 +65,8 @@ function row(m) {
   r[E.MP_VEG_LUSH] = m.lush;
   r[E.MP_LEAF_GAIN] = m.leaf[0];
   r[E.MP_LEAF_SAT] = m.leaf[1];
+  r[E.MP_LEAF_COOL] = m.leaf[2] || 0;
+  r[E.MP_LAKE_SHEEN] = m.sheen || 0;
   set3(E.MP_STONE_R, m.stone);
   r[E.MP_MOSS] = m.stone[3];
   r[E.MP_AIR_DENSITY] = m.air[0];
@@ -135,15 +137,64 @@ moods[E.MOOD_RAIN] = row({
   air: [0.00075, 60, 0.006, 0.06, 0.0016], airColor: lin(0x6a737c), sheets: [4.0, 10, 8, 40], ground: [0, 3, 40], skyFx: [0.3, 0, 0.08, 0], band: lin(0x000000), scud: 0.7,
 });
 moods[E.MOOD_SUNRISE] = row({
-  sunEl: 10.8, sun: [1.0, 0.8, 0.52], sunInt: 2.5,
-  zenith: lin(0x94979c), horizon: lin(0x9fcbf6), glow: [0.582, 0.5036, 0.2895],
+  sunEl: 10.8, sun: [1.0, 0.74, 0.43], sunInt: 7.5,
+  zenith: lin(0x8391a9), horizon: lin(0xb0cae2), glow: [1.0, 0.74, 0.35],
   cloud: [0.52, 0.2, 1.1, 0.003], cloudColor: lin(0xb4bbb9), cloudShadow: 0.2,
-  fog: [0.002603, 0.035, -8, 0.72], fogColor: lin(0x61655e), fogSun: 0.15,
+  fog: [0.0015, 0.035, -8, 0.72], fogColor: lin(0x766f5e), fogSun: 0.4,
   mist: [0.006187, 0, 48, 0.6], rain: 0, wet: 0.8, wind: 0.15, lightning: 0,
-  grade: [0.9, 0.96, 1.1, 0.02, 0.02, 0.1, 0.014, 0.08], shaft: [0, 0.2, 0], headlights: 0, tail: 0, ambient: 1.17, dry: 0.12,
+  grade: [1.05, 1.06, 1.12, 0.045, 0.01, 0.1, 0.014, 0.08], shaft: [0, 0.2, 0], headlights: 0, tail: 0, ambient: 1.35, dry: 0.18,
   paint: [0.76, 0.76, 0.77],
-  veg: [0.5, -0.14, 0.2, 0.0], flowers: [0.05, 0.1, 0], lush: 0.65, leaf: [0.82, 0.82], stone: [0.55, 0.55, 0.48, 0.35],
+  veg: [0.78, -0.14, 0.45, 0.0], flowers: [0.18, 0.22, 0], lush: 0.9, leaf: [1.0, 0.92], stone: [0.55, 0.55, 0.48, 0.35],
   air: [0.0013, 30, 0.008, 0.54], airColor: lin(0x929fa0), sheets: [2, 8, 5, 30], ground: [0.0196, 3.6, 28], skyFx: [0.3, 0, 0.08, 0], band: lin(0x000000),
 });
 
-export { moods };
+// What one camera on one piece of land wants is not what the drive wants everywhere: run over any land,
+// the film's values for its cloudy shots take the colour out of the grass and the paint off the car,
+// and its dawn and sunrise go murky. The film keeps its own here; rain is the same for both.
+const filmMoods = moods.slice();
+filmMoods[E.MOOD_GREY] = row({
+  sunEl: 19, sun: [1.0, 0.86, 0.6], sunInt: 8.2,
+  zenith: lin(0x565a5f), horizon: lin(0x636f7c), glow: [0.1, 0.11, 0.12],
+  cloud: [0.95, 0.07, 0.6, 0.006], cloudColor: lin(0x8292a5), cloudShadow: 0.6,
+  fog: [0.0004, 0.016, -30, 0.6], fogColor: lin(0xaba699), fogSun: 0.05,
+  mist: [0.0022, -12, 96, 1.5], rain: 0, wet: 0.2, wind: 0.4, lightning: 0,
+  grade: [1.17, 1.08, 0.92, -0.005, 0.004, 0.28, 0.014, 0.05], shaft: [0, 0.2, 0], headlights: 0, tail: 0, ambient: 2.0, dry: 0.08,
+  paint: [0.48, 0.475, 0.455], sheen: 0.82,
+  veg: [0.95, -0.24, 0.3, 0.0], flowers: [0.25, 0.15, 0], lush: 0.8, leaf: [0.55, 0.85, 0.6], stone: [0.56, 0.55, 0.45, 0.45],
+  air: [0.0008, 140, 0.004, 0.02, 0.0016], airColor: lin(0x5f7388), sheets: [2.5, 6, 5, 60], ground: [0, 3, 60], skyFx: [0, 0, 0.04, 0], band: lin(0x000000),
+});
+filmMoods[E.MOOD_STORM] = row({
+  sunEl: 28, sun: [1.0, 0.77, 0.43], sunInt: 16.5,
+  zenith: lin(0x474e57), horizon: lin(0x5d646c), glow: [0.05, 0.05, 0.05],
+  cloud: [1.0, 0.55, 0.9, 0.012], cloudColor: lin(0x68788e), cloudShadow: 0.86,
+  fog: [0.0009, 0.014, -30, 0.7], fogColor: lin(0x63696d), fogSun: 0.1,
+  mist: [0.002, -6, 96, 2.0], rain: 0.55, wet: 0.8, wind: 0.8, lightning: 0.12,
+  grade: [1.04, 0.95, 0.904, 0.032, 0.006, 0.14, 0.016, 0.06], shaft: [0, 0.2, 0], headlights: 1, tail: 1, ambient: 1.6, dry: 0.08,
+  paint: [0.46, 0.51, 0.6],
+  veg: [0.85, -0.3, 0.3, 0.1], flowers: [0.25, 0.5, 0.4], lush: 0.85, leaf: [0.5, 0.95, 0.25], stone: [0.78, 0.72, 0.55, 0.2],
+  air: [0.0006, 150, 0.004, 0.05, 0.0012], airColor: lin(0x72757c), sheets: [2.5, 6, 5, 60], ground: [0, 3, 60], skyFx: [0.2, 0, 0.03, 0.45], band: lin(0x67665f),
+});
+filmMoods[E.MOOD_DAWN] = row({
+  sunEl: 12, sun: [1.0, 0.85, 0.62], sunInt: 4.247,
+  zenith: lin(0x76899f), horizon: lin(0x89aacc), glow: [1.9, 1.52, 0.55],
+  cloud: [0.3, 0.15, 1.0, 0.004], cloudColor: lin(0xa7a7a4), cloudShadow: 0.25,
+  fog: [0.0008, 0.024, -36, 0.7], fogColor: lin(0x6c8080), fogSun: 0.56,
+  mist: [0.01094, -23, 96, 1.2], rain: 0, wet: 0.75, wind: 0.35, lightning: 0,
+  grade: [1.02, 1.08, 0.85, 0.018, 0.014, 0.16, 0.014, 0.07], shaft: [0, 0.2, 0], headlights: 0, tail: 0, ambient: 0.8586, dry: -0.32,
+  paint: [0.60, 0.60, 0.59],
+  veg: [1.05, -0.06, 0.9, 0.0], flowers: [0.25, 0.1, 0], lush: 0.9, leaf: [0.836, 0.82], stone: [0.55, 0.55, 0.52, 0.3],
+  air: [0.0013, 60, 0.004, 1.1], airColor: lin(0x688aa2), sheets: [2.5, 10, 8, 30], ground: [0, 3, 40], skyFx: [0.6, 1, 0.05, 0], band: lin(0x000000),
+});
+filmMoods[E.MOOD_SUNRISE] = row({
+  sunEl: 10.8, sun: [1.0, 0.8, 0.52], sunInt: 2.5,
+  zenith: lin(0x94979c), horizon: lin(0x9fcbf6), glow: [0.68, 0.57, 0.27],
+  cloud: [0.52, 0.2, 1.1, 0.003], cloudColor: lin(0xb4bbb9), cloudShadow: 0.2,
+  fog: [0.002603, 0.035, -8, 0.72], fogColor: lin(0x5f6857), fogSun: 0.26,
+  mist: [0.006187, 0, 48, 0.6], rain: 0, wet: 0.8, wind: 0.15, lightning: 0,
+  grade: [0.85, 1.0, 1.08, 0.05, 0.02, 0.1, 0.014, 0.08], shaft: [0, 0.2, 0], headlights: 0, tail: 0, ambient: 1.17, dry: 0.12,
+  paint: [0.76, 0.76, 0.77],
+  veg: [0.44, -0.14, 0.06, 0.0], flowers: [0, 0, 0], lush: 0.45, leaf: [0.82, 0.82], stone: [0.55, 0.55, 0.48, 0.35],
+  air: [0.0013, 30, 0.008, 0.62], airColor: lin(0x718fa4), sheets: [2, 8, 5, 30], ground: [0.0196, 3.6, 28], skyFx: [0.3, 0, 0.08, 0], band: lin(0x000000),
+});
+
+export { moods, filmMoods };

@@ -85,13 +85,15 @@ export function houseA(mesh) {
     opening(mesh, 'z', s * d / 2, s, -2.5, 1.0, 0.95, 1.05, true);
     opening(mesh, 'z', s * d / 2, s, 2.5, 1.0, 0.95, 1.05, true);
     opening(mesh, 'z', s * d / 2, s, 0, -0.2, 1.0, 2.1, false);
-    opening(mesh, 'x', s * w / 2, s, -1.2, 1.5, 0.6, 0.7, true);
   }
+  // one small window in each gable, high up on the side towards the road
+  opening(mesh, 'x', -w / 2, -1, -1.2, 1.5, 0.6, 0.7, true);
+  opening(mesh, 'x', w / 2, 1, -0.9, 3.15, 0.7, 0.85, true);
   // a dish and a meter box on the gable towards the road
-  box(mesh, 4.3, 1.0, 1.5, 4.46, 1.55, 2.0, M.METAL);
-  tube(mesh, [[4.3, 2.4, 2.3], [4.72, 2.5, 2.3]], 0.03, 5, M.DARK);
-  disc(mesh, [4.72, 2.5, 2.3], [1, 0, 0], 0, 0.36, 10, M.WHITE);
-  disc(mesh, [4.7, 2.5, 2.3], [-1, 0, 0], 0, 0.36, 10, M.METAL);
+  box(mesh, 4.3, 4.1, -0.3, 4.46, 4.65, 0.2, M.METAL);
+  tube(mesh, [[4.3, 2.55, 2.1], [4.72, 2.65, 2.1]], 0.03, 5, M.DARK);
+  disc(mesh, [4.72, 2.65, 2.1], [1, 0, 0], 0, 0.45, 12, M.WHITE);
+  disc(mesh, [4.7, 2.65, 2.1], [-1, 0, 0], 0, 0.45, 12, M.METAL);
 }
 
 export function houseB(mesh) {
@@ -125,7 +127,7 @@ export function shed(mesh) {
   face(mesh, [[-1.7, 2.14, 1.5], [1.7, 2.14, 1.5], [1.7, 2.78, 1.5], [-1.7, 2.78, 1.5]], [0, 0, 1], M.RUBBLE, (p) => [p[0], p[1]]);
   const top = [[-1.95, 2.25, -1.75], [1.95, 2.25, -1.75], [1.95, 3.0, 1.75], [-1.95, 3.0, 1.75]];
   const under = top.map((p) => [p[0], p[1] - 0.17, p[2]]);
-  face(mesh, top, Y, M.SLAB, (p) => [p[0], p[2]]);
+  face(mesh, top, Y, M.SLATE, (p) => [p[0], p[2]]);
   face(mesh, under, [0, -1, 0], M.DARK, null, 0.5);
   for (let k = 0; k < 4; k++) {
     const a = k, b = (k + 1) % 4, out = [[0, 0, -1], [1, 0, 0], [0, 0, 1], [-1, 0, 0]][k];

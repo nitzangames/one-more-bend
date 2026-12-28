@@ -9,7 +9,9 @@ export const VEG_METRES = 256;
 const SNAP = 16;          // the window moves in steps, so it is redrawn only now and then
 const REACH = 200;        // track samples either side of the car
 const WALL_GAP = 0.02;    // grass roots this close to a wall's face, so that its blades lean over the foot
-const MAX_VERTS = (REACH * 2) * 24 + 4096 + 6144; // the last: field walls away from the road
+// long grass stands where no wheel and no sheep reach: a band beside each wall face, strongest at it
+const FOOT = 1.1, AT_FOOT = 0.45; // m wide; below the 0.5 that counts as blocked
+const MAX_VERTS = (REACH * 2) * 48 + 4096 + 6144; // the last: field walls away from the road
 
 export function init(gl, size) {
   const tex = createTexture(gl, gl.TEXTURE_2D, gl.RG8, size, size, 1);
@@ -71,6 +73,14 @@ function addWall(res, gd, balance, i, j, side) {
     gd.trackX[i] + ri * (a + half), gd.trackZ[i] + si * (a + half), 1,
     gd.trackX[j] + rj * (b - half), gd.trackZ[j] + sj * (b - half), 1,
     gd.trackX[j] + rj * (b + half), gd.trackZ[j] + sj * (b + half), 1);
+  for (let out = -1; out <= 1; out += 2) {
+    const near = out * half, far = out * (half + FOOT);
+    quad(res,
+      gd.trackX[i] + ri * (a + near), gd.trackZ[i] + si * (a + near), AT_FOOT,
+      gd.trackX[i] + ri * (a + far), gd.trackZ[i] + si * (a + far), 0,
+      gd.trackX[j] + rj * (b + near), gd.trackZ[j] + sj * (b + near), AT_FOOT,
+      gd.trackX[j] + rj * (b + far), gd.trackZ[j] + sj * (b + far), 0);
+  }
 }
 
 // field walls away from the road, from the foot lines the wall builder writes

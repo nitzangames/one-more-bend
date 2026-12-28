@@ -90,6 +90,7 @@ export function resetRoad(gd, balance) {
   gd.trackHead = 0; gd.trackTail = 0;
   gd.surfKey = -1; gd.surfS = 0;
   gd.featHead = 0; gd.vegHead = 0; gd.padHead = 0; gd.moodKeyHead = 0; gd.camKeyHead = 0;
+  gd.paintHead = 0; gd.paintMapHead = -1;
   gd.pendHead = 0; gd.pendTail = 0; gd.propHead = 0; gd.propTail = 0;
   gd.pwireHead = 0; gd.pwireTail = 0; gd.wireHead = 0; gd.wireTail = 0;
   gd.chunkId.fill(-1);
@@ -190,6 +191,7 @@ function beginInstance(gd, balance, rc, mirror, varied) {
   gd.instRecipe[slot] = rc;
   gd.instMirror[slot] = mirror;
   gd.instVaried[slot] = varied;
+  gd.instDetour[slot] = 0;
   gd.instNode0[slot] = gd.nodeHead - 1;
   gd.instSeed[slot] = hash3(gd.seed, gd.instHead, 99);
   gd.instMood[slot] = -1;
@@ -251,7 +253,8 @@ function arcStep(gd, a, b, r) {
 }
 
 // A prologue link led round a backdrop: it leaves on heading h1, comes back on h2 and ends exactly where
-// the plain link would, so the scenes after it stay where they are.
+// the plain link would, so the scenes after it stay where they are. Both legs wind, and the middle of
+// the link rides `lift` metres high: over the shoulders of the land with a view, not in a cutting.
 function appendDetour(gd, balance, turn, dy, minLen, seed) {
   const link = balance.link, rec = balance.recipes[RC_LINK], way = balance.prologueDetour;
   const x0 = gd.genX, z0 = gd.genZ, y0 = gd.genY, h0 = gd.genHeading, h3 = h0 + turn;
@@ -277,9 +280,12 @@ function appendDetour(gd, balance, turn, dy, minLen, seed) {
   const len = at5 + way.tail, n = Math.ceil(len / link.step), d = len / n;
 
   const slot = beginInstance(gd, balance, RC_LINK, 0, 1);
+  gd.instDetour[slot] = 1;
   const bends = Math.round(len / link.bendWave), crests = Math.max(1, Math.round(len / link.crestWave));
-  const rise = Math.max(0, Math.min(Math.max(0, link.crestGrade - Math.abs(dy) / len) * len / (Math.PI * 2 * crests),
-    Math.min(y0, y0 + dy) - balance.road.yMin, balance.road.yMax - Math.max(y0, y0 + dy)));
+  const lift = way.lift;
+  const rise = Math.max(0, Math.min(
+    Math.max(0, link.crestGrade - (Math.abs(dy) + Math.PI * lift) / len) * len / (Math.PI * 2 * crests),
+    Math.min(y0, y0 + dy) - balance.road.yMin, balance.road.yMax - Math.max(y0, y0 + dy) - lift));
   let px = x0, pz = z0;
   for (let pass = 0; pass < 2; pass++) {
     // the first pass measures the end it would miss by, the second lays the nodes with that shared out
@@ -288,7 +294,7 @@ function appendDetour(gd, balance, turn, dy, minLen, seed) {
     for (let k = 1; k <= n; k++) {
       const s = (k - 0.5) * d;
       const h = s < at1 ? h0 + (h1 - h0) * s / at1
-        : s < at2 ? h1
+        : s < at2 ? h1 + way.out * DEG * Math.sin(Math.PI * 2 * way.outWaves * (s - at1) / first)
           : s < at3 ? h1 + (h2 - h1) * (s - at2) / bend1
             : s < at4 ? h2 + way.swing * DEG * Math.sin(Math.PI * 2 * way.waves * (s - at3) / second)
               : s < at5 ? h2 + (h3 - h2) * (s - at4) / bend2 : h3;
@@ -296,7 +302,8 @@ function appendDetour(gd, balance, turn, dy, minLen, seed) {
       pz -= Math.cos(h) * d;
       if (pass === 0) continue;
       const u = k / n, w = rec.halfW + link.widthSwing * Math.sin(Math.PI * 2 * bends * u);
-      gd.genY = y0 + dy * u + rise * Math.sin(Math.PI * 2 * crests * u);
+      const ride = lift * Math.sin(Math.PI * u ** way.liftSkew) ** 2;
+      gd.genY = y0 + dy * u + ride + rise * Math.sin(Math.PI * 2 * crests * u);
       pushNode(gd, balance, px + ex * u, pz + ez * u, gd.genY, w, rec.bankL, rec.bankR, k * d, gd.instHead);
     }
   }

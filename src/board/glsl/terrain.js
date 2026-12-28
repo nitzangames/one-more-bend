@@ -94,6 +94,9 @@ vec3 waterColour(vec3 P, vec3 V, float dist, float viewDist) {
   }
   // waves lean towards the eye and catch sky from well above what a flat mirror would show
   refl = mix(refl, textureLod(uSkyEnv, equirectUV(normalize(vec3(R.x, 0.55, R.z))), 2.0).rgb, (0.02 + rippled * 0.11 + max(wave, 0.0) * 0.07) * (1.0 - pale * 0.8));
+  // a broken surface under an overcast shows more of the bright low sky than of the dark far bank
+  refl = mix(refl, textureLod(uSkyEnv, equirectUV(normalize(vec3(R.x, 0.16, R.z))), 3.0).rgb * vec3(1.45, 1.42, 1.25),
+    uLeaf.w * (0.7 + 0.3 * rippled) * (1.0 - 0.4 * pl.a));
   // the mist that lies over the water is mirrored in it too
   refl = mix(refl, textureLod(uSkyEnv, equirectUV(normalize(vec3(R.x, 0.12, R.z))), 3.0).rgb, pale * 0.2);
   vec3 body = vec3(0.006, 0.011, 0.01) * skyAmbient(vec3(0.0, 1.0, 0.0)) * 6.0;
@@ -185,6 +188,25 @@ void main() {
   alb *= mix(vec3(0.8, 0.92, 0.88), vec3(1.24, 1.12, 0.84), n2.g);
   float lit = uSunPatch.w * (1.0 - smoothstep(uSunPatch.z * 0.4, uSunPatch.z * 1.1, length(P.xz - uSunPatch.xy)));
   alb *= mix(vec3(1.0), vec3(1.42, 1.32, 1.0), lit * over * sat((uFlowers.w - 0.82) * 4.5));
+  // painted pools of sun warm the growth, hollows darken it to bracken and scrub
+  vec4 paint = paintAt(P.xz);
+  alb = mix(alb, vec3(0.11, 0.17, 0.025) * (0.55 + 2.2 * luma(alb)), paint.w * over * 0.75);
+  if (max(paint.x, paint.y) > 0.0) {
+    vec2 gx = dFdx(P.xz), gy = dFdy(P.xz);
+    alb *= mix(vec3(1.0), vec3(1.62, 1.3, 0.74), paint.x);
+    alb *= mix(vec3(1.0), vec3(0.5, 0.64, 0.7), paint.y);
+    // tussocks and pale flecks of seed, which a lit slope shows from far off
+    float tuft = textureGrad(uNoise2D, P.xz / 23.0 + 0.3, gx / 23.0, gy / 23.0).r + 0.7 * textureGrad(uNoise2D, P.xz.yx / 7.0, gx.yx / 7.0, gy.yx / 7.0).g;
+    alb *= 1.0 + (tuft - 0.85) * 0.85 * max(paint.x, paint.y);
+    float rust = smoothstep(0.5, 0.68, textureGrad(uNoise2D, P.xz / 41.0 + 0.6, gx / 41.0, gy / 41.0).r);
+    alb *= mix(vec3(1.0), vec3(1.32, 0.86, 0.66), rust * max(paint.x, 0.6 * paint.y) * 0.85);
+    // seed heads against a low sun: a lit crest, seen edge on, rims gold
+    float rim = smoothstep(0.62, 0.95, 1.0 - sat(dot(Ng, normalize(uCamPos.xyz - P))));
+    alb *= 1.0 + vec3(1.1, 0.65, 0.15) * (rim * paint.x);
+    // the pale heads of flowers and dead grass standing in it
+    float fleck = 1.0 - smoothstep(0.08, 0.3, textureGrad(uNoise2D, P.xz / 9.0, gx / 9.0, gy / 9.0).b);
+    alb += vec3(0.24, 0.2, 0.08) * (fleck * smoothstep(0.4, 0.62, textureGrad(uNoise2D, P.xz / 57.0 + 0.2, gx / 57.0, gy / 57.0).g) * max(paint.x, 0.4 * paint.y));
+  }
   // rush clumps and heather
   float rush = smoothstep(0.58, 0.72, n0.r * 0.45 + n1.g * 0.55);
   alb = mix(alb, alb * vec3(0.55, 0.66, 0.58), rush);
@@ -220,6 +242,9 @@ void main() {
   vec3 rock = mat(vec2((P.x + P.z) / 6.0, P.y / 4.0), 5.0) * 0.6;
   alb = mix(vec3(luma(alb)), alb, 0.8);
   alb = mix(alb, rock, rk);
+
+  // painted earth: worn soil and pale tracks showing through the turf
+  alb = mix(alb, mix(vec3(0.085, 0.055, 0.036), vec3(0.105, 0.1, 0.088), smoothstep(0.35, 0.65, n1.g)) * (0.6 + 0.8 * n0.r), paint.z * 0.8);
 
   // woodland canopy seen as ground: crowns as worley cells with their own shading
   float crown = texture(uNoise2D, P.xz / 40.0).b * 0.7 + texture(uNoise2D, P.zx / 17.0).b * 0.3;

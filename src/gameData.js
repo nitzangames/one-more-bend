@@ -56,6 +56,7 @@ export function allocateGameData(gd, balance) {
   gd.instRecipe = new Int32Array(inst);
   gd.instMirror = new Uint8Array(inst);
   gd.instVaried = new Uint8Array(inst);
+  gd.instDetour = new Uint8Array(inst);
   gd.instNode0 = new Int32Array(inst);
   gd.instNode1 = new Int32Array(inst);
   gd.instSeed = new Uint32Array(inst);
@@ -233,6 +234,19 @@ export function allocateGameData(gd, balance) {
   gd.vegType = new Uint8Array(f.vegCap);      // mix for blobs, species for single trees
   gd.vegKey = new Uint32Array(f.vegCap);      // stable hash seed
   gd.ptX = 0; gd.ptZ = 0; gd.ptRot = 0; gd.ptS = 0; // placement scratch
+
+  // painted light and bare earth: ellipses in the world (logic/place.js), drawn into paintMap round
+  // the car (logic/paint.js). paintRev moves when the map changed.
+  gd.paintHead = 0;
+  gd.paintX = new Float64Array(f.paintCap);
+  gd.paintZ = new Float64Array(f.paintCap);
+  gd.paintRX = new Float32Array(f.paintCap);
+  gd.paintRZ = new Float32Array(f.paintCap);
+  gd.paintRot = new Float32Array(f.paintCap); // world heading of the rz axis
+  gd.paintKind = new Uint8Array(f.paintCap);
+  gd.paintK = new Float32Array(f.paintCap);
+  gd.paintMap = new Uint8Array(f.paintSize * f.paintSize * 4);
+  gd.paintMapX = 0; gd.paintMapZ = 0; gd.paintMapHead = -1; gd.paintRev = 0;
 
   gd.moodKeyHead = 0;
   gd.moodKeyS = new Float64Array(f.moodCap);

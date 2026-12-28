@@ -3,7 +3,7 @@
 import { FEV_GRAVEL, FEV_SPRAY, MOOD_DAWN, MOOD_GREY, MOOD_SUNRISE, MP_RAIN, MP_WET, MP_WIND, TRACK_BRIDGE } from '../enums.js';
 import {
   S_CALM, S_DELAY, S_DIST, S_ENGINE, S_GRAVEL, S_LOAD, S_PAN, S_POPS, S_RAIN, S_RPM, S_SCRAPE, S_SHIFT, S_SLIP,
-  S_SPEED, S_SPLASHES, S_SPRAY, S_STREAM, S_STRIKES, S_WET, S_WIND,
+  S_RUSH, S_SPEED, S_SPLASHES, S_SPRAY, S_STREAM, S_STRIKES, S_WET, S_WIND,
 } from './synth.js';
 
 function clamp01(v) {
@@ -44,7 +44,8 @@ export function soundParams(gd, balance, out) {
   out[S_SPRAY] = film ? gd.filmCh[FEV_SPRAY] * spray : spray;
   const rain = film ? balance.sound.filmRain[gd.filmShot] : clamp01(env[MP_RAIN]);
   out[S_RAIN] = rain;
-  out[S_WIND] = film ? env[MP_WIND] * balance.sound.filmWind[gd.filmShot] : env[MP_WIND];
+  out[S_WIND] = env[MP_WIND] * (film ? balance.sound.filmWind[gd.filmShot] : balance.sound.driveWind);
+  out[S_RUSH] = film ? 1 : balance.sound.driveWind;
 
   const dx = gd.carX - gd.camX, dy = gd.carY - gd.camY, dz = gd.carZ - gd.camZ;
   const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);

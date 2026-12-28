@@ -19,11 +19,12 @@ export const S_DIST = 12;    // camera to car, m
 export const S_PAN = 13;     // car left (-1) or right (1) of the view
 export const S_CALM = 14;    // birdsong weather
 export const S_STREAM = 15;  // running water nearby
-export const S_STRIKES = 16; // count of lightning strikes
-export const S_DELAY = 17;   // s from the latest strike to its thunder
-export const S_POPS = 18;    // count of exhaust pop bursts
-export const S_SPLASHES = 19; // count of puddle hits
-export const S_COUNT = 20;
+export const S_RUSH = 16;    // how loud the air rushing past the car is
+export const S_STRIKES = 17; // count of lightning strikes
+export const S_DELAY = 18;   // s from the latest strike to its thunder
+export const S_POPS = 19;    // count of exhaust pop bursts
+export const S_SPLASHES = 20; // count of puddle hits
+export const S_COUNT = 21;
 
 // Mix levels, tuned against the mockup's soundtrack shot by shot (not copied from it: nothing of that
 // file is in the game).
@@ -39,7 +40,7 @@ export const MIX = {
 const TAU = Math.PI * 2;
 const SMOOTHED = S_STRIKES; // the counters and the delay are taken as they are
 // seconds for a parameter to move most of the way to a new value
-const TAU_S = [0.04, 0.05, 0.1, 0.015, 0.2, 0.3, 0.15, 0.08, 0.03, 0.15, 0.25, 0.3, 0.05, 0.1, 1.5, 0.8];
+const TAU_S = [0.04, 0.05, 0.1, 0.015, 0.2, 0.3, 0.15, 0.08, 0.03, 0.15, 0.25, 0.3, 0.05, 0.1, 1.5, 0.8, 0.3];
 const CYL = [1, 0.86, 0.95, 0.9]; // unequal cylinders give the half-order burble
 
 // biquad slots
@@ -234,7 +235,7 @@ export function renderSynth(s, p, left, right, send, n) {
   const spray = MIX.spray * v[S_SPRAY] * Math.min(1.3, speed / 20);
   const splashDecay = Math.exp(-inv / 0.22), splashOn = s.splashEnv > 1e-4;
 
-  const wind = MIX.wind * v[S_WIND] * (0.45 + 1.1 * s.gust) + MIX.windSpeed * Math.min(1.5, (speed / 40) * (speed / 40));
+  const wind = MIX.wind * v[S_WIND] * (0.45 + 1.1 * s.gust) + MIX.windSpeed * v[S_RUSH] * Math.min(1.5, (speed / 40) * (speed / 40));
   const rain = Math.min(1.2, v[S_RAIN]);
   const rainAmp = MIX.rain * rain * Math.sqrt(rain);
   const dropRate = 240 * rain * inv, dropDecay = Math.exp(-inv / 0.0035);

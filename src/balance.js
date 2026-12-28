@@ -277,6 +277,7 @@ export const balance = {
     filmRain: [0, 0, 1, 0.1, 0],        // how heavy the rain sounds in each shot
     filmEngine: [1, 1, 1, 0.7, 0.85],   // how far forward the engine and the weather wind are in each shot,
     filmWind: [1, 1, 1, 0.65, 1],       // as the video's own sound has them
+    driveWind: 0.4,                     // level of all wind in the free drive; the film keeps its own
     bridgeReach: 70,                    // m from a bridge within which the stream is heard
   },
 

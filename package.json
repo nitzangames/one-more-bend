@@ -1,9 +1,11 @@
 {
   "name": "one-more-bend",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
     "start": "node tools/serve.mjs",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "release": "node tools/release.mjs"
   }
 }

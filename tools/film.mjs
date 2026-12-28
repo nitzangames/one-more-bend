@@ -151,7 +151,7 @@ try {
   await page.waitForFunction('window.__ready || window.__failed', { timeout: 300000, polling: 50 });
   await page.evaluate(async (opts) => { window.__run = await window.__makeExport(opts); }, {
     width, height, scale: quality === 'high' ? 2 : 1, from, to, smooth,
-    stats: haveMock ? { every: 8, boxes } : null,
+    stats: haveMock ? { every: 8, boxes, module: '/tools/toneStats.mjs' } : null,
     stills: quality === 'high' ? stills : null,
   });
   console.log(`film frames ${from}-${to}, ${width}x${height}${quality === 'high' ? ' supersampled 2x' : ''}, ${fps} fps`);

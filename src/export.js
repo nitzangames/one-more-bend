@@ -25,7 +25,7 @@ function picture(src, w, h) {
 }
 
 // opts: width, height, scale (internal render scale), from, to (film frames), smooth (60 fps),
-// stats ({ every, boxes: { frame: box } } or null), stills ({ frame: name } or null)
+// stats ({ every, boxes: { frame: box }, module: url of the comparison } or null), stills ({ frame: name } or null)
 export async function createExport(board, gd, balance, opts) {
   const film = balance.film;
   const { width, height, from, to, smooth } = opts;
@@ -37,7 +37,7 @@ export async function createExport(board, gd, balance, opts) {
   const pixels = new Uint8Array(width * height * 4);
   const track = new Float32Array((to - from + 1) * perFrame * S_COUNT);
   const vector = new Float32Array(S_COUNT);
-  const toneStats = opts.stats ? await import('../tools/toneStats.mjs') : null;
+  const toneStats = opts.stats ? await import(opts.stats.module) : null; // the tool's own, not shipped
   let out = 0;
   gd.filmExact = smooth ? 0 : 1;
 
@@ -48,7 +48,7 @@ export async function createExport(board, gd, balance, opts) {
   }
 
   async function mockup(frame) {
-    const r = await fetch(`/export/mockup/${frame}`);
+    const r = await fetch(`export/mockup/${frame}`);
     return r.ok ? createImageBitmap(await r.blob()) : null;
   }
 
@@ -94,8 +94,8 @@ export async function createExport(board, gd, balance, opts) {
       const wantStats = toneStats && j % perFrame === 0 && (frame - first) % opts.stats.every === 0;
       if (wantStats) ours = picture(board.canvas, STATS_W, STATS_H);
       const still = opts.stills && j % perFrame === 0 ? opts.stills[frame] : undefined;
-      if (still) await post(`/export/still?name=${still}`, await new Promise((resolve) => board.canvas.toBlob(resolve, 'image/png')));
-      await post(`/export/frame?n=${out}`, pixels);
+      if (still) await post(`export/still?name=${still}`, await new Promise((resolve) => board.canvas.toBlob(resolve, 'image/png')));
+      await post(`export/frame?n=${out}`, pixels);
       out++;
       if (wantStats) {
         const ref = await mockup(frame);
@@ -120,7 +120,7 @@ export async function createExport(board, gd, balance, opts) {
       pcm[i * 2] = Math.round(Math.max(-1, Math.min(1, l[i])) * 32767);
       pcm[i * 2 + 1] = Math.round(Math.max(-1, Math.min(1, r[i])) * 32767);
     }
-    await post(`/export/audio?rate=${buffer.sampleRate}`, pcm);
+    await post(`export/audio?rate=${buffer.sampleRate}`, pcm);
     return { frames: out, fps };
   }
 

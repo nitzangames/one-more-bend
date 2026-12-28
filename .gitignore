@@ -5,3 +5,7 @@ shots/
 docs/ref/
 docs/analysis/*.jpg
 docs/analysis/*.png
+# builds for the two sites (tools/release.mjs)
+dist-nitzan/
+dist-harmony/
+*.zip

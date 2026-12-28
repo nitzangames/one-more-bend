@@ -1,6 +1,7 @@
 // Geometry clipmap ground: heights from the streamed windows, surface from the block masks and noise.
 import { fragment, vertex } from './common.js';
 import { LIGHTING } from './lighting.js';
+import { GROWTH } from './vegetation.js';
 
 const HEIGHT = `
 uniform sampler2D uHeightNear;
@@ -45,7 +46,7 @@ export const TERRAIN_SHADOW_FS = fragment(`
 void main() {}
 `);
 
-export const TERRAIN_FS = fragment(LIGHTING + HEIGHT + `
+export const TERRAIN_FS = fragment(LIGHTING + HEIGHT + GROWTH + `
 uniform sampler2DArray uMatAlbedo;
 uniform sampler2DArray uMatNormal;
 in vec3 vWorld;
@@ -76,34 +77,46 @@ void main() {
   wood = max(wood, smoothstep(0.52, 0.58, n3.g * 0.5 + n2.r * 0.35 + n1.g * 0.15) * smoothstep(350.0, 750.0, dist) * 0.85);
   float meadow = mix(mk.a, 1.0, fk);
 
-  // turf and dry grass, each at two scales so the tiling never shows
+  // the meadow is painted from what grows on it (GROWTH), so the blades fade into their own colour
+  Growth g = growthAt(P.xz, vec4(mk.r, dry + uGround.x * 0.5, mix(mk.b, farWood, fk), meadow), bankAt(Ng.y, road));
   vec2 uv = P.xz / 3.0;
   vec4 turf = texture(uMatAlbedo, vec3(uv, 0.0));
   vec3 turfFar = mat(P.zx / 24.0 + 0.31, 0.0);
-  vec3 straw = mat(P.xz / 4.0 + 0.57, 1.0);
-  vec3 strawFar = mat(P.zx / 32.0 + 0.13, 1.0);
-  float dryness = dry + uGround.x + (n2.r - 0.5) * 0.75 + (n1.g - 0.5) * 0.55 + (n0.g - 0.5) * 0.3;
-  if (uSunPatch.w > 0.0) dryness += 0.4 * uSunPatch.w * (1.0 - smoothstep(uSunPatch.z * 0.4, uSunPatch.z * 1.1, length(P.xz - uSunPatch.xy)));
-  float golden = smoothstep(0.6, 1.02, dryness);
-  vec3 alb = mix(turf.rgb * (turfFar * 9.0 + 0.45) * vec3(0.54, 0.64, 0.62), straw * (strawFar * 4.5 + 0.45) * vec3(0.38, 0.41, 0.42), golden);
-  alb *= 0.6 + 0.8 * n1.r;
-  alb *= 0.8 + 0.4 * n0.r;
-  alb *= mix(vec3(0.76, 0.9, 0.85), vec3(1.26, 1.12, 0.86), n2.g);
+  vec3 cover = mix(g.tip, g.straw, g.gold);
+  cover = mix(cover, g.head, g.seed * g.gold * 0.35);
+  // between the blades the eye sees the dark foot of the sward; far off only the tops
+  float over = smoothstep(14.0, 130.0, dist);
+  vec3 alb = mix(mix(g.base, cover, 0.4), cover * 0.58, over);
+  float golden = g.gold;
+  // grain of the material at two scales, fading to patches of richer and poorer growth
+  alb *= mix(1.0, 0.45 + luma(turf.rgb) * 9.0, 0.6 * (1.0 - over * 0.6)) * (0.62 + luma(turfFar) * 6.0);
+  alb *= 0.62 + 0.76 * n1.r;
+  alb *= 0.82 + 0.36 * n0.r;
+  alb *= mix(vec3(0.8, 0.92, 0.88), vec3(1.24, 1.12, 0.84), n2.g);
+  float lit = uSunPatch.w * (1.0 - smoothstep(uSunPatch.z * 0.4, uSunPatch.z * 1.1, length(P.xz - uSunPatch.xy)));
+  alb *= mix(vec3(1.0), vec3(1.42, 1.32, 1.0), lit * over * sat((uFlowers.w - 0.82) * 4.5));
   // rush clumps and heather
   float rush = smoothstep(0.58, 0.72, n0.r * 0.45 + n1.g * 0.55);
-  alb = mix(alb, alb * vec3(0.52, 0.64, 0.55), rush);
+  alb = mix(alb, alb * vec3(0.55, 0.66, 0.58), rush);
   // tussocks: pale crowns, dark gaps between them
   float tuft = sat(1.0 - texture(uNoise2D, P.xz / 14.0 + (n0.rg - 0.5) * 0.04).b * 1.3);
   float tuftK = 1.0 - smoothstep(60.0, 260.0, dist);
-  alb *= mix(1.0, 0.66 + 0.75 * tuft, tuftK * (1.0 - wood));
+  alb *= mix(1.0, 0.7 + 0.65 * tuft, tuftK * (1.0 - wood) * over);
   float heather = smoothstep(0.56, 0.82, n3.g * 0.45 + n2.r * 0.35 + n1.r * 0.2);
   alb = mix(alb, vec3(0.085, 0.062, 0.042) * (0.6 + 0.8 * n0.r), heather * 0.3);
+  vec4 scrub = texture(uNoise2D, P.xz / 96.0 + 0.43);
+  float bush = smoothstep(0.6, 0.78, 1.0 - texture(uNoise2D, P.zx / 24.0 + 0.19).b * 1.6) * smoothstep(0.45, 0.62, scrub.r + (n1.g - 0.5) * 0.5);
+  alb = mix(alb, vec3(0.022, 0.036, 0.014), bush * smoothstep(90.0, 200.0, dist) * (1.0 - wood) * smoothstep(12.0, 30.0, road));
+  // drifts of buttercup and hawkbit too far off to be drawn as plants
+  float bloom = uFlowers.y * smoothstep(0.58, 0.76, texture(uNoise2D, P.zx / 48.0 + 0.77).g) * step(0.86, hash12(floor(P.xz * 3.0))) * (1.0 - g.rough);
+  alb = mix(alb, vec3(0.28, 0.18, 0.018), bloom * smoothstep(50.0, 90.0, dist) * (1.0 - smoothstep(220.0, 420.0, dist)) * (1.0 - wood));
 
   // the patchwork of enclosed fields that far hillsides read as
   vec2 wp = P.xz + (texture(uNoise2D, P.xz / 768.0).rg - 0.5) * 300.0 + (n1.rg - 0.5) * 34.0;
   vec2 cell = floor(wp / 128.0);
   float h = hash12(mod(cell, 96.0) + 3.1);
-  vec3 field = h < 0.3 ? vec3(0.2, 0.17, 0.064) : h < 0.6 ? vec3(0.07, 0.11, 0.028) : h < 0.85 ? vec3(0.125, 0.14, 0.042) : vec3(0.096, 0.082, 0.038);
+  vec3 field = h < 0.3 ? vec3(0.13, 0.125, 0.038) : h < 0.6 ? vec3(0.044, 0.078, 0.018) : h < 0.85 ? vec3(0.085, 0.108, 0.026) : vec3(0.074, 0.064, 0.026);
+  field *= mix(1.0, uFlowers.w, 0.6);
   field *= (0.62 + 0.76 * n1.r) * (0.8 + 0.4 * n0.g);
   vec2 f = fract(wp / 128.0);
   float edge = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)) * 128.0;
@@ -154,7 +167,7 @@ void main() {
   N = normalize(N);
   float ao = mix(1.0, nm.a * (0.55 + 0.45 * sat(turf.a * 1.6)), detail * 0.85) * mix(1.0, 0.8 + 0.2 * dome, wood);
   ao *= 1.0 - 0.25 * rush;
-  float trans = grassy * (0.35 + 0.65 * golden) * 0.75 * (0.5 + n0.r);
+  float trans = grassy * (0.35 + 0.65 * golden) * 0.45 * (0.5 + n0.r);
   float rough = mix(0.95, 0.6, wet * max(verge, shore));
 
   // water (flat, rippled, mirroring the sky)

@@ -262,6 +262,29 @@ export const balance = {
   moods,                 // indexed by MOOD_*, each a Float32Array indexed by MP_*
   moodBlend: 160,        // m of road over which one mood hands over to the next
 
+  // Plants drawn round the camera (board/grass.js). Tile sizes must divide the 12288 m rebase.
+  meadow: {
+    // individual blades: tuftSide^2 tufts of perTuft blades on each tile; all of them out to fullDist,
+    // thinned to `thin` by thinDist and gone by end. bands: blade shares a tile can be drawn with
+    blades: { tile: 4, tuftSide: 21, perTuft: 18, fullDist: 10, thinDist: 26, thin: 0.3, end: 32, bands: [1, 0.62, 0.36] },
+    // clump cards: side^2 per tile, `width` m each; range [in from, in to, out from, out to]
+    mid: { tile: 8, side: 21, width: 0.6, range: [15, 27, 78, 100] },
+    far: { tile: 32, side: 28, width: 1.8, range: [72, 96, 210, 260] },
+    flowers: { tile: 8, side: 13, width: 0, range: [0, 0.5, 58, 88] },
+    ferns: { tile: 8, side: 8, range: 68 },
+  },
+
+  // Render-only smaller crowns round trees that stand in a group, so woods close up into one canopy
+  // while the authored trees keep their places and the skyline its shape (board/understorey.js).
+  understorey: { neighbourReach: 16, neighbours: 2, spread: [2.6, 8.5], size: [0.6, 0.95], roadClear: 2.5 },
+
+  // Tree drawing distances in metres (board/trees.js). Each level cross-fades into the next over
+  // +-fade; bushes use them times bushReach.
+  treeLod: {
+    near: 76, nearFade: 8, mid: 215, midFade: 20, far: 1900, farFade: 200, bushReach: 0.55,
+    shadowNear: 22, shadowMid: 110, shadowFar: 340,   // which level casts into which cascade
+  },
+
   render: {
     near: 0.25, far: 14000,
     shadowSize: 2048, shadowSplits: [16, 70, 320],

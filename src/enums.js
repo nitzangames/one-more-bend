@@ -155,7 +155,17 @@ export const MP_TAILLIGHTS = 50;
 export const MP_AMBIENT = 51;
 export const MP_DRY = 52; // shifts the turf towards straw
 export const MP_PAINT_R = 53;    // 53..55: how the car's paint is exposed in this mood
-export const MP_COUNT = 56;
+export const MP_VEG_HEIGHT = 56; // grass height multiplier
+export const MP_VEG_GOLD = 57;   // shifts meadow grass from green (-) towards golden straw (+)
+export const MP_VEG_SEED = 58;   // share of blades carrying a seed head
+export const MP_VEG_RED = 59;    // share of the gold that turns reddish
+export const MP_FLOWER_W = 60;   // cow parsley and daisies, 0..1
+export const MP_FLOWER_Y = 61;   // buttercups and hawkbit
+export const MP_FLOWER_P = 62;   // willowherb
+export const MP_VEG_LUSH = 63;   // brightness of the green leaf tips
+export const MP_LEAF_GAIN = 64;  // brightness of tree crowns
+export const MP_LEAF_SAT = 65;   // and how much colour they keep
+export const MP_COUNT = 66;
 
 // Game camera modes (C cycles).
 export const CAM_CINEMATIC = 0;

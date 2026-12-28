@@ -39,7 +39,11 @@ float shadowFactor(vec3 p, vec3 N) {
   float texel = uShadowTexel[c];
   vec3 q = p + N * (texel * 1.6 + 0.01) + uSunDir.xyz * texel;
   vec4 s = uShadowMat[c] * vec4(q, 1.0);
+#ifdef VERTEX_STAGE
+  float a = 0.0;
+#else
   float a = ignFrame(gl_FragCoord.xy) * TAU;
+#endif
   mat2 rot = mat2(cos(a), sin(a), -sin(a), cos(a));
   float ref = min(s.z, 0.9999), r = 2.2 * uShadowSplits.w, sum = 0.0;
   for (int i = 0; i < 5; i++) sum += texture(uShadowMap, vec4(s.xy + rot * POISSON[i] * r, float(c), ref));

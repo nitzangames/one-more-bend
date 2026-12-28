@@ -45,6 +45,9 @@ const FIELDS = [
   ['uTailR', 'vec4'],
   ['uFrameInfo', 'vec4'],      // frame index, jitter x, jitter y (pixels), quality
   ['uDepth', 'vec4'],          // ndc z = depth * x + y; near, far
+  ['uVeg', 'vec4'],            // grass height, gold shift, seed-head share, red share
+  ['uFlowers', 'vec4'],        // white, yellow, pink, lushness of green growth
+  ['uLeaf', 'vec4'],           // tree crowns: brightness, saturation, unused, unused
 ];
 
 export const F = {};
@@ -208,6 +211,9 @@ export function writeFrame(fr, gd, balance, width, height, zeroToOne) {
   carPoint(d, F.uTailR, fr.car, 0.7, 0.8, 2.15, tail);
 
   vec4(d, F.uFrameInfo, fr.index, px, py, 1);
+  vec4(d, F.uVeg, env[E.MP_VEG_HEIGHT], env[E.MP_VEG_GOLD], env[E.MP_VEG_SEED], env[E.MP_VEG_RED]);
+  env3(d, F.uFlowers, env, E.MP_FLOWER_W, env[E.MP_VEG_LUSH]);
+  vec4(d, F.uLeaf, env[E.MP_LEAF_GAIN], env[E.MP_LEAF_SAT], 0, 0);
   if (zeroToOne) vec4(d, F.uDepth, 1, 0, r.near, r.far);
   else vec4(d, F.uDepth, 2, -1, r.near, r.far);
 }

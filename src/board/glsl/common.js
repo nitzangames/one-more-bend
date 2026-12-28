@@ -66,7 +66,7 @@ vec3 hazeColor(vec3 d) { return hazeAmbient(d) + hazeSun(d) * (1.0 - 0.45 * uSun
 `;
 
 export function vertex(body) {
-  return HEADER + FRAME_GLSL + PASS_GLSL + COMMON + body;
+  return HEADER + '#define VERTEX_STAGE\n' + FRAME_GLSL + PASS_GLSL + COMMON + body;
 }
 
 export function fragment(body) {

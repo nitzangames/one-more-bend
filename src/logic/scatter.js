@@ -39,10 +39,14 @@ function gridSample(a, gx, gz) {
   return top + (bot - top) * tz;
 }
 
-function inClearing(gd, x, z) {
+// where a tree comes from, for the clearings
+const FROM_WOODLAND = 0, FROM_PATCH = 1, FROM_AUTHOR = 2;
+
+// A clearing flagged "keeps patches" (vegDensity 1) thins only the random woodland, not authored patches.
+function inClearing(gd, x, z, source) {
   for (let k = 0; k < gd.ovVegN; k++) {
     const v = gd.ovVeg[k];
-    if (gd.vegKind[v] !== VEG_CLEAR) continue;
+    if (gd.vegKind[v] !== VEG_CLEAR || (source === FROM_PATCH && gd.vegDensity[v] > 0)) continue;
     const dx = x - gd.vegX[v], dz = z - gd.vegZ[v], r = gd.vegR[v];
     if (dx * dx + dz * dz < r * r) return true;
   }
@@ -60,7 +64,7 @@ function inBlob(gd, x, z) {
 }
 
 // Adds a tree at (x, z) if the spot allows it. The block's count lives in gd.treeBlockCount[slot].
-function addTree(gd, balance, slot, ox, oz, x, z, type, scale, key, authored) {
+function addTree(gd, balance, slot, ox, oz, x, z, type, scale, key, source) {
   const n = gd.treeBlockCount[slot];
   if (n >= balance.trees.perBlock) return;
   if (x < ox || x >= ox + BLOCK || z < oz || z >= oz + BLOCK) return;
@@ -81,7 +85,7 @@ function addTree(gd, balance, slot, ox, oz, x, z, type, scale, key, authored) {
     const dx = x - gd.padX[p], dz = z - gd.padZ[p], r = gd.padR[p] + 2;
     if (dx * dx + dz * dz < r * r) return;
   }
-  if (!authored && inClearing(gd, x, z)) return;
+  if (source !== FROM_AUTHOR && inClearing(gd, x, z, source)) return;
   const t = slot * balance.trees.perBlock + n;
   gd.treeX[t] = x;
   gd.treeY[t] = y - 0.12;
@@ -125,7 +129,7 @@ function scatterBlob(gd, balance, slot, ox, oz, v, far) {
         const dx = x - vx, dz = z - vz;
         if (dx * dx + dz * dz > edge * edge) continue;
         const type = pickType(balance, gd.vegType[v], rand3(h, 6, 0));
-        addTree(gd, balance, slot, ox, oz, x, z, type, (0.85 + 0.45 * rand3(h, 7, 0)) * (far ? t.farScale : 1), h, false);
+        addTree(gd, balance, slot, ox, oz, x, z, type, (0.85 + 0.45 * rand3(h, 7, 0)) * (far ? t.farScale : 1) * gd.vegScale[v], h, FROM_PATCH);
       }
     }
   }
@@ -152,7 +156,7 @@ function scatterCrest(gd, balance, slot, ox, oz, bx, abz, heightFn) {
     const a = (best - 0.5) * TEXEL + (rand3(key, 1, 0) - 0.5) * 7;
     const b = (row + 0.5) * TEXEL + (rand3(key, 2, 0) - 0.5) * 3;
     addTree(gd, balance, slot, ox, oz, ox + (alongZ ? a : b), oz + (alongZ ? b : a), TREE_SPRUCE,
-      1 + 0.6 * rand3(key, 5, 0), key, false);
+      1 + 0.6 * rand3(key, 5, 0), key, FROM_WOODLAND);
   }
 }
 
@@ -180,7 +184,7 @@ export function scatterTrees(gd, balance, slot, bx, bz, heightFn) {
   for (let k = 0; k < gd.ovVegN; k++) {
     const v = gd.ovVeg[k];
     if (gd.vegKind[v] === VEG_TREE) {
-      addTree(gd, balance, slot, ox, oz, gd.vegX[v], gd.vegZ[v], gd.vegType[v], gd.vegDensity[v], gd.vegKey[v], true);
+      addTree(gd, balance, slot, ox, oz, gd.vegX[v], gd.vegZ[v], gd.vegType[v], gd.vegDensity[v], gd.vegKey[v], FROM_AUTHOR);
     }
   }
   for (let k = 0; k < gd.ovVegN; k++) {
@@ -209,11 +213,11 @@ export function scatterTrees(gd, balance, slot, bx, bz, heightFn) {
       let mix = conifer > 0.08 ? MIX_CONIFER : conifer > -0.1 ? MIX_MIXED : MIX_BROADLEAF;
       if (dens < 0.5 && rand3(key, 4, 0) < 0.5) mix = MIX_SCRUB; // bushy wood edges
       const scale = (0.85 + 0.45 * rand3(key, 7, 0)) * (far ? balance.trees.farScale : 1.05);
-      addTree(gd, balance, slot, ox, oz, x, z, pickType(balance, mix, rand3(key, 6, 0)), scale, key, false);
+      addTree(gd, balance, slot, ox, oz, x, z, pickType(balance, mix, rand3(key, 6, 0)), scale, key, FROM_WOODLAND);
     } else if (r > 0.972) { // lone thorns, gorse and junipers in the open
       const pick = rand3(key, 4, 0);
       const type = pick < 0.35 ? TREE_GORSE : pick < 0.65 ? TREE_JUNIPER : TREE_HAWTHORN;
-      addTree(gd, balance, slot, ox, oz, x, z, type, 0.7 + 0.5 * rand3(key, 7, 0), key, false);
+      addTree(gd, balance, slot, ox, oz, x, z, type, 0.7 + 0.5 * rand3(key, 7, 0), key, FROM_WOODLAND);
     }
   }
 }

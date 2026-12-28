@@ -20,7 +20,10 @@ export const balance = {
     // limit on node headings; the spline overshoots a degree or so, keeping the road within 72
     maxHeadingDeg: 70,
     minRadius: 18,
-    yMin: 6, yMax: 75,
+    yMin: 1.5, yMax: 75,
+    maxGrade: 0.22,     // steepest authored road segment (the mockup's hills reach 19%)
+    copyGrade: 0.19,    // procedural copies are stretched until no segment is steeper than this
+    copyRadius: 34,     // and turn-scaled so that no bend is tighter than about this, m
     linkGrade: 0.06,    // planned grade of link roads; the spline peaks about 1.33x higher
     linkRadius: 90,
     linkMin: 60,
@@ -30,23 +33,37 @@ export const balance = {
     surfBlend: 40,
   },
 
+  // generated link roads: S bends and crests on top of the turn and climb they were made for
+  link: {
+    step: 20,                  // m between nodes
+    bendWave: 170,             // m of road per S bend pair
+    swingMin: 22, swingMax: 36, // deg either side of the course
+    bendRadius: 48,            // m, the sharpest a wave may get
+    crestWave: 150,            // m of road per crest and dip
+    crestGrade: 0.075,         // steepest planned grade of crests plus climb
+    widthSwing: 0.3,           // m of half width
+  },
+
   terrain: {
     texel: 1.5, nearSize: 2048, blockTexels: 64,
     farTexel: 48, farSize: 512, farBlockTexels: 32,
     rebaseDist: 12288,
     conformReach: 115,
+    cutSlope: 0.6,         // steepest side of the valley a road makes through a ridge line
+    cutReach: 260,         // m from the road beyond which ridge lines stand untouched
   },
 
   // [prologue order, desired world heading at each anchor in degrees]
   prologue: [RC_A_DAWN, RC_B_LAKE_BRIDGE, RC_D_RIDGE, RC_E_VILLAGE],
-  prologueHeadingDeg: [0, 8, -4, 0],
+  prologueHeadingDeg: [45, 40, 0, 20],
+  prologueExit: { headingDeg: -45, climb: 30, length: 600 }, // the road out of the last scene
   // minimum link length before each entry; B is pushed past the far ridge of scene A
-  prologueLinkMin: [0, 900, 0, 0],
+  prologueLinkMin: [0, 900, 600, 900],
   // procedural pick weights, indexed by recipe id
-  weights: [0.8, 0.8, 1, 0.6, 1, 1.2, 1.2, 0.8, 1.2],
+  weights: [0.8, 0.8, 1, 0.6, 0.6, 1.2, 1.2, 0.8, 1.2, 1.2, 1.2],
   variation: {
-    turnScaleMin: 0.75, turnScaleMax: 1.3,
-    lenScaleMin: 0.85, lenScaleMax: 1.25,
+    turnScaleMin: 0.9, turnScaleMax: 1.3,
+    lenScaleMin: 0.85, lenScaleMax: 1.15,
     yJitter: 8,
     headingPullDeg: 45, headingPullX: 400,
     comfortX: 450, lookAhead: 400, // recipes are chosen to stay within comfortX of the axis
@@ -69,6 +86,9 @@ export const balance = {
     cells: 8, farCells: 6, // woodland grid per block side: cells squared fits perBlock, so woods are not cut off
     blobSpacing: 9.5,    // m between trees of a dense recipe patch
     farSpread: 1.45, farScale: 1.4, // patch spacing and tree size in far blocks
+    // metres at scale 1, [oak, birch, spruce, juniper, gorse, hawthorn]
+    height: [9, 10, 14, 2.6, 1.6, 5],
+    radius: [4.2, 2.6, 2.6, 1, 1.2, 2.6],
     trunkClear: 5, bushClear: 2.6,
   },
 
@@ -92,11 +112,37 @@ export const balance = {
     ahead: 1600, behind: 600,
     padBlend: 6,
     // flat pad radius per prop type, 0 = none
-    padRadius: [0, 0, 0, 0, 0, 10, 6, 7.5, 9, 0, 0, 0, 0, 1.5, 0, 0],
-    poleHeight: 8, wireHeight: 7.6, wireSpread: 0.65, eaveHeight: 4.4,
+    padMin: 1.2, // smaller pads (a prop shrunk to stand far off) are not worth flattening ground for
+    padRadius: [0, 0, 0, 0, 0, 7, 3, 6, 7, 0, 0, 0, 0, 1.5, 0, 0, 0, 0],
+    // bounding boxes of each prop type at scale 1: [x right, y up, z forward, size x, y, z, colour]
+    // colours: 0 stone, 1 wood, 2 white, 3 slate, 4 red, 5 dark
+    // Far landmarks reach well below their origin (mast, footing): a later road may cut the hill under them.
+    parts: [
+      [[0, 0.65, 0, 0.09, 1.3, 0.09, 5], [0, 1.7, 0, 0.9, 0.8, 0.05, 2]],
+      [[0, 0.65, 0, 0.09, 1.3, 0.09, 5], [0, 1.7, 0, 0.9, 0.8, 0.05, 2]],
+      [[0, 0.65, 0, 0.09, 1.3, 0.09, 5], [0, 1.7, 0, 0.9, 0.8, 0.05, 2]],
+      [[0, 0.55, 0, 0.12, 1.1, 0.12, 2]],
+      [[-1.6, 0.65, 0, 0.18, 1.3, 0.18, 5], [1.6, 0.65, 0, 0.18, 1.3, 0.18, 5], [0, 0.45, 0, 3.2, 0.07, 0.06, 5],
+        [0, 0.8, 0, 3.2, 0.07, 0.06, 5], [0, 1.15, 0, 3.2, 0.07, 0.06, 5]],
+      [[0, 4.5, 0, 9, 9, 7, 0], [3.4, 8.5, -2.4, 1.7, 17, 1.7, 0], [0, -16, 0, 9, 32, 7, 0]],
+      [[0, -12, 0, 2.2, 144, 2.2, 2], [0, 60, 1.2, 46, 1.3, 0.4, 2], [0, 70, 1.2, 1.3, 22, 0.4, 2]],
+      [[0, 2.4, 0, 8.6, 4.8, 6, 0], [0, 5.4, 0, 9, 1.2, 3.6, 3], [-3.7, 6.4, 0, 0.8, 2.2, 1, 0], [3.7, 6.4, 0, 0.8, 2.2, 1, 0]],
+      [[0, 3, 0, 9.4, 6, 7, 0], [0, 6.8, 0, 9.8, 1.6, 4.4, 3], [-3.2, 8.2, 0, 0.9, 2.4, 1.1, 0], [3.2, 8.2, 0, 0.9, 2.4, 1.1, 0],
+        [1.8, 1.5, -5, 6, 3, 3, 3]],
+      [[0, 4.5, 0, 0.26, 9, 0.26, 1], [0, 8.6, 0, 1.7, 0.12, 0.12, 1]],
+      [[0, 4.5, 0, 0.26, 9, 0.26, 1], [0, 8.6, 0, 1.7, 0.12, 0.12, 1], [0.9, 7.6, 0, 1.8, 0.1, 0.1, 5], [1.85, 7.55, 0, 0.5, 0.16, 0.26, 5]],
+      [[0, 0.75, 0, 0.45, 1.5, 0.45, 4]],
+      [[-0.9, 0.55, 0, 0.08, 1.1, 0.08, 5], [0.9, 0.55, 0, 0.08, 1.1, 0.08, 5], [0, 1.2, 0, 2.2, 0.6, 0.08, 2]],
+      [[0, 0.65, 0, 1.4, 1.3, 1.4, 2]],
+      [[0, 0.55, 0, 0.1, 1.1, 0.1, 1]],
+      [[0, 0.3, 0, 1, 0.6, 0.8, 0]],
+      [[0, 0.7, 0, 0.7, 1.4, 0.7, 0], [0, 1.47, 0, 0.9, 0.14, 0.9, 0]],
+      [[0, -14, 0, 0.6, 40, 0.6, 5], [0, 8, 0, 6, 5, 1, 2]],
+    ],
+    poleHeight: 9, wireHeight: 8.6, wireSpread: 0.65, eaveHeight: 4.4,
   },
 
-  features: { cap: 256, vegCap: 512, moodCap: 256 },
+  features: { cap: 1024, vegCap: 2048, moodCap: 256 },
 
   // a Group-A style 4WD hatchback; accelerations are mass-normalised (m/s2)
   car: {
@@ -130,7 +176,7 @@ export const balance = {
 
   autopilot: {
     lookTime: 0.55, lookBase: 5,
-    latAccel: 5, brakeAccel: 3, horizon: 96, probe: 6,
+    latAccel: 4.6, brakeAccel: 3, horizon: 96, probe: 6,
     cruise: [12.9, 12.4, 22, 17.5, 11.9], // m/s per mood, the mockup's car speeds
     lane: -0.25, wander: 0.3, wanderLength: 140, // lateral position on the road, m
     stuckTime: 3,
@@ -218,15 +264,15 @@ function checkRecipe(b, r, i, errs) {
     for (let k = 0; k < road.length; k++) {
       const p = road[k];
       if (p.length !== 6 || !p.every(Number.isFinite)) { bad(`point ${k} malformed`); return; }
-      if (Math.hypot(p[0], p[1]) < 0.5) hasAnchor = true;
+      if (Math.hypot(p[0], p[1]) < 2.5) hasAnchor = true; // the car drives beside the centreline
       if (p[2] < b.road.yMin || p[2] > b.road.yMax) bad(`point ${k} height ${p[2]} outside limits`);
       if (p[3] < 1.5 || p[3] > 6) bad(`point ${k} half width ${p[3]}`);
       if (Math.abs(p[4]) > 0.8 || Math.abs(p[5]) > 0.8) bad(`point ${k} bank too steep`);
       if (k === 0) continue;
       const q = road[k - 1];
       const len = Math.hypot(p[0] - q[0], p[1] - q[1]);
-      if (len < 10 || len > 32) bad(`segment ${k} length ${len.toFixed(1)} outside 10..32`);
-      if (Math.abs(p[2] - q[2]) / len > 0.08) bad(`segment ${k} grade above 8%`);
+      if (len < 4 || len > 32) bad(`segment ${k} length ${len.toFixed(1)} outside 4..32`);
+      if (Math.abs(p[2] - q[2]) / len > b.road.maxGrade) bad(`segment ${k} grade above the limit`);
       const h = Math.atan2(p[0] - q[0], p[1] - q[1]) * 180 / Math.PI;
       if (k === 1) head0 = h;
       let turn = h - head0 - prev;
@@ -249,10 +295,17 @@ function checkRecipe(b, r, i, errs) {
     if (k > 0 && key[0] <= r.keys[k - 1][0]) bad('keys not sorted by s');
   }
   for (const w of r.walls) {
-    if (Math.abs(w[0]) !== 1 || !(w[1] < w[2]) || !(w[3] > 0 && w[3] < WALL_STYLE_COUNT)) bad(`wall ${w}`);
+    // [side, s0, s1, style] or [side, s0, s1, style, offset0, offset1, height], offsets from the road edge
+    const free = w.length === 7 && w[4] >= 0.2 && w[5] >= 0.2 && w[6] >= 0.2 && w[6] <= 3;
+    if (Math.abs(w[0]) !== 1 || !(w[1] < w[2]) || !(w[3] > 0 && w[3] < WALL_STYLE_COUNT) || !(w.length === 4 || free)) bad(`wall ${w}`);
   }
-  for (const f of r.fences) if (Math.abs(f[0]) !== 1 || !(f[1] < f[2])) bad(`fence ${f}`);
-  for (const p of r.props) if (p.length !== 6 || !(p[0] >= 0 && p[0] < PROP_COUNT) || (p[1] !== 0 && p[1] !== 1)) bad(`prop ${p}`);
+  for (const f of r.fences) {
+    if (Math.abs(f[0]) !== 1 || !(f[1] < f[2]) || !(f.length === 3 || (f.length === 4 && f[3] > 0.5))) bad(`fence ${f}`);
+  }
+  // [x0, z0, height0, x1, z1, height1, width] and [x, z, radiusX, radiusZ, rotDeg, level, strength]
+  for (const g of r.ridges) if (!(g.length === 7 && g.every(Number.isFinite) && g[6] > 0)) bad(`ridge ${g}`);
+  for (const g of r.basins) if (!(g.length === 7 && g.every(Number.isFinite) && g[2] > 0 && g[3] > 0 && g[6] > 0 && g[6] <= 1)) bad(`basin ${g}`);
+  for (const p of r.props) if ((p.length !== 6 && p.length !== 7) || !(p[0] >= 0 && p[0] < PROP_COUNT) || (p[1] !== 0 && p[1] !== 1)) bad(`prop ${p}`);
   for (const h of r.hills) if (!(h[3] > 0 && h[4] > 0)) bad(`hill ${h}`);
   for (const l of r.lakes) if (!(l[2] > 0 && l[3] > 0)) bad(`lake ${l}`);
   for (const v of r.blobs) if (!(v[2] > 0 && v[3] > 0 && v[4] >= 0 && v[4] < MIX_COUNT)) bad(`blob ${v}`);

@@ -71,6 +71,9 @@ function steepestStep(gd, a, b) {
   let worst = 0;
   for (let j = Math.floor((z0 - 40) / 1.5); j <= (z1 + 40) / 1.5; j++) {
     for (let i = Math.floor((x0 - 40) / 1.5); i <= (x1 + 40) / 1.5; i++) {
+      let near = false; // the box's far corners are open country, not the bridge's embankment
+      for (let id = a; id <= b && !near; id++) near = Math.hypot((i + 0.5) * 1.5 - gd.trackX[id & MASK], (j + 0.5) * 1.5 - gd.trackZ[id & MASK]) < 40;
+      if (!near) continue;
       const v = height(i, j);
       worst = Math.max(worst, Math.abs(height(i + 1, j) - v), Math.abs(height(i, j + 1) - v));
     }

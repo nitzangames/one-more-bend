@@ -17,6 +17,10 @@ function styleAt(gd, balance, s, side) {
   return gd.wallSegStyle[sampleIndex(gd, balance, Math.round(s / 2)) * 2 + side];
 }
 
+function heightAt(gd, balance, s, side) {
+  return gd.wallSegH[sampleIndex(gd, balance, Math.round(s / 2)) * 2 + side];
+}
+
 // Lateral position of the wall line at s -> gd.wallX/wallZ (offset `across` from it, right positive).
 function wallPoint(gd, balance, s, side, across) {
   const id = Math.floor(s / 2), t = s / 2 - id;
@@ -74,7 +78,7 @@ function buildCourses(gd, balance, slot, n, side, s0, s1) {
       if (mid < s0) continue;
       const style = styleAt(gd, balance, mid, side);
       if (style === WALL_NONE) continue;
-      const height = w.height[style];
+      const height = heightAt(gd, balance, mid, side);
       const body = style === WALL_PARAPET ? height : height - w.copeHeight * 0.75;
       const courses = Math.round(body / w.course);
       if (c >= courses) continue;
@@ -106,13 +110,13 @@ function buildCaps(gd, balance, slot, n, side, s0, s1) {
     if (style === WALL_NONE || style === WALL_PARAPET) continue;
     const key = hash3(gd.seed ^ 0x6c0b, side, k);
     const h = w.copeHeight * (0.85 + 0.3 * rand3(key, 3, 0));
-    const y = groundAt(gd, s, s0) + w.height[style] - h / 2 + (rand3(key, 4, 0) - 0.5) * 0.04;
+    const y = groundAt(gd, s, s0) + heightAt(gd, balance, s, side) - h / 2 + (rand3(key, 4, 0) - 0.5) * 0.04;
     n = stone(gd, balance, slot, n, s, side, 0, y, w.copeLen * (0.9 + 0.4 * rand3(key, 5, 0)), h, 0.4, style, 1, key);
   }
   for (let k = Math.ceil(s0 / w.merlonSpacing - 0.5); (k + 0.5) * w.merlonSpacing < s1; k++) {
     const s = (k + 0.5) * w.merlonSpacing;
     if (styleAt(gd, balance, s, side) !== WALL_PARAPET) continue;
-    const base = groundAt(gd, s, s0) + w.height[WALL_PARAPET] - 0.03, ch = w.merlonHeight / 2;
+    const base = groundAt(gd, s, s0) + heightAt(gd, balance, s, side) - 0.03, ch = w.merlonHeight / 2;
     for (let c = 0; c < 2; c++) {
       for (let p = -1; p <= 1; p += 2) {
         // a half block reaching past the end of the parapet has no wall line to stand on

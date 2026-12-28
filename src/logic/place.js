@@ -2,13 +2,13 @@
 // wall spans and drive limits, pads, props, fences, wires and mood keys. Props and wires go into a
 // pending queue ordered by s; emitProps moves them into the visible rings near the car.
 import {
-  RC_LINK, FEAT_HILL, FEAT_LAKE, FEAT_STREAM, VEG_BLOB, VEG_TREE, VEG_CLEAR, WALL_NONE, WALL_PARAPET, FRAME_ROAD,
+  RC_LINK, FEAT_HILL, FEAT_LAKE, FEAT_STREAM, FEAT_RIDGE, FEAT_BASIN, VEG_BLOB, VEG_TREE, VEG_CLEAR, WALL_NONE, WALL_PARAPET, FRAME_ROAD,
   PROP_POLE, PROP_POLE_LAMP, PROP_HOUSE_A, PROP_HOUSE_B, PROP_FENCE_POST, PROP_ROCK, PROP_MARKER_POST,
 } from '../enums.js';
 import { hash3, rand3 } from './rng.js';
 import { sampleAtS } from './samples.js';
 import { BLOB_REACH } from './scatter.js';
-import { featureExtent, terrainHeightAt } from './terrain.js';
+import { featureExtent, lakeTop, terrainHeightAt } from './terrain.js';
 
 const DEG = Math.PI / 180;
 const BLOCK = 96, FAR_BLOCK = 1536;
@@ -92,7 +92,7 @@ function placePoint(gd, balance, slot, ax, az) {
   gd.ptRot -= gd.instMirror[slot] ? -chord : chord;
 }
 
-function addFeature(gd, balance, type, x, z, h, sx, sz, rot) {
+function addFeature(gd, balance, type, x, z, h, sx, sz, rot, h2) {
   const f = gd.featHead & (balance.features.cap - 1);
   gd.featType[f] = type;
   gd.featX[f] = x;
@@ -101,6 +101,7 @@ function addFeature(gd, balance, type, x, z, h, sx, sz, rot) {
   gd.featSX[f] = sx;
   gd.featSZ[f] = sz;
   gd.featRot[f] = rot;
+  gd.featH2[f] = h2;
   gd.featHead++;
   const ex = featureExtent(gd, f, 0), ez = featureExtent(gd, f, 1);
   markNear(gd, x - ex, z - ez, x + ex, z + ez);
@@ -115,7 +116,7 @@ function lakeHitsPad(gd, balance, x, z, sx, sz, rot) {
     const p = id & (cap - 1), dx = x - gd.padX[p], dz = z - gd.padZ[p];
     const reach = gd.padR[p] + balance.props.padBlend;
     const u = (dx * c + dz * s) / (sx + reach), v = (dx * s - dz * c) / (sz + reach);
-    if (u * u + v * v < 1.45 * 1.45) return true;
+    if (u * u + v * v < lakeTop(sx, sz) * lakeTop(sx, sz)) return true;
   }
   return false;
 }
@@ -138,13 +139,17 @@ function placeFeatures(gd, balance, slot, rec) {
   for (let k = 0; k < rec.hills.length; k++) {
     const a = rec.hills[k];
     placePoint(gd, balance, slot, a[0], a[1]);
-    addFeature(gd, balance, FEAT_HILL, gd.ptX, gd.ptZ, a[2], a[3], a[4], gd.ptRot + a[5] * DEG * sign);
+    addFeature(gd, balance, FEAT_HILL, gd.ptX, gd.ptZ, a[2], a[3], a[4], gd.ptRot + a[5] * DEG * sign, 0);
   }
   for (let k = 0; k < rec.lakes.length; k++) {
     const a = rec.lakes[k];
     placePoint(gd, balance, slot, a[0], a[1]);
     const x = gd.ptX, z = gd.ptZ, rot = gd.ptRot + a[4] * DEG * sign;
-    if (!lakeHitsPad(gd, balance, x, z, a[2], a[3], rot)) addFeature(gd, balance, FEAT_LAKE, x, z, LAKE_BED, a[2], a[3], rot);
+    if (!lakeHitsPad(gd, balance, x, z, a[2], a[3], rot)) {
+      // a small water is shallow too
+      const bed = Math.max(LAKE_BED, -Math.max(2.5, 0.15 * Math.min(a[2], a[3])));
+      addFeature(gd, balance, FEAT_LAKE, x, z, bed, a[2], a[3], rot, 0);
+    }
   }
   for (let k = 0; k < rec.streams.length; k++) {
     const a = rec.streams[k];
@@ -153,16 +158,32 @@ function placeFeatures(gd, balance, slot, rec) {
     placePoint(gd, balance, slot, a[2], a[3]);
     const dx = gd.ptX - x0, dz = gd.ptZ - z0;
     addFeature(gd, balance, FEAT_STREAM, x0 + dx / 2, z0 + dz / 2, STREAM_BED, Math.hypot(dx, dz) / 2, 0,
-      Math.atan2(dx, -dz));
+      Math.atan2(dx, -dz), 0);
+  }
+  const lift = gd.instY[slot];
+  for (let k = 0; k < rec.basins.length; k++) {
+    const a = rec.basins[k];
+    placePoint(gd, balance, slot, a[0], a[1]);
+    addFeature(gd, balance, FEAT_BASIN, gd.ptX, gd.ptZ, a[5] + lift, a[2], a[3], gd.ptRot + a[4] * DEG * sign, a[6]);
+  }
+  for (let k = 0; k < rec.ridges.length; k++) {
+    const a = rec.ridges[k];
+    placePoint(gd, balance, slot, a[0], a[1]);
+    const x0 = gd.ptX, z0 = gd.ptZ;
+    placePoint(gd, balance, slot, a[3], a[4]);
+    const dx = gd.ptX - x0, dz = gd.ptZ - z0;
+    addFeature(gd, balance, FEAT_RIDGE, x0 + dx / 2, z0 + dz / 2, (a[2] + a[5]) / 2 + lift, Math.hypot(dx, dz) / 2, a[6],
+      Math.atan2(dx, -dz), (a[5] - a[2]) / 2);
   }
   for (let k = 0; k < rec.clears.length; k++) {
     const a = rec.clears[k];
     placePoint(gd, balance, slot, a[0], a[1]);
-    addVeg(gd, balance, VEG_CLEAR, gd.ptX, gd.ptZ, a[2], 0, 0, hash3(seed, 2, k));
+    addVeg(gd, balance, VEG_CLEAR, gd.ptX, gd.ptZ, a[2], a[3] ?? 0, 0, hash3(seed, 2, k));
   }
   for (let k = 0; k < rec.blobs.length; k++) {
     const a = rec.blobs[k];
     placePoint(gd, balance, slot, a[0], a[1]);
+    gd.vegScale[gd.vegHead & (balance.features.vegCap - 1)] = a[5] ?? 1;
     addVeg(gd, balance, VEG_BLOB, gd.ptX, gd.ptZ, a[2], a[3], a[4], hash3(seed, 3, k));
   }
   for (let k = 0; k < rec.trees.length; k++) {
@@ -179,12 +200,16 @@ function placeWalls(gd, balance, slot, rec, first, last) {
     const a = rec.walls[k], side = a[0] * sign, style = a[3];
     const from = Math.max(first, Math.ceil(worldS(gd, balance, slot, anchor + a[1]) / 2));
     const to = Math.min(last, Math.floor(worldS(gd, balance, slot, anchor + a[2]) / 2));
+    // optional per-wall offset from the road edge (sliding from one end to the other) and height
+    const free = a.length > 4;
+    const start = worldS(gd, balance, slot, anchor + a[1]) / 2, span = worldS(gd, balance, slot, anchor + a[2]) / 2 - start;
     for (let id = from; id <= to; id++) {
       const i = id & mask, j = i * 2 + (side < 0 ? 0 : 1);
-      const lat = gd.trackHalfW[i] + (style === WALL_PARAPET ? w.parapetOffset : w.offset);
+      let off = style === WALL_PARAPET ? w.parapetOffset : w.offset;
+      if (free) off = a[4] + (a[5] - a[4]) * (span > 0 ? Math.min(1, Math.max(0, (id - start) / span)) : 0);
       gd.wallSegStyle[j] = style;
-      gd.wallSegLat[j] = side * lat;
-      gd.wallSegH[j] = w.height[style];
+      gd.wallSegLat[j] = side * (gd.trackHalfW[i] + off);
+      gd.wallSegH[j] = free ? a[6] : w.height[style];
     }
   }
   taperToParapets(gd, balance, first, last);
@@ -210,7 +235,7 @@ function taperToParapets(gd, balance, first, last) {
       }
       if (near === TAPER) continue;
       const sign = side === 0 ? -1 : 1, deck = gd.trackHalfW[i] + w.parapetOffset;
-      gd.wallSegLat[j] = sign * (deck + (w.offset - w.parapetOffset) * (near - 1) / (TAPER - 1));
+      gd.wallSegLat[j] = sign * (deck + (Math.abs(gd.wallSegLat[j]) - deck) * (near - 1) / (TAPER - 1));
     }
   }
 }
@@ -253,8 +278,9 @@ function placeCameraKeys(gd, balance, slot, rec) {
   }
 }
 
-// Queues a prop, keeping the pending queue ordered by s.
-function pushPending(gd, balance, type, x, y, z, yaw, scale, s) {
+// Queues a prop, keeping the pending queue ordered by s. A prop with a lift (m above the ground) is put
+// back on the ground when it is shown: road laid after it may have cut the land away under it.
+function pushPending(gd, balance, type, x, y, z, yaw, scale, s, lift = NaN) {
   const cap = balance.props.pendingCap, mask = cap - 1;
   if (gd.pendHead - gd.pendTail >= cap) { gd.overflow++; return; }
   let id = gd.pendHead++;
@@ -267,6 +293,7 @@ function pushPending(gd, balance, type, x, y, z, yaw, scale, s) {
     gd.pendYaw[to] = gd.pendYaw[from];
     gd.pendScale[to] = gd.pendScale[from];
     gd.pendS[to] = gd.pendS[from];
+    gd.pendLift[to] = gd.pendLift[from];
     id--;
   }
   const i = id & mask;
@@ -277,6 +304,7 @@ function pushPending(gd, balance, type, x, y, z, yaw, scale, s) {
   gd.pendYaw[i] = yaw;
   gd.pendScale[i] = scale;
   gd.pendS[i] = s;
+  gd.pendLift[i] = lift;
 }
 
 function pushWire(gd, balance, x0, y0, z0, x1, y1, z1, s) {
@@ -330,7 +358,7 @@ function placeProps(gd, balance, slot, rec, first, last, s0, s1) {
   // pads first, so that everything (including each other) sits on the flattened ground
   for (let k = 0; k < rec.props.length; k++) {
     const p = rec.props[k], radius = pads[p[0]];
-    if (radius === 0) continue;
+    if (radius * p[5] < balance.props.padMin) continue;
     placeProp(gd, balance, slot, p, k);
     const x = gd.ptX, z = gd.ptZ;
     if (!propAllowed(gd, balance, slot, x, z, first, last)) continue;
@@ -349,7 +377,10 @@ function placeProps(gd, balance, slot, rec, first, last, s0, s1) {
     placeProp(gd, balance, slot, p, k);
     const x = gd.ptX, z = gd.ptZ, yaw = gd.ptRot, s = Math.min(s1, Math.max(s0, gd.ptS));
     if (!propAllowed(gd, balance, slot, x, z, first, last)) continue;
-    pushPending(gd, balance, p[0], x, terrainHeightAt(gd, balance, x, z) - 0.05, z, yaw, p[5], s);
+    const dy = p.length > 6 ? p[6] : 0; // authored lift above the ground
+    // the prologue keeps the height it was fitted at; its far landmarks reach down through any later cut
+    pushPending(gd, balance, p[0], x, terrainHeightAt(gd, balance, x, z) - 0.05 + dy, z, yaw, p[5], s,
+      gd.instVaried[slot] ? dy - 0.05 : NaN);
   }
 }
 
@@ -360,7 +391,7 @@ function placeFences(gd, balance, slot, rec) {
     const from = worldS(gd, balance, slot, anchor + f[1]), to = worldS(gd, balance, slot, anchor + f[2]);
     for (let s = from; s < to; s += balance.fence.spacing) {
       sampleAtS(gd, balance, s);
-      const h = gd.qHeading, lat = side * (gd.qHalfW + balance.fence.offset);
+      const h = gd.qHeading, lat = side * (gd.qHalfW + (f.length > 3 ? f[3] : balance.fence.offset));
       const x = gd.qX + Math.cos(h) * lat, z = gd.qZ + Math.sin(h) * lat;
       const y = terrainHeightAt(gd, balance, x, z);
       if (y > 0.3) pushPending(gd, balance, PROP_FENCE_POST, x, y - 0.05, z, h, 1, s);
@@ -437,7 +468,7 @@ export function finalizeInstance(gd, balance, inst) {
   const first = Math.max(gd.trackTail, Math.ceil(s0 / 2)), last = Math.min(gd.trackHead - 1, Math.floor(s1 / 2));
 
   // blocks already baked near this stretch must pick the road up
-  const reach = balance.terrain.conformReach;
+  const reach = balance.terrain.cutReach; // the road also cuts ridge lines this far off
   let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
   for (let id = first; id <= last; id++) {
     const x = gd.trackX[id & cap], z = gd.trackZ[id & cap];
@@ -447,6 +478,7 @@ export function finalizeInstance(gd, balance, inst) {
     if (z > z1) z1 = z;
   }
   markNear(gd, x0 - reach, z0 - reach, x1 + reach, z1 + reach);
+  markFar(gd, x0 - reach, z0 - reach, x1 + reach, z1 + reach);
 
   placeCameraKeys(gd, balance, slot, rec);
   if (rc === RC_LINK) {
@@ -474,6 +506,8 @@ export function emitProps(gd, balance) {
     if (gd.pendS[i] > front) break;
     if (gd.pendS[i] >= back) {
       if (gd.propHead - gd.propTail >= p.cap) break; // ring full: wait for the car to free slots
+      const lift = gd.pendLift[i];
+      if (!Number.isNaN(lift)) gd.pendY[i] = terrainHeightAt(gd, balance, gd.pendX[i], gd.pendZ[i]) + lift;
       const o = gd.propHead & mask;
       gd.propType[o] = gd.pendType[i];
       gd.propX[o] = gd.pendX[i];

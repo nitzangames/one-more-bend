@@ -7,7 +7,7 @@ export const film = {
   fps: 30, sourceFps: 24, frames: 419,
   shots: [
   { // shot 1
-    first: 1, frames: 103, recipe: 0, anchorS: 0, mood: 0, sunAz: 60,
+    first: 1, frames: 103, recipe: 0, at: [0, 50, 0, 0], mood: 0, sunAz: 60,
     patch: [],
     duplicates: [3, 8, 13, 18, 23, 28, 33, 38, 43, 48, 53, 58, 63, 68, 73, 78, 83, 88, 93, 98, 103],
     // per distinct source frame: camera x y z yaw pitch roll vfov, car x y z yaw pitch roll
@@ -179,7 +179,7 @@ export const film = {
     ]) },
   },
   { // shot 2
-    first: 104, frames: 87, recipe: 1, anchorS: 0, mood: 1, sunAz: 125,
+    first: 104, frames: 87, recipe: 1, at: [0, 27, 0, 0], mood: 1, sunAz: 125,
     patch: [],
     duplicates: [108, 113, 118, 123, 128, 133, 138, 143, 148, 153, 158, 163, 168, 173, 178, 183, 188],
     // per distinct source frame: camera x y z yaw pitch roll vfov, car x y z yaw pitch roll
@@ -271,8 +271,8 @@ export const film = {
     birds: null,
   },
   { // shot 3
-    first: 191, frames: 88, recipe: 1, anchorS: 175, mood: 2, sunAz: 110,
-    patch: [[191, -15, 200, 100, 1], [240, -15, 200, 100, 1], [250, -25, 210, 100, 1], [271, -60, 200, 100, 1]],
+    first: 191, frames: 88, recipe: 1, at: [-58.74, 7.34, 101.51, -3.43], mood: 2, sunAz: 110,
+    patch: [[191, 5, 155, 85, 1], [240, 5, 155, 85, 1], [250, -5, 165, 85, 1], [271, -40, 160, 85, 1]],
     duplicates: [193, 198, 203, 208, 213, 218, 223, 228, 233, 238, 243, 248, 253, 258, 263, 268, 273, 278],
     // per distinct source frame: camera x y z yaw pitch roll vfov, car x y z yaw pitch roll
     keys: new Float32Array([
@@ -396,7 +396,7 @@ export const film = {
     birds: null,
   },
   { // shot 4
-    first: 279, frames: 68, recipe: 2, anchorS: 0, mood: 3, sunAz: 25,
+    first: 279, frames: 68, recipe: 2, at: [0, 48, 0, 0], mood: 3, sunAz: 25,
     patch: [[289, 28, 75, 55, 1], [337, 26, 100, 55, 1]],
     duplicates: [283, 288, 293, 298, 303, 308, 313, 318, 323, 328, 333, 338, 343],
     // per distinct source frame: camera x y z yaw pitch roll vfov, car x y z yaw pitch roll
@@ -494,7 +494,7 @@ export const film = {
     birds: null,
   },
   { // shot 5
-    first: 347, frames: 73, recipe: 3, anchorS: 0, mood: 4, sunAz: 0.5,
+    first: 347, frames: 73, recipe: 3, at: [0, 40, 0, 0], mood: 4, sunAz: 0.5,
     patch: [],
     duplicates: [348, 353, 358, 363, 368, 373, 378, 383, 388, 393, 398, 403, 408, 413, 418],
     // per distinct source frame: camera x y z yaw pitch roll vfov, car x y z yaw pitch roll

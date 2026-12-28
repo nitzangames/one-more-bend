@@ -26,6 +26,8 @@ export function compileRecipes(gd, balance) {
     const n = road.length;
     gd.rcStart[r] = off;
     gd.rcCount[r] = n;
+    gd.rcGrade[r] = 0;
+    gd.rcKappa[r] = 0;
     if (n === 0) continue;
     let prev = Math.atan2(road[1][0] - road[0][0], road[1][1] - road[0][1]);
     let cum = 0, rel = 0, lo = 0, hi = 0, minY = road[0][2], maxY = road[0][2];
@@ -41,6 +43,8 @@ export function compileRecipes(gd, balance) {
       gd.rcLen[off + k] = Math.hypot(dx, dz);
       gd.rcTurn[off + k] = turn;
       gd.rcLocal[off + k] = cum;
+      gd.rcGrade[r] = Math.max(gd.rcGrade[r], Math.abs(road[k][2] - road[k - 1][2]) / gd.rcLen[off + k]);
+      if (k > 1) gd.rcKappa[r] = Math.max(gd.rcKappa[r], (2 * Math.abs(turn)) / (gd.rcLen[off + k] + gd.rcLen[off + k - 1]));
       lo = Math.min(lo, rel);
       hi = Math.max(hi, rel);
       minY = Math.min(minY, road[k][2]);
@@ -80,7 +84,7 @@ export function resetRoad(gd, balance) {
   gd.originZ = 0;
   gd.genX = 0; gd.genZ = 0; gd.genY = first[2];
   gd.genHeading = balance.prologueHeadingDeg[0] * DEG + gd.rcHead0[rc];
-  gd.genChoice = 0; gd.genPrologue = 0; gd.genLast = -1; gd.nextRecipe = -1;
+  gd.genChoice = 0; gd.genPrologue = 0; gd.genExit = 0; gd.genLast = -1; gd.nextRecipe = -1;
   gd.nodeHead = 0; gd.rsNode = 0; gd.rsArc = 0; gd.instHead = 0; gd.finalInst = 0;
   gd.finalZ = 0; gd.finalS = 0;
   gd.trackHead = 0; gd.trackTail = 0;
@@ -130,10 +134,13 @@ function chooseNext(gd, balance) {
   gd.nextRecipe = rc;
   if (rc === RC_LINK) return;
   gd.nextLenScale = v.lenScaleMin + (v.lenScaleMax - v.lenScaleMin) * rand3(seed, c, 2);
+  gd.nextLenScale = Math.max(gd.nextLenScale, gd.rcGrade[rc] / balance.road.copyGrade);
   let ts = v.turnScaleMin + (v.turnScaleMax - v.turnScaleMin) * rand3(seed, c, 3);
   const range = gd.rcMaxRel[rc] - gd.rcMinRel[rc];
   const limit = (2 * balance.road.maxHeadingDeg - 8) * DEG;
   if (range * ts > limit) ts = limit / range;
+  // nor may a copy bend tighter than the car and the walls can take
+  ts = Math.min(ts, gd.nextLenScale / (gd.rcKappa[rc] * balance.road.copyRadius));
   gd.nextTurnScale = ts;
   const first = balance.recipes[rc].road[0][2];
   const off = gd.genY - first + (rand3(seed, c, 4) - 0.5) * v.yJitter;
@@ -186,6 +193,7 @@ function beginInstance(gd, balance, rc, mirror, varied) {
   gd.instSeed[slot] = hash3(gd.seed, gd.instHead, 99);
   gd.instMood[slot] = -1;
   gd.instHeading[slot] = gd.genHeading;
+  gd.instY[slot] = 0;
   return slot;
 }
 
@@ -194,20 +202,41 @@ function endInstance(gd, slot) {
   gd.instHead++;
 }
 
-// A generated moor road turning by `turn` and climbing by `dy`.
-function appendLink(gd, balance, turn, dy, minLen) {
-  const road = balance.road, rec = balance.recipes[RC_LINK];
+// A generated moor road turning by `turn` and climbing by `dy`, winding and cresting on the way:
+// whole sine waves ride on the straight course, so both ends keep their heading and height.
+function appendLink(gd, balance, turn, dy, minLen, seed) {
+  const road = balance.road, rec = balance.recipes[RC_LINK], link = balance.link;
   const len = Math.max(minLen, road.linkMin, Math.abs(dy) / road.linkGrade, Math.abs(turn) * road.linkRadius);
-  const n = Math.max(2, Math.ceil(len / 25));
+  const n = Math.max(2, Math.ceil(len / link.step));
   const d = len / n;
   const slot = beginInstance(gd, balance, RC_LINK, 0, 1);
   const h0 = gd.genHeading, y0 = gd.genY;
+
+  // S bends: as many waves as fit, swinging no further than the heading limit allows
+  const bends = Math.round(len / link.bendWave);
+  const room = road.maxHeadingDeg * DEG - Math.max(Math.abs(h0), Math.abs(h0 + turn));
+  const wanted = (link.swingMin + (link.swingMax - link.swingMin) * rand3(seed, 1, 1)) * DEG;
+  // running close to the heading limit there is no room to swing both ways: bend towards the axis only
+  const oneSided = room < link.swingMin * DEG;
+  // no tighter than bendRadius at the sharpest point of the wave
+  const tight = bends === 0 ? 0 : len / (Math.PI * 2 * bends * link.bendRadius);
+  const swing = bends === 0 ? 0 : oneSided ? -Math.sign(h0 + turn / 2) * Math.min(wanted * 1.5, tight * 2)
+    : Math.min(room, wanted, tight) * (rand3(seed, 1, 2) < 0.5 ? -1 : 1);
+  // crests and dips, within what the grade and height limits leave
+  const crests = Math.max(1, Math.round(len / link.crestWave));
+  const spare = Math.max(0, link.crestGrade - Math.abs(dy) / len);
+  const rise = Math.max(0, Math.min(spare * len / (Math.PI * 2 * crests),
+    Math.min(y0, y0 + dy) - road.yMin, road.yMax - Math.max(y0, y0 + dy)));
+
   for (let k = 1; k <= n; k++) {
-    const h = h0 + (turn * k) / n;
+    const u = k / n, mid = (k - 0.5) / n;
+    const phase = Math.PI * 2 * bends * mid;
+    const h = h0 + turn * u + swing * (oneSided ? (1 - Math.cos(phase)) / 2 : Math.sin(phase));
     gd.genX += Math.sin(h) * d;
     gd.genZ -= Math.cos(h) * d;
-    gd.genY = y0 + (dy * k) / n;
-    pushNode(gd, balance, gd.genX, gd.genZ, gd.genY, rec.halfW, rec.bankL, rec.bankR, k * d, gd.instHead);
+    gd.genY = y0 + dy * u + rise * Math.sin(Math.PI * 2 * crests * u);
+    const w = rec.halfW + link.widthSwing * Math.sin(Math.PI * 2 * bends * u);
+    pushNode(gd, balance, gd.genX, gd.genZ, gd.genY, w, rec.bankL, rec.bankR, k * d, gd.instHead);
   }
   gd.genHeading = h0 + turn;
   endInstance(gd, slot);
@@ -228,7 +257,10 @@ function appendLinkIfNeeded(gd, balance, rc) {
   }
   const turn = wanted - gd.genHeading;
   if (Math.abs(dy) <= 0.3 && Math.abs(turn) <= 0.5 * DEG && minLen === 0) return false;
-  appendLink(gd, balance, turn, dy, minLen);
+  // the prologue's links are the same in every world, like the rest of it
+  const prologue = gd.genPrologue < balance.prologue.length;
+  const seed = prologue ? hash3(balance.terrainSeed, gd.genPrologue, 5) : hash3(gd.seed, gd.genChoice, 5);
+  appendLink(gd, balance, turn, dy, minLen, seed);
   return true;
 }
 
@@ -238,7 +270,7 @@ function appendMoorLink(gd, balance) {
   const want = pullHeading(balance, gd.genX) + (rand3(seed, c, 6) - 0.5) * 40 * DEG;
   const turn = clamp(want - gd.genHeading, -35 * DEG, 35 * DEG);
   const dy = clamp(gd.genY + (rand3(seed, c, 7) - 0.5) * 16, balance.road.yMin, balance.road.yMax) - gd.genY;
-  appendLink(gd, balance, turn, dy, 160 + 220 * rand3(seed, c, 8));
+  appendLink(gd, balance, turn, dy, 160 + 220 * rand3(seed, c, 8), hash3(seed, c, 5));
 }
 
 function pickMood(gd, balance, rc) {
@@ -263,6 +295,7 @@ function appendRecipe(gd, balance, rc) {
   }
   const slot = beginInstance(gd, balance, rc, mirror, varied);
   if (varied) gd.instMood[slot] = pickMood(gd, balance, rc);
+  gd.instY[slot] = yOff;
   // anchor frame placement (exact for unvaried recipes)
   const frame = gd.genHeading - gd.rcHead0[rc] * sign;
   gd.instHeading[slot] = frame;
@@ -282,8 +315,22 @@ function appendRecipe(gd, balance, rc) {
   endInstance(gd, slot);
 }
 
+// The road out of the last scene is the same in every world: it climbs away past the low end of that scene's
+// far hills, so no later road can cut a valley through them.
+function appendExit(gd, balance) {
+  const exit = balance.prologueExit, turn = exit.headingDeg * DEG - gd.genHeading;
+  appendLink(gd, balance, turn, exit.climb, exit.length, hash3(balance.terrainSeed, balance.prologue.length, 5));
+  gd.genExit = 1;
+  gd.genLast = RC_LINK;
+}
+
 // Appends exactly one instance (a recipe, or the link needed before it), then samples what it can.
 export function appendNext(gd, balance) {
+  if (gd.genPrologue === balance.prologue.length && gd.genExit === 0) {
+    appendExit(gd, balance);
+    resample(gd, balance);
+    return;
+  }
   if (gd.nextRecipe < 0) chooseNext(gd, balance);
   const rc = gd.nextRecipe;
   if (rc === RC_LINK) {

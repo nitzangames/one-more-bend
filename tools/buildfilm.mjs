@@ -17,13 +17,13 @@ const load = (name) => JSON.parse(fs.readFileSync(path.join(ROOT, 'docs/analysis
 // What the analysts saw that the solve does not hold. sunAz is relative to the shot frame.
 // patch: [frame, x, z, radius, strength] keys of an extra pool of sun, shot frame.
 const SHOTS = [
-  { first: 1, frames: 103, recipe: E.RC_A_DAWN, anchorS: 0, mood: E.MOOD_DAWN, sunAz: 60, patch: [] },
-  { first: 104, frames: 87, recipe: E.RC_B_LAKE_BRIDGE, anchorS: 0, mood: E.MOOD_GREY, sunAz: 125, patch: [] },
-  { first: 191, frames: 88, recipe: E.RC_B_LAKE_BRIDGE, anchorS: 175, mood: E.MOOD_STORM, sunAz: 110,
-    patch: [[191, -15, 200, 100, 1], [240, -15, 200, 100, 1], [250, -25, 210, 100, 1], [271, -60, 200, 100, 1]] },
-  { first: 279, frames: 68, recipe: E.RC_D_RIDGE, anchorS: 0, mood: E.MOOD_RAIN, sunAz: 25,
+  { first: 1, frames: 103, recipe: E.RC_A_DAWN, at: [0, 50, 0, 0], mood: E.MOOD_DAWN, sunAz: 60, patch: [] },
+  { first: 104, frames: 87, recipe: E.RC_B_LAKE_BRIDGE, at: [0, 27, 0, 0], mood: E.MOOD_GREY, sunAz: 125, patch: [] },
+  { first: 191, frames: 88, recipe: E.RC_B_LAKE_BRIDGE, at: [-58.74, 7.34, 101.51, -3.43], mood: E.MOOD_STORM, sunAz: 110,
+    patch: [[191, 5, 155, 85, 1], [240, 5, 155, 85, 1], [250, -5, 165, 85, 1], [271, -40, 160, 85, 1]] },
+  { first: 279, frames: 68, recipe: E.RC_D_RIDGE, at: [0, 48, 0, 0], mood: E.MOOD_RAIN, sunAz: 25,
     patch: [[289, 28, 75, 55, 1], [337, 26, 100, 55, 1]] },
-  { first: 347, frames: 73, recipe: E.RC_E_VILLAGE, anchorS: 0, mood: E.MOOD_SUNRISE, sunAz: 0.5, patch: [] },
+  { first: 347, frames: 73, recipe: E.RC_E_VILLAGE, at: [0, 40, 0, 0], mood: E.MOOD_SUNRISE, sunAz: 0.5, patch: [] },
 ];
 
 function duplicatesByImage(dir) {
@@ -195,7 +195,7 @@ const blocks = SHOTS.map((shot, i) => {
   total += keys.length;
   const b = bolt(i), fl = birds(i);
   return `  { // shot ${i + 1}
-    first: ${shot.first}, frames: ${shot.frames}, recipe: ${shot.recipe}, anchorS: ${shot.anchorS}, mood: ${shot.mood}, sunAz: ${shot.sunAz},
+    first: ${shot.first}, frames: ${shot.frames}, recipe: ${shot.recipe}, at: [${shot.at.join(', ')}], mood: ${shot.mood}, sunAz: ${shot.sunAz},
     patch: [${shot.patch.map((p) => `[${list(p)}]`).join(', ')}],
     duplicates: [${dups.join(', ')}],
     // per distinct source frame: camera x y z yaw pitch roll vfov, car x y z yaw pitch roll

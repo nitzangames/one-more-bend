@@ -8,6 +8,7 @@ import { drawSky, drawSkyEnv, initSky, linkSky } from './sky.js';
 import * as terrain from './terrain.js';
 import * as road from './road.js';
 import * as car from './car.js';
+import * as proxy from './proxy.js';
 import { beginCascade, beginShadows, endShadows, initShadows, updateShadows } from './shadows.js';
 import { drawFog, initFog, linkFog, resizeFog } from './fog.js';
 import { drawBloom, drawFinal, drawMotionBlur, drawTaa, initPost, linkPost, resizePost } from './post.js';
@@ -15,7 +16,7 @@ import { beginPass, collect, createPerf, endPass, PASSES } from './perf.js';
 
 const P = Object.fromEntries(PASSES.map((n, i) => [n, i]));
 
-// opts: perf (bool), hide (set of module names)
+// opts: perf (bool), hide (set of module names), proxy (bool, draw the layout stand-ins)
 export async function initBoard(canvas, gd, balance, opts) {
   const gl = createContext(canvas);
   const hide = opts.hide;
@@ -24,7 +25,7 @@ export async function initBoard(canvas, gd, balance, opts) {
     show: { terrain: !hide.has('terrain'), road: !hide.has('road'), car: !hide.has('car'), sky: !hide.has('sky'), shadow: !hide.has('shadow'), taa: !hide.has('taa'), blur: !hide.has('blur') },
     frame: createFrame(gl),
     textures: initTextures(gl), sky: initSky(gl), terrain: terrain.init(gl, gd, balance), road: road.init(gl, gd, balance),
-    car: car.init(gl), shadows: initShadows(gl, balance), fog: initFog(gl), post: initPost(gl),
+    car: car.init(gl), proxy: opts.proxy ? proxy.init(gl) : null, shadows: initShadows(gl, balance), fog: initFog(gl), post: initPost(gl),
     perf: createPerf(gl, opts.perf),
   };
   await finishPrograms(gl);
@@ -74,6 +75,7 @@ function scenePass(res, gd, balance) {
   gl.enable(gl.CULL_FACE);
   uploadPass(gl, res.frame, res.frame.viewProj, PASS_MAIN, 0);
   if (show.car) car.draw(gl, res.car, gd, balance, PASS_MAIN);
+  if (res.proxy) proxy.draw(gl, res.proxy, PASS_MAIN);
   if (show.road) road.draw(gl, res.road, gd, balance, PASS_MAIN);
   if (show.terrain) terrain.draw(gl, res.terrain, gd, balance, PASS_MAIN);
 }
@@ -87,6 +89,7 @@ function shadowPass(res, gd, balance) {
     uploadPass(gl, res.frame, res.shadows.render[c], PASS_SHADOW, c);
     if (res.show.terrain) terrain.draw(gl, res.terrain, gd, balance, PASS_SHADOW, c);
     if (res.show.car) car.draw(gl, res.car, gd, balance, PASS_SHADOW);
+    if (res.proxy) proxy.draw(gl, res.proxy, PASS_SHADOW);
   }
   endShadows(gl, res.shadows);
 }
@@ -98,6 +101,7 @@ export function renderBoard(res, gd, balance, dt) {
   beginPass(gl, perf, P.upload);
   terrain.update(gl, res.terrain, gd, balance);
   road.update(gl, res.road, gd, balance);
+  if (res.proxy) proxy.update(gl, res.proxy, gd, balance);
   writeFrame(fr, gd, balance, res.rw, res.rh, gl.zeroToOne);
   updateShadows(res.shadows, fr, gd, balance, res.rw / res.rh, gl.zeroToOne);
   uploadFrame(gl, fr);

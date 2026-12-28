@@ -1,14 +1,24 @@
 // Terrain: the natural landform, the road conforming to it, and the near/far height windows.
 // Every height is a pure function of absolute position + registered road, features and pads, so
 // neighbouring blocks always agree whatever order they were baked in.
-import { FEAT_HILL, FEAT_LAKE, FEAT_STREAM, VEG_BLOB, VEG_CLEAR, TRACK_BRIDGE } from '../enums.js';
+import { FEAT_HILL, FEAT_LAKE, FEAT_STREAM, FEAT_RIDGE, FEAT_BASIN, VEG_BLOB, VEG_CLEAR, TRACK_BRIDGE } from '../enums.js';
 import { addFbmGrid, smoothstep } from './rng.js';
 import { scatterTrees, BLOB_RAGGED, BLOB_REACH } from './scatter.js';
 
 const TEXEL = 1.5, BLOCK_TEXELS = 64, BLOCK = 96, FAR_TEXEL = 48, FAR_TEXELS = 32;
 const NO_ROAD = 1e12;
 const STREAM_RISE = 16;
-const DECK_OPEN = 14; // m from a bridge end over which water comes fully in under the deck
+const DECK_OPEN = 15; // m from a bridge end over which water comes fully in under the deck
+const BASIN_REACH = 1.3; // a basin's pull ends this many radii out
+
+const CUT_STRIDE = 8; // samples per chord when measuring how far a ridge texel is from the road
+const LAKE_BANK = 33;
+
+// Where a lake's bank meets the land again, in ellipse radii: at least LAKE_BANK metres wide, so that a
+// small water does not sit in a pit.
+export function lakeTop(sx, sz) {
+  return 0.93 + Math.max(0.52, LAKE_BANK / Math.min(sx, sz));
+}
 
 // First live sample id whose z is <= z. Road z decreases strictly with id, so bisect.
 export function idAtZ(gd, balance, z) {
@@ -67,7 +77,8 @@ export function featureExtent(gd, f, axis) {
   const sx = gd.featSX[f], sz = gd.featSZ[f];
   if (gd.featType[f] === FEAT_STREAM) return sx + 90;
   const c = Math.cos(gd.featRot[f]), s = Math.sin(gd.featRot[f]);
-  const k = gd.featType[f] === FEAT_HILL ? 3 : 1.55;
+  if (gd.featType[f] === FEAT_RIDGE) return sx * Math.abs(axis === 0 ? s : c) + sz;
+  const k = gd.featType[f] === FEAT_HILL ? 3 : gd.featType[f] === FEAT_BASIN ? BASIN_REACH : lakeTop(sx, sz) + 0.1;
   const a = axis === 0 ? sx * c : sx * s, b = axis === 0 ? sz * s : sz * c;
   return k * Math.sqrt(a * a + b * b);
 }
@@ -111,13 +122,63 @@ function hillsGrid(gd, x0, z0, n, step) {
   }
 }
 
+// Basins pull the natural landform towards their level, so authored valleys and ridge lines read clearly.
+function basinGrid(gd, x0, z0, n, step) {
+  for (let k = 0; k < gd.ovFeatN; k++) {
+    const f = gd.ovFeat[k];
+    if (gd.featType[f] !== FEAT_BASIN) continue;
+    const c = Math.cos(gd.featRot[f]), s = Math.sin(gd.featRot[f]);
+    const level = gd.featH[f], strength = gd.featH2[f], sx = gd.featSX[f], sz = gd.featSZ[f];
+    for (let j = 0; j < n; j++) {
+      const dz = z0 + j * step - gd.featZ[f];
+      for (let i = 0; i < n; i++) {
+        const dx = x0 + i * step - gd.featX[f];
+        const u = (dx * c + dz * s) / sx, v = (dx * s - dz * c) / sz;
+        const r = u * u + v * v;
+        if (r >= BASIN_REACH * BASIN_REACH) continue;
+        const e = j * n + i;
+        gd.eH[e] += (level - gd.eH[e]) * strength * smoothstep(BASIN_REACH, 0.7, Math.sqrt(r));
+      }
+    }
+  }
+}
+
+// Ridge lines lift the ground up to a sloping crest and fade out `width` metres to either side.
+// The lifts go to gd.eLift (the largest wins, so joints between segments do not bulge).
+function ridgeGrid(gd, x0, z0, n, step) {
+  gd.eLift.fill(0, 0, n * n);
+  for (let k = 0; k < gd.ovFeatN; k++) {
+    const f = gd.ovFeat[k];
+    if (gd.featType[f] !== FEAT_RIDGE) continue;
+    const c = Math.cos(gd.featRot[f]), s = Math.sin(gd.featRot[f]);
+    const mid = gd.featH[f], rise = gd.featH2[f], half = gd.featSX[f], width = gd.featSZ[f];
+    for (let j = 0; j < n; j++) {
+      const dz = z0 + j * step - gd.featZ[f];
+      for (let i = 0; i < n; i++) {
+        const dx = x0 + i * step - gd.featX[f];
+        let along = dx * s - dz * c;
+        along = along > half ? half : along < -half ? -half : along;
+        const ex = dx - s * along, ez = dz + c * along;
+        const d2 = ex * ex + ez * ez;
+        if (d2 >= width * width) continue;
+        const e = j * n + i;
+        const d = Math.sqrt(d2) / width;
+        // a rounded crest with long concave feet
+        const w = (1 - d * d) * (1 - d) * (1 + d);
+        const lift = (mid + rise * (half > 0 ? along / half : 0) - gd.eH[e]) * w;
+        if (lift > gd.eLift[e]) gd.eLift[e] = lift;
+      }
+    }
+  }
+}
+
 // Lakes and streams cut gd.eH down towards (or below) the water plane y = 0, scaled by gd.eKeep.
 function waterGrid(gd, x0, z0, n, step) {
   let shore = false;
   for (let k = 0; k < gd.ovFeatN; k++) {
     const f = gd.ovFeat[k];
     const type = gd.featType[f];
-    if (type === FEAT_HILL) continue;
+    if (type !== FEAT_LAKE && type !== FEAT_STREAM) continue;
     const c = Math.cos(gd.featRot[f]), s = Math.sin(gd.featRot[f]);
     const bedY = gd.featH[f], sx = gd.featSX[f], sz = gd.featSZ[f];
     if (type === FEAT_LAKE && !shore) { // ragged shoreline noise, once per grid
@@ -138,10 +199,11 @@ function waterGrid(gd, x0, z0, n, step) {
         if (type === FEAT_LAKE) {
           const u = (dx * c + dz * s) / sx, v = (dx * s - dz * c) / sz;
           let r = Math.sqrt(u * u + v * v);
-          if (r >= 1.5) continue;
+          const top = lakeTop(sx, sz);
+          if (r >= top + 0.05) continue;
           // +-.05 in all; the fine part fades out so the steep banks stay smooth
           r += 0.035 * gd.nShore[e] + 0.015 * gd.nRipple[e] * (1 - smoothstep(1, 1.2, r));
-          const lake = bedY + (h - bedY) * smoothstep(0.93, 1.45, r);
+          const lake = bedY + (h - bedY) * smoothstep(0.93, top, r);
           h += (lake - h) * keep;
         } else {
           // segment centred on the feature, pointing from source to mouth, half length sx
@@ -167,7 +229,12 @@ function waterGrid(gd, x0, z0, n, step) {
 function naturalGrid(gd, balance, x0, z0, n, step) {
   collectOverlaps(gd, balance, x0, z0, x0 + (n - 1) * step, z0 + (n - 1) * step);
   baseGrid(gd, gd.eH, x0, z0, n, step);
+  basinGrid(gd, x0, z0, n, step);
   hillsGrid(gd, x0, z0, n, step);
+  // the road's cuttings through ridge lines reach beyond the near terrain, so the far terrain needs them
+  gd.eHW.fill(3, 0, n * n);
+  ridgeGrid(gd, x0, z0, n, step);
+  cutRidges(gd, balance, x0, z0, n, step);
   gd.eKeep.fill(1, 0, n * n);
   waterGrid(gd, x0, z0, n, step);
 }
@@ -203,7 +270,8 @@ function splatRoad(gd, balance, x0, z0, n, step) {
     if (len2 === 0) continue;
     const inv = 1 / len2, invLen = Math.sqrt(inv);
     const rx = -dz * invLen, rz = dx * invLen; // right of travel
-    const ay = gd.trackY[a], dy = gd.trackY[b] - ay;
+    // heights follow the sample in the middle too, or a sharp dip would leave the chord above the road
+    const ay = gd.trackY[a], my = gd.trackY[(id + 1) & mask], by = gd.trackY[b];
     const bridge = (gd.trackFlags[a] & gd.trackFlags[b] & TRACK_BRIDGE) !== 0;
     const hw = 0.5 * (gd.trackHalfW[a] + gd.trackHalfW[b]);
     const bankL = 0.5 * (gd.trackBankL[a] + gd.trackBankL[b]), bankR = 0.5 * (gd.trackBankR[a] + gd.trackBankR[b]);
@@ -218,7 +286,7 @@ function splatRoad(gd, balance, x0, z0, n, step) {
         const d2 = ex * ex + ez * ez;
         if (d2 >= reach2) continue;
         const e = j * n + i;
-        const y = ay + dy * t;
+        const y = t < 0.5 ? ay + (my - ay) * 2 * t : my + (by - my) * (2 * t - 1);
         if (bridge) { // bridge decks never shape the ground
           if (d2 < gd.eBridgeD2[e]) { gd.eBridgeD2[e] = d2; gd.eBridgeY[e] = y; }
           continue;
@@ -251,12 +319,81 @@ function underDeck(gd, e) {
   return besideBridge(gd, e) && gd.eBridgeD2[e] < 121;
 }
 
+// Road chords (16 m) that can reach lifted texels of this grid -> gd.cut*, gd.cutN.
+function gatherCutChords(gd, balance, minX, maxX, minZ, maxZ) {
+  const mask = balance.road.cap - 1, reach = balance.terrain.cutReach;
+  // aligned to the stride, so neighbouring blocks measure against the same chords
+  const first = Math.max(gd.trackTail, Math.floor(idAtZ(gd, balance, maxZ + reach) / CUT_STRIDE) * CUT_STRIDE);
+  const last = Math.min(gd.trackHead - 1, idAtZ(gd, balance, minZ - reach) + CUT_STRIDE);
+  let n = 0;
+  for (let id = first; id < last && n < gd.cutAX.length; id += CUT_STRIDE) {
+    const a = id & mask, b = Math.min(id + CUT_STRIDE, gd.trackHead - 1) & mask;
+    const ax = gd.trackX[a], az = gd.trackZ[a], bx = gd.trackX[b], bz = gd.trackZ[b];
+    if (Math.max(ax, bx) < minX - reach || Math.min(ax, bx) > maxX + reach) continue;
+    gd.cutAX[n] = ax;
+    gd.cutAZ[n] = az;
+    gd.cutDX[n] = bx - ax;
+    gd.cutDZ[n] = bz - az;
+    n++;
+  }
+  gd.cutN = n;
+}
+
+// A crest far taller than the road's surroundings (another scene's backdrop, say) must not stand over the
+// road: its lift is capped by a slope rising from beyond the verge, so the road runs through a valley in it.
+// Far from the road (and past its ends) crests stand untouched.
+function cutRidges(gd, balance, x0, z0, n, step) {
+  const slope = balance.terrain.cutSlope, reach = balance.terrain.cutReach;
+  const from = reach * 0.75;
+  let i0 = n, i1 = -1, j0 = n, j1 = -1;
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      if (gd.eLift[j * n + i] <= 0) continue;
+      if (i < i0) i0 = i;
+      if (i > i1) i1 = i;
+      if (j < j0) j0 = j;
+      j1 = j;
+    }
+  }
+  if (j1 < 0) return;
+  gatherCutChords(gd, balance, x0 + i0 * step, x0 + i1 * step, z0 + j0 * step, z0 + j1 * step);
+  for (let j = j0; j <= j1; j++) {
+    const z = z0 + j * step;
+    for (let i = i0; i <= i1; i++) {
+      const e = j * n + i, lift = gd.eLift[e];
+      if (lift <= 0) continue;
+      const x = x0 + i * step;
+      let best = reach * reach;
+      for (let k = 0; k < gd.cutN; k++) {
+        const px = x - gd.cutAX[k], pz = z - gd.cutAZ[k], dx = gd.cutDX[k], dz = gd.cutDZ[k];
+        let t = (px * dx + pz * dz) / (dx * dx + dz * dz || 1);
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const qx = px - dx * t, qz = pz - dz * t, q = qx * qx + qz * qz;
+        if (q < best) best = q;
+      }
+      let cut = lift;
+      if (best < reach * reach) {
+        const d = Math.sqrt(best), off = d - gd.eHW[e] - 4;
+        if (off <= 0) continue;
+        const limit = off * slope, q = lift * lift, r = limit * limit;
+        // soft minimum, so the cutting meets the crest without a crease
+        const capped = lift * limit / Math.sqrt(Math.sqrt(q * q + r * r));
+        let k = d < from ? 0 : (d - from) / (reach - from);
+        k = k * k * (3 - 2 * k);
+        cut = capped + (lift - capped) * k;
+      }
+      gd.eH[e] += cut;
+    }
+  }
+}
+
 // Full terrain for an n x n grid with first point (x0, z0): writes gd.eH, gd.eDist, gd.eHW.
 function evalGrid(gd, balance, x0, z0, n, step) {
   splatRoad(gd, balance, x0, z0, n, step);
   collectOverlaps(gd, balance, x0, z0, x0 + (n - 1) * step, z0 + (n - 1) * step);
   const count = n * n, reach = balance.terrain.conformReach;
   baseGrid(gd, gd.eH, x0, z0, n, step);
+  basinGrid(gd, x0, z0, n, step);
   hillsGrid(gd, x0, z0, n, step);
   gd.nBump.fill(0, 0, count);
   addFbmGrid(gd, gd.nBump, x0, z0, step, n, 7, 0, 0, 1, 1, false);
@@ -283,10 +420,15 @@ function evalGrid(gd, balance, x0, z0, n, step) {
     gd.eDist[e] = Math.min(Math.sqrt(Math.min(gd.eD2[e], gd.eBridgeD2[e])), reach);
     // Water keeps off the road. Under a deck it comes in gradually from each end, and matches the land
     // side where the two meet, so the ends stand on embankments rather than on the walls of a slot.
-    let keep = smoothstep(hw + 8, hw + 22, d);
+    let keep = smoothstep(hw + 8, hw + 30, d);
     if (besideBridge(gd, e)) keep = Math.max(keep, Math.min(1, (d - Math.sqrt(gd.eBridgeD2[e])) / DECK_OPEN));
     gd.eKeep[e] = keep;
   }
+
+  // ridge lines go on the finished banks, so their crests stand at the authored heights, and never
+  // on the roadway and its verges
+  ridgeGrid(gd, x0, z0, n, step);
+  cutRidges(gd, balance, x0, z0, n, step);
 
   waterGrid(gd, x0, z0, n, step);
 
@@ -353,10 +495,12 @@ function writeMasks(gd, balance, bx, bz) {
       const k = Math.floor(lx), m = Math.floor(lz), tx = lx - k, tz = lz - m, w = m * 17 + k;
       let wood = (gd.eWood[w] * (1 - tx) + gd.eWood[w + 1] * tx) * (1 - tz)
         + (gd.eWood[w + 17] * (1 - tx) + gd.eWood[w + 18] * tx) * tz;
-      for (let q = 0; q < gd.ovVegN; q++) {
-        const v = gd.ovVeg[q];
+      // clearings that keep authored patches go first, then patches and plain clearings in order
+      for (let q = 0; q < gd.ovVegN * 2; q++) {
+        const v = gd.ovVeg[q % gd.ovVegN];
         const kind = gd.vegKind[v];
         if (kind !== VEG_BLOB && kind !== VEG_CLEAR) continue;
+        if ((q < gd.ovVegN) !== (kind === VEG_CLEAR && gd.vegDensity[v] > 0)) continue;
         const dx = x - gd.vegX[v], dz = z - gd.vegZ[v];
         const q2 = dx * dx + dz * dz;
         if (q2 >= (gd.vegR[v] * BLOB_REACH) ** 2) continue;

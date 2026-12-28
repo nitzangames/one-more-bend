@@ -33,10 +33,12 @@ export function allocateGameData(gd, balance) {
   gd.rcNetTurn = new Float64Array(RC_COUNT);
   gd.rcMinY = new Float64Array(RC_COUNT);
   gd.rcMaxY = new Float64Array(RC_COUNT);
+  gd.rcKappa = new Float64Array(RC_COUNT); // sharpest authored turn, rad/m
+  gd.rcGrade = new Float64Array(RC_COUNT);    // steepest segment
 
   // generator
   gd.genX = 0; gd.genY = 0; gd.genZ = 0; gd.genHeading = 0;
-  gd.genChoice = 0; gd.genPrologue = 0; gd.genLast = -1;
+  gd.genChoice = 0; gd.genPrologue = 0; gd.genExit = 0; gd.genLast = -1;
   gd.nextRecipe = -1; gd.nextMirror = 0; gd.nextTurnScale = 1; gd.nextLenScale = 1; gd.nextYOff = 0;
   gd.nextHeading = 0; gd.predReach = 0; // wanted entry heading; scratch of the route prediction
   gd.nodeHead = 0; gd.rsNode = 0; gd.rsArc = 0; gd.instHead = 0; gd.finalInst = 0;
@@ -61,6 +63,7 @@ export function allocateGameData(gd, balance) {
   gd.instAnchorX = new Float64Array(inst);
   gd.instAnchorZ = new Float64Array(inst);
   gd.instHeading = new Float64Array(inst); // world heading of the anchor frame's +z
+  gd.instY = new Float64Array(inst);       // height offset of a varied copy
   // surface blend state: wet, puddle, dirt, dash, dry, grassL, grassR
   gd.surfFrom = new Float64Array(7);
   gd.surfTo = new Float64Array(7);
@@ -125,6 +128,13 @@ export function allocateGameData(gd, balance) {
   gd.eDist = new Float64Array(e);   // result: distance to the road centreline (capped)
   gd.eHW = new Float64Array(e);     // result: half width of that road
   gd.eKeep = new Float64Array(e);    // how much water may carve here (0 next to the road)
+  gd.eLift = new Float64Array(e);    // height added by ridge lines
+  // road chords near the grid being baked, for the valley the road cuts through ridge lines
+  gd.cutAX = new Float64Array(512);
+  gd.cutAZ = new Float64Array(512);
+  gd.cutDX = new Float64Array(512);
+  gd.cutDZ = new Float64Array(512);
+  gd.cutN = 0;
   // noise fields of the grid being evaluated
   gd.nA = new Float64Array(e);
   gd.nBump = new Float64Array(e);
@@ -181,6 +191,7 @@ export function allocateGameData(gd, balance) {
   gd.pendScale = new Float64Array(p.pendingCap);
   gd.pendType = new Uint8Array(p.pendingCap);
   gd.pendS = new Float64Array(p.pendingCap);
+  gd.pendLift = new Float32Array(p.pendingCap);
   gd.wireHead = 0; gd.wireTail = 0;
   gd.wireData = new Float32Array(p.wireCap * 6);
   gd.wireS = new Float64Array(p.wireCap);
@@ -199,6 +210,7 @@ export function allocateGameData(gd, balance) {
   gd.featX = new Float64Array(f.cap);
   gd.featZ = new Float64Array(f.cap);
   gd.featH = new Float64Array(f.cap);
+  gd.featH2 = new Float64Array(f.cap); // ridge: half the rise along it; basin: strength
   gd.featSX = new Float64Array(f.cap);
   gd.featSZ = new Float64Array(f.cap);
   gd.featRot = new Float64Array(f.cap);
@@ -208,6 +220,7 @@ export function allocateGameData(gd, balance) {
   gd.vegZ = new Float64Array(f.vegCap);
   gd.vegR = new Float64Array(f.vegCap);
   gd.vegDensity = new Float64Array(f.vegCap); // blob density, or scale of a single tree
+  gd.vegScale = new Float64Array(f.vegCap);   // tree size within a blob
   gd.vegType = new Uint8Array(f.vegCap);      // mix for blobs, species for single trees
   gd.vegKey = new Uint32Array(f.vegCap);      // stable hash seed
   gd.ptX = 0; gd.ptZ = 0; gd.ptRot = 0; gd.ptS = 0; // placement scratch

@@ -79,16 +79,18 @@ export function setupShot(gd, balance, index) {
     }
     if (slot < 0) ensureRoad(gd, balance, gd.finalZ - 200);
   }
-  const x = gd.instAnchorX[slot], z = gd.instAnchorZ[slot], frame = gd.instHeading[slot];
+  // the shot frame sits at a fixed point of the recipe: [x, road height, z, yaw] in recipe coordinates
+  const frame = gd.instHeading[slot], sin = Math.sin(frame), cos = Math.cos(frame);
+  const [ax, ay, az, yaw] = shot.at;
+  const x = gd.instAnchorX[slot] + cos * ax + sin * az, z = gd.instAnchorZ[slot] + sin * ax - cos * az;
   trackQueryFull(gd, balance, x, z);
-  const s = gd.qS + shot.anchorS;
+  const s = gd.qS;
   placeRoad(gd, balance, s);
   sampleAtS(gd, balance, s);
-  // at a recipe's anchor the shot frame is the recipe frame itself; further on, the road's
-  gd.filmAnchorX = shot.anchorS === 0 ? x : gd.qX;
-  gd.filmAnchorZ = shot.anchorS === 0 ? z : gd.qZ;
-  gd.filmAnchorH = shot.anchorS === 0 ? frame : gd.qHeading;
-  gd.filmAnchorY = gd.qY + balance.road.crown;
+  gd.filmAnchorX = x;
+  gd.filmAnchorZ = z;
+  gd.filmAnchorH = frame + yaw * DEG;
+  gd.filmAnchorY = ay + gd.instY[slot] + balance.road.crown;
   gd.filmShot = index;
   gd.cutCount++;
   setMood(gd, balance, shot);

@@ -50,7 +50,9 @@ export const PROP_VILLAGE_SIGN = 12;
 export const PROP_BALE = 13;
 export const PROP_FENCE_POST = 14;
 export const PROP_ROCK = 15;
-export const PROP_COUNT = 16;
+export const PROP_PILLAR = 16; // stone pillar ending a wall
+export const PROP_DISH = 17;   // radio dish on a far hill
+export const PROP_COUNT = 18;
 
 // Frame of a recipe prop entry: [type, frame, a, b, yawDeg, scale].
 export const FRAME_ROAD = 0;   // a = s relative to the anchor, b = lateral (right positive)
@@ -59,6 +61,8 @@ export const FRAME_ANCHOR = 1; // a = x, b = z in the anchor frame
 export const FEAT_HILL = 0;
 export const FEAT_LAKE = 1;
 export const FEAT_STREAM = 2;
+export const FEAT_RIDGE = 3; // a crest line with absolute heights: raises the ground up to it
+export const FEAT_BASIN = 4; // an ellipse that flattens the natural landform towards a level
 
 export const VEG_BLOB = 0;
 export const VEG_TREE = 1;
@@ -84,7 +88,9 @@ export const RC_FOREST = 5;
 export const RC_MOOR = 6;
 export const RC_HAIRPINS = 7;
 export const RC_LAKESIDE = 8;
-export const RC_COUNT = 9;
+export const RC_VALLEY_CLIMB = 9;
+export const RC_RIVERSIDE = 10;
+export const RC_COUNT = 11;
 
 // Render passes a scene module is asked to draw into.
 export const PASS_MAIN = 0;

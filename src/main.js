@@ -1,6 +1,6 @@
 // The game loop: owns balance and gameData, and each frame runs input, Logic.tick, Board.render.
 // Query parameters: ?film=<1..419>|play  ?shot=A1  ?s=800&v=15  ?tex=3  plus seed, rs, frames,
-// cam=cine|chase|hood, hide=a,b, perf=1, bench=n, debug=1
+// cam=cine|chase|hood, hide=a,b, perf=1, bench=n, debug=1, proxy=1 (layout stand-ins)
 import { balance, validate } from './balance.js';
 import { allocateGameData } from './gameData.js';
 import { CAM_CHASE, CAM_CINEMATIC, CAM_HOOD, FILM_BAKING } from './enums.js';
@@ -142,7 +142,7 @@ async function main() {
   allocateGameData(gd, balance);
   gd.seed = num('seed', balance.defaultSeed);
   const hide = new Set((params.get('hide') ?? '').split(','));
-  board = await initBoard(canvas, gd, balance, { perf: params.has('perf'), hide });
+  board = await initBoard(canvas, gd, balance, { perf: params.has('perf'), hide, proxy: params.has('proxy') });
   resize();
   window.addEventListener('resize', resize);
   if (params.has('debug')) window.__gd = gd;

@@ -44,7 +44,7 @@ export function init(gl, gd, balance) {
     data: createTexture(gl, gl.TEXTURE_2D, gl.RGBA32F, ROW * TEXELS, rows, 1, { filter: gl.NEAREST }),
     mirror: new Float32Array(ROW * TEXELS * rows * 4),
     dirty: new Uint8Array(rows),
-    head: 0, rebase: 0, full: true,
+    head: 0, epoch: -1,
     main: createProgram(gl, 'road', ROAD_VS, ROAD_FS),
     uRange: null,
   };
@@ -59,9 +59,8 @@ export function link(gl, res, balance) {
 export function update(gl, res, gd, balance) {
   const mask = balance.road.cap - 1;
   let from = res.head;
-  if (res.full || res.rebase !== gd.rebaseCount || gd.trackHead < res.head || from < gd.trackTail) from = gd.trackTail;
-  res.full = false;
-  res.rebase = gd.rebaseCount;
+  if (res.epoch !== gd.worldEpoch || from < gd.trackTail) from = gd.trackTail;
+  res.epoch = gd.worldEpoch;
   res.head = gd.trackHead;
   const m = res.mirror;
   for (let id = from; id < gd.trackHead; id++) {

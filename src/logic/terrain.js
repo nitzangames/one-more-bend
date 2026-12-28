@@ -8,6 +8,7 @@ import { scatterTrees, BLOB_RAGGED, BLOB_REACH } from './scatter.js';
 const TEXEL = 1.5, BLOCK_TEXELS = 64, BLOCK = 96, FAR_TEXEL = 48, FAR_TEXELS = 32;
 const NO_ROAD = 1e12;
 const STREAM_RISE = 16;
+const DECK_OPEN = 14; // m from a bridge end over which water comes fully in under the deck
 
 // First live sample id whose z is <= z. Road z decreases strictly with id, so bisect.
 export function idAtZ(gd, balance, z) {
@@ -241,7 +242,7 @@ function splatRoad(gd, balance, x0, z0, n, step) {
   }
 }
 
-// Is the nearest piece of road here a bridge deck? Water may then cut right up to the centreline.
+// Is the nearest piece of road here a bridge deck? Water may then cut in under it.
 function besideBridge(gd, e) {
   return gd.eBridgeD2[e] < gd.eD2[e];
 }
@@ -280,7 +281,11 @@ function evalGrid(gd, balance, x0, z0, n, step) {
     gd.eH[e] = h;
     gd.eHW[e] = hw;
     gd.eDist[e] = Math.min(Math.sqrt(Math.min(gd.eD2[e], gd.eBridgeD2[e])), reach);
-    gd.eKeep[e] = besideBridge(gd, e) ? 1 : smoothstep(hw + 8, hw + 22, d);
+    // Water keeps off the road. Under a deck it comes in gradually from each end, and matches the land
+    // side where the two meet, so the ends stand on embankments rather than on the walls of a slot.
+    let keep = smoothstep(hw + 8, hw + 22, d);
+    if (besideBridge(gd, e)) keep = Math.max(keep, Math.min(1, (d - Math.sqrt(gd.eBridgeD2[e])) / DECK_OPEN));
+    gd.eKeep[e] = keep;
   }
 
   waterGrid(gd, x0, z0, n, step);
@@ -297,12 +302,16 @@ function evalGrid(gd, balance, x0, z0, n, step) {
       if (q < r * r) h += (gd.padY[p] - h) * (1 - smoothstep(gd.padR[p], r, Math.sqrt(q)));
     }
     const d2 = gd.eD2[e], d = Math.sqrt(d2);
-    if (underDeck(gd, e)) {
-      h = Math.min(h, gd.eBridgeY[e] - 1.5);
-    } else if (d2 < NO_ROAD && d < gd.eNearHW[e] + 3.2) {
+    if (d2 < NO_ROAD && d < gd.eNearHW[e] + 3.2) {
       // nothing may poke through the road; the allowance keeps the first bit of verge rising
       const limit = gd.eNearY[e] - 0.08 + Math.max(0, d - gd.eNearHW[e] - 1.6) * 0.12;
       if (h > limit) h = limit;
+    }
+    if (besideBridge(gd, e)) {
+      // the ground ducks under the deck, easing in from its ends and out past its sides
+      const across = Math.sqrt(gd.eBridgeD2[e]);
+      const under = gd.eBridgeY[e] - 1.5 + Math.max(0, across - gd.eHW[e] - 2);
+      if (h > under) h += (under - h) * smoothstep(0, 4, d - across);
     }
     gd.eH[e] = h;
   }

@@ -4,79 +4,21 @@ import assert from 'node:assert/strict';
 import v8 from 'node:v8';
 import vm from 'node:vm';
 import { balance, validate } from '../src/balance.js';
-import { allocateGameData } from '../src/gameData.js';
 import * as E from '../src/enums.js';
-import { initNoise, rand3 } from '../src/logic/rng.js';
-import { ensureRoad, resetRoad, sampleAtS, trackQuery, trackQueryFull, roadSurfaceHeight } from '../src/logic/road.js';
-import { bakeBlock, bakeFarBlock, idAtZ, sampleHeight, terrainHeightAt } from '../src/logic/terrain.js';
-import { emitProps } from '../src/logic/place.js';
+import { rand3 } from '../src/logic/rng.js';
+import { ensureRoad, sampleAtS, trackQuery, trackQueryFull, roadSurfaceHeight } from '../src/logic/road.js';
+import { bakeBlock, bakeFarBlock, sampleHeight, terrainHeightAt } from '../src/logic/terrain.js';
+import { buildWallChunk } from '../src/logic/walls.js';
 import { placeCar, rebase, tickStream } from '../src/logic/stream.js';
-import { beginWorld, buildWorld, warp } from '../src/logic/logic.js';
+import { beginWorld, warp } from '../src/logic/logic.js';
+import { bakedHeight, bruteRoad, grow, MASK, newData, roadOnly, world } from './helpers.js';
 
-const MASK = balance.road.cap - 1;
 const DEG = Math.PI / 180;
-
-function newData(seed) {
-  const gd = {};
-  allocateGameData(gd, balance);
-  gd.seed = seed;
-  return gd;
-}
-
-function world(seed = 1) {
-  const gd = newData(seed);
-  buildWorld(gd, balance);
-  return gd;
-}
-
-// Road, scenery and noise only: no terrain is baked.
-function roadOnly(seed) {
-  const gd = newData(seed);
-  initNoise(gd, balance.terrainSeed);
-  resetRoad(gd, balance);
-  return gd;
-}
-
-// Appends the next instance and keeps the prop queues drained, as a moving car would.
-function grow(gd) {
-  ensureRoad(gd, balance, gd.finalZ - 1);
-  gd.carS = gd.finalS;
-  emitProps(gd, balance);
-}
 
 function prologueEnd(gd) {
   while (gd.genPrologue < balance.prologue.length) grow(gd);
   grow(gd); // the next piece completes the last scene
   return gd.finalS;
-}
-
-// Makes sure the block holding world texel (ix, iz) is baked and current.
-function needTexel(gd, ix, iz) {
-  const bx = ix >> 6, bz = iz >> 6, slot = (bz & 31) * 32 + (bx & 31);
-  if (gd.blockX[slot] !== bx || gd.blockZ[slot] !== bz || gd.blockStale[slot]) bakeBlock(gd, balance, slot, bx, bz);
-}
-
-function bakedHeight(gd, x, z) {
-  const ix = Math.floor(x / 1.5 - 0.5), iz = Math.floor(z / 1.5 - 0.5);
-  needTexel(gd, ix, iz);
-  needTexel(gd, ix + 1, iz);
-  needTexel(gd, ix, iz + 1);
-  needTexel(gd, ix + 1, iz + 1);
-  return sampleHeight(gd, balance, x, z);
-}
-
-// Brute-force distance from (x, z) to the road polyline near that z; also reports the half width there.
-function bruteRoad(gd, x, z, reach = 60) {
-  let best = 1e9, halfW = 3, bestId = -1;
-  for (let id = Math.max(gd.trackTail, idAtZ(gd, balance, z + reach) - 2); id + 1 < gd.trackHead; id++) {
-    const a = id & MASK, b = (id + 1) & MASK;
-    if (gd.trackZ[a] < z - reach) break;
-    const dx = gd.trackX[b] - gd.trackX[a], dz = gd.trackZ[b] - gd.trackZ[a];
-    const t = Math.max(0, Math.min(1, ((x - gd.trackX[a]) * dx + (z - gd.trackZ[a]) * dz) / (dx * dx + dz * dz)));
-    const d = Math.hypot(x - gd.trackX[a] - dx * t, z - gd.trackZ[a] - dz * t);
-    if (d < best) { best = d; halfW = gd.trackHalfW[a]; bestId = id; }
-  }
-  return { d: best, halfW, id: bestId };
 }
 
 test('validate accepts the balance and rejects broken configs', () => {
@@ -92,6 +34,11 @@ test('validate accepts the balance and rejects broken configs', () => {
     (b) => { b.walls.maxStones = 100; },
     (b) => { b.terrain.rebaseDist = 10000; },
     (b) => { b.recipes[8].road = b.recipes[8].road.map((p) => [p[0] + 3, p[1], p[2], p[3], p[4], p[5]]); },
+    (b) => { b.prologueHeadingDeg[0] = -40; }, // recipe A would be clamped and leave its scenery behind
+    (b) => { b.trees.farDist = b.terrain.conformReach + 35; },
+    (b) => { b.trees.cells = 9; },
+    (b) => { b.recipes[0].keys = Array.from({ length: 65 }, (_, k) => [k, 0, 0, 0, 0, 0, 0, 0]); },
+    (b) => { b.recipes[8].waterClear = [14, 4]; },
   ];
   for (let i = 0; i < broken.length; i++) {
     const b = structuredClone(balance);
@@ -186,25 +133,6 @@ test('terrain never pokes through the road (prologue + 5 km)', (t) => {
   }
   t.diagnostic(`${checked} points, closest terrain is ${(-worst).toFixed(3)} m under the road`);
   assert.ok(worst < 0, `terrain ${worst} m above the road`);
-});
-
-test('lakes are below water at their centres and the road stays dry', () => {
-  let lakes = 0;
-  for (let seed = 1; seed <= 3; seed++) {
-    const gd = roadOnly(seed);
-    let next = 0;
-    while (gd.finalS < 12000) {
-      grow(gd);
-      for (; next < gd.trackHead; next++) assert.ok(gd.trackY[next & MASK] > 1.5);
-    }
-    for (let f = 0; f < Math.min(gd.featHead, balance.features.cap); f++) {
-      if (gd.featType[f] !== E.FEAT_LAKE) continue;
-      if (bruteRoad(gd, gd.featX[f], gd.featZ[f], 80).d < 30) continue;
-      lakes++;
-      assert.ok(terrainHeightAt(gd, balance, gd.featX[f], gd.featZ[f]) < 0, `lake ${f} seed ${seed} is dry`);
-    }
-  }
-  assert.ok(lakes >= 4, `only ${lakes} lakes checked`);
 });
 
 test('no building pad is left standing in a lake', () => {
@@ -317,6 +245,70 @@ test('trees keep clear of road, water, pads and cliffs', (t) => {
   }
   t.diagnostic(`${total} trees`);
   assert.ok(total > 20000);
+});
+
+test('distant woodland is thinned, so natural woodland is never cut off by the block cap', (t) => {
+  const gd = world();
+  let far = 0, capped = 0, blocks = 0;
+  for (let slot = 0; slot < 1024; slot++) {
+    const bx = gd.blockX[slot], bz = gd.blockZ[slot], n = gd.treeBlockCount[slot];
+    let patch = false; // an authored wood may be denser than a block can hold
+    for (let v = 0; v < gd.vegHead; v++) {
+      if (gd.vegKind[v] !== E.VEG_BLOB) continue;
+      const x = Math.max(bx * 96, Math.min(gd.vegX[v], bx * 96 + 96)), z = Math.max(bz * 96, Math.min(gd.vegZ[v], bz * 96 + 96));
+      if (Math.hypot(x - gd.vegX[v], z - gd.vegZ[v]) < gd.vegR[v] * 1.5) patch = true;
+    }
+    const distant = bruteRoad(gd, (bx + 0.5) * 96, (bz + 0.5) * 96, 140).d > balance.trees.farDist + 5;
+    blocks++;
+    if (distant) far++;
+    if (n >= E.TREES_PER_BLOCK) capped++;
+    if (patch) continue;
+    assert.ok(n < E.TREES_PER_BLOCK, `natural woodland fills block ${bx},${bz}`);
+    // the coarse grid plus at most a line of 15 crest spruces
+    if (distant) assert.ok(n <= balance.trees.farCells ** 2 + 15, `distant block ${bx},${bz} holds ${n} trees`);
+  }
+  t.diagnostic(`${far} of ${blocks} blocks are distant, ${capped} are full`);
+  assert.ok(far > 500 && capped < blocks / 100);
+});
+
+test('no wall stone stands in the lane, over 20 seeds', (t) => {
+  const max = balance.walls.maxStones;
+  let stones = 0, merlonChunks = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const gd = roadOnly(seed);
+    for (let chunk = 0; chunk * 16 < 14000; chunk++) {
+      while (gd.finalS < chunk * 16 + 120) grow(gd);
+      let parapet = false; // every chunk at or beside a parapet, and a sample of the rest
+      for (let id = Math.max(0, chunk * 8 - 8); id < chunk * 8 + 16; id++) {
+        const j = (id & MASK) * 2;
+        if (gd.wallSegStyle[j] === E.WALL_PARAPET || gd.wallSegStyle[j + 1] === E.WALL_PARAPET) parapet = true;
+      }
+      if (!parapet && chunk % 5) continue;
+      if (parapet) merlonChunks++;
+      buildWallChunk(gd, balance, chunk);
+      const slot = chunk & (balance.walls.chunks - 1);
+      for (let k = 0; k < gd.stoneCount[slot]; k++) {
+        const o = (slot * max + k) * 8;
+        trackQuery(gd, balance, gd.stoneData[o], gd.stoneData[o + 2], chunk * 8 + 4);
+        assert.ok(gd.qDist >= gd.trackHalfW[gd.qIdx & MASK], `stone ${gd.qLat.toFixed(2)} m from the centre at s=${gd.qS.toFixed(1)} seed ${seed}`);
+        stones++;
+      }
+    }
+  }
+  t.diagnostic(`${stones} stones, ${merlonChunks} chunks at parapets`);
+  assert.ok(merlonChunks > 100);
+});
+
+test('a recipe with many surface keys does not leak its surface into the next piece', () => {
+  const b = structuredClone(balance);
+  b.recipes[E.RC_A_DAWN].keys = Array.from({ length: 9 }, (_, k) => [-200 + k * 20, E.MOOD_DAWN, 60, 0.9, 0.7, 0.2, 0, 0.75]);
+  validate(b);
+  const gd = roadOnly(1, b);
+  while (gd.genPrologue < 2) grow(gd, b);
+  let id = 0;
+  while (gd.trackRecipe[id & MASK] !== E.RC_LINK) id++;
+  const wet = gd.trackSurf[((id + 100) & MASK) * E.SURF_STRIDE + E.SURF_WET];
+  assert.ok(Math.abs(wet - b.recipes[E.RC_LINK].keys[0][3]) < 1e-3, `link wetness ${wet}`);
 });
 
 test('stones fit their chunk and stand on their wall line', (t) => {

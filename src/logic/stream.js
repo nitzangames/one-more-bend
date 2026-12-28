@@ -86,6 +86,7 @@ function retireRoad(gd, balance) {
 
 // Forgets every block and chunk, so the next bakes rebuild the whole window.
 export function resetStream(gd) {
+  gd.worldEpoch++;
   gd.blockX.fill(NO_BLOCK);
   gd.blockZ.fill(NO_BLOCK);
   gd.farBlockX.fill(NO_BLOCK);
@@ -179,6 +180,7 @@ function swapAt(a, i, j) {
 export function rebase(gd, balance, shift) {
   gd.originZ -= shift;
   gd.rebaseCount++;
+  gd.worldEpoch++;
   gd.genZ += shift;
   gd.finalZ += shift;
   gd.carZ += shift;

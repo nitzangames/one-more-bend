@@ -8,7 +8,8 @@ export function allocateGameData(gd, balance) {
   const nodes = balance.road.nodeCap, inst = balance.road.instCap;
   gd.seed = balance.defaultSeed;
   gd.originZ = 0; // absolute z = local z + originZ (changes only on rebase)
-  gd.rebaseCount = 0; // renderer: refresh world-space instance data when this changes
+  gd.rebaseCount = 0; // renderer: shift remembered camera matrices when this changes
+  gd.worldEpoch = 0;  // renderer: upload all world data again when this changes (load, warp, rebase)
   gd.time = 0;
   gd.overflow = 0; // counts ring capacity violations; stays 0 in a healthy run
 

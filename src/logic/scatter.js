@@ -105,7 +105,8 @@ function pickType(balance, mix, r) {
 
 function scatterBlob(gd, balance, slot, ox, oz, v, far) {
   const vx = gd.vegX[v], vz = gd.vegZ[v], r = gd.vegR[v], key = gd.vegKey[v];
-  const sp = Math.max(8.5, 9.5 / Math.sqrt(gd.vegDensity[v])) * (far ? 1.3 : 1);
+  const t = balance.trees;
+  const sp = Math.max(t.blobSpacing, t.blobSpacing / Math.sqrt(gd.vegDensity[v])) * (far ? t.farSpread : 1);
   const n = Math.ceil(r * BLOB_REACH / sp);
   const gx0 = Math.max(-n, Math.floor((ox - vx) / sp) - 1), gx1 = Math.min(n, Math.ceil((ox + BLOCK - vx) / sp) + 1);
   const gz0 = Math.max(-n, Math.floor((oz - vz) / sp) - 1), gz1 = Math.min(n, Math.ceil((oz + BLOCK - vz) / sp) + 1);
@@ -124,7 +125,7 @@ function scatterBlob(gd, balance, slot, ox, oz, v, far) {
         const dx = x - vx, dz = z - vz;
         if (dx * dx + dz * dz > edge * edge) continue;
         const type = pickType(balance, gd.vegType[v], rand3(h, 6, 0));
-        addTree(gd, balance, slot, ox, oz, x, z, type, (0.85 + 0.45 * rand3(h, 7, 0)) * (far ? 1.3 : 1), h, false);
+        addTree(gd, balance, slot, ox, oz, x, z, type, (0.85 + 0.45 * rand3(h, 7, 0)) * (far ? t.farScale : 1), h, false);
       }
     }
   }
@@ -188,7 +189,7 @@ export function scatterTrees(gd, balance, slot, bx, bz, heightFn) {
   }
   scatterCrest(gd, balance, slot, ox, oz, bx, abz, heightFn);
 
-  const cells = far ? 7 : 9;
+  const cells = far ? balance.trees.farCells : balance.trees.cells;
   const size = BLOCK / cells, total = cells * cells;
   const off = hash3(gd.seed, bx, abz) % total;
   for (let k = 0; k < total; k++) {
@@ -207,7 +208,7 @@ export function scatterTrees(gd, balance, slot, bx, bz, heightFn) {
       const conifer = latticeSample(gd.eConifer, (x - ox) / 6, (z - oz) / 6);
       let mix = conifer > 0.08 ? MIX_CONIFER : conifer > -0.1 ? MIX_MIXED : MIX_BROADLEAF;
       if (dens < 0.5 && rand3(key, 4, 0) < 0.5) mix = MIX_SCRUB; // bushy wood edges
-      const scale = (0.85 + 0.45 * rand3(key, 7, 0)) * (far ? 1.35 : 1.05);
+      const scale = (0.85 + 0.45 * rand3(key, 7, 0)) * (far ? balance.trees.farScale : 1.05);
       addTree(gd, balance, slot, ox, oz, x, z, pickType(balance, mix, rand3(key, 6, 0)), scale, key, false);
     } else if (r > 0.972) { // lone thorns, gorse and junipers in the open
       const pick = rand3(key, 4, 0);

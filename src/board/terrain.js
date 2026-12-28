@@ -55,7 +55,7 @@ export function init(gl, gd, balance) {
     main: createProgram(gl, 'terrain', TERRAIN_VS, TERRAIN_FS),
     shadow: createProgram(gl, 'terrainShadow', TERRAIN_VS, TERRAIN_SHADOW_FS),
     uLevel: null, uWindow: null, uLevelShadow: null, uWindowShadow: null,
-    full: true, // upload everything on the next update
+    epoch: -1, // gd.worldEpoch of the last full upload
   };
 }
 
@@ -78,8 +78,8 @@ function uploadBlock(gl, tex, size, texels, x, y, format, type, data) {
 export function update(gl, res, gd, balance) {
   const t = balance.terrain, r = balance.render;
   gl.activeTexture(gl.TEXTURE15);
-  if (res.full) {
-    res.full = false;
+  if (res.epoch !== gd.worldEpoch) {
+    res.epoch = gd.worldEpoch;
     gl.bindTexture(gl.TEXTURE_2D, res.heightNear);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, t.nearSize, t.nearSize, gl.RED, gl.FLOAT, gd.heightNear);
     gl.bindTexture(gl.TEXTURE_2D, res.maskNear);

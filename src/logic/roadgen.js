@@ -3,7 +3,7 @@
 // a recipe's scenery is placed once all of its samples exist. Nothing here depends on the car, so the
 // world is the same however far ahead it is generated.
 import {
-  RC_LINK, RC_COUNT, TRACK_BRIDGE, SURF_STRIDE, WALL_NONE,
+  RC_LINK, RC_COUNT, TRACK_BRIDGE, SURF_STRIDE, WALL_NONE, MAX_KEYS,
 } from '../enums.js';
 import { hash3, rand3, smoothstep } from './rng.js';
 import { finalizeInstance } from './place.js';
@@ -137,7 +137,14 @@ function chooseNext(gd, balance) {
   gd.nextTurnScale = ts;
   const first = balance.recipes[rc].road[0][2];
   const off = gd.genY - first + (rand3(seed, c, 4) - 0.5) * v.yJitter;
-  gd.nextYOff = clamp(off, balance.road.yMin - gd.rcMinY[rc], balance.road.yMax - gd.rcMaxY[rc]);
+  let low = balance.road.yMin - gd.rcMinY[rc], high = balance.road.yMax - gd.rcMaxY[rc];
+  // a road beside water stays near it, its lowest point this far above; the link takes up the height
+  const clear = balance.recipes[rc].waterClear;
+  if (clear) {
+    low = Math.max(low, clear[0] - gd.rcMinY[rc]);
+    high = Math.min(high, clear[1] - gd.rcMinY[rc]);
+  }
+  gd.nextYOff = clamp(off, low, high);
   // choose the mirroring and entry heading whose predicted course stays near the main axis
   const target = pullHeading(balance, gd.genX);
   let best = 1e9;
@@ -390,7 +397,7 @@ function annotateSample(gd, balance, id, inst, local) {
 
   let key = 0;
   while (key + 1 < rec.keys.length && rel >= rec.keys[key + 1][0]) key++;
-  const keyId = inst * 8 + key;
+  const keyId = inst * MAX_KEYS + key;
   if (keyId !== gd.surfKey) {
     const k = rec.keys[key];
     const first = gd.surfKey < 0;

@@ -17,6 +17,7 @@
 //   fences   [side, s0, s1]
 //   props    [type, frame, a, b, yawDeg, scale]   frame 0: (s, lateral), 1: (x, z)
 //   procMoods [mood, weight]    choices for procedural copies
+//   waterClear [min, max]       optional: height of the lowest road point above water in procedural copies
 
 import {
   MOOD_DAWN as DAWN, MOOD_GREY as GREY, MOOD_STORM as STORM, MOOD_RAIN as RAIN, MOOD_SUNRISE as SUNRISE,
@@ -62,6 +63,7 @@ export const recipes = [
   },
   { // 1: scenes B and C, lakeside descent, bridge, climb round a hill
     name: 'B_LAKE_BRIDGE',
+    waterClear: [3, 9], // copies: the deck, its lowest point, stays this far above the water
     road: [
       [0, -80, 22, 3, 0.5, -0.2], [0, -53.3, 20.7, 3, 0.5, -0.2], [0, -26.7, 19.3, 3, 0.5, -0.2], [0, 0, 18, 3, 0.5, -0.2],
       [0, 26.7, 16.7, 3, 0.5, -0.2], [0, 53.3, 15.3, 3, 0.5, -0.2], [0, 80, 14, 3, 0.5, -0.2], [-0.9, 105, 12.8, 3, 0.5, -0.2],
@@ -253,6 +255,7 @@ export const recipes = [
   },
   { // 8
     name: 'LAKESIDE',
+    waterClear: [4, 14],
     road: [
       [0, 0, 10, 3, 0.3, -0.12], [0.3, 25, 10, 3, 0.3, -0.12], [1.3, 50, 10, 3, 0.3, -0.12], [2.9, 74.9, 10, 3, 0.3, -0.12],
       [5.2, 99.8, 10, 3, 0.3, -0.12], [7, 127.3, 10, 3, 0.3, -0.12], [6.7, 154.8, 10, 3, 0.3, -0.12],

@@ -66,6 +66,8 @@ export const VEG_CLEAR = 2;
 
 export const TRACK_BRIDGE = 1; // bit in trackFlags
 
+export const MAX_KEYS = 64; // surface/mood keys per recipe
+
 export const SURF_WET = 0;
 export const SURF_PUDDLE = 1;
 export const SURF_DIRT = 2;

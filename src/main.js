@@ -99,7 +99,6 @@ function bakeFrame() {
     return;
   }
   loading.remove();
-  board.terrain.full = true;
   s = gd.carS;
   last = performance.now();
   requestAnimationFrame(driveFrame);

@@ -115,8 +115,11 @@ function buildCaps(gd, balance, slot, n, side, s0, s1) {
     const base = groundAt(gd, s, s0) + w.height[WALL_PARAPET] - 0.03, ch = w.merlonHeight / 2;
     for (let c = 0; c < 2; c++) {
       for (let p = -1; p <= 1; p += 2) {
+        // a half block reaching past the end of the parapet has no wall line to stand on
+        const at = s + p * w.merlonLen / 4;
+        if (styleAt(gd, balance, at, side) !== WALL_PARAPET) continue;
         const key = hash3(gd.seed ^ 0x3e71, k * 8 + side * 4 + c * 2, p);
-        n = stone(gd, balance, slot, n, s + p * w.merlonLen / 4, side, 0, base + (c + 0.5) * ch,
+        n = stone(gd, balance, slot, n, at, side, 0, base + (c + 0.5) * ch,
           w.merlonLen / 2 - 0.01, ch, 0.34, WALL_PARAPET, 0, key);
       }
     }

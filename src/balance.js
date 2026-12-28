@@ -3,7 +3,7 @@ import { recipes } from './recipes.js';
 import { moods } from './moods.js';
 import {
   MOOD_COUNT, MIX_COUNT, TREE_COUNT, TREES_PER_BLOCK, WALL_STYLE_COUNT, PROP_COUNT, RC_COUNT, RC_LINK,
-  RC_A_DAWN, RC_B_LAKE_BRIDGE, RC_D_RIDGE, RC_E_VILLAGE,
+  RC_A_DAWN, RC_B_LAKE_BRIDGE, RC_D_RIDGE, RC_E_VILLAGE, MAX_KEYS,
 } from './enums.js';
 
 export const balance = {
@@ -64,7 +64,10 @@ export const balance = {
   trees: {
     perBlock: TREES_PER_BLOCK,
     woodThreshold: 0.115, // fbm level above which hills are wooded (about 38% cover)
-    farDist: 150,        // blocks further from the road use fewer, larger trees
+    farDist: 90,         // blocks further from the road use fewer, larger trees; below conformReach
+    cells: 8, farCells: 6, // woodland grid per block side: cells squared fits perBlock, so woods are not cut off
+    blobSpacing: 9.5,    // m between trees of a dense recipe patch
+    farSpread: 1.45, farScale: 1.4, // patch spacing and tree size in far blocks
     trunkClear: 5, bushClear: 2.6,
   },
 
@@ -152,7 +155,9 @@ function checkRecipe(b, r, i, errs) {
     if (hi - lo > 2 * b.road.maxHeadingDeg - 4) bad('heading range does not fit the heading limit');
     if (!hasAnchor) bad('no road point at the anchor');
   }
-  if (!r.keys.length) bad('no keys');
+  if (!r.keys.length || r.keys.length > MAX_KEYS) bad(`needs 1..${MAX_KEYS} keys`);
+  const clear = r.waterClear;
+  if (clear && !(clear.length === 2 && clear[0] > 0 && clear[0] < clear[1])) bad('waterClear');
   for (let k = 0; k < r.keys.length; k++) {
     const key = r.keys[k];
     if (key.length !== 8) bad(`key ${k} needs 8 values`);
@@ -170,6 +175,23 @@ function checkRecipe(b, r, i, errs) {
   for (const t of r.trees) if (!(t[2] >= 0 && t[2] < TREE_COUNT && t[3] > 0)) bad(`tree ${t}`);
   for (const [mood, weight] of r.procMoods) if (!(mood >= 0 && mood < MOOD_COUNT && weight > 0)) bad('procMoods');
   if (i !== RC_LINK && !r.procMoods.length) bad('needs procMoods');
+}
+
+// Prologue recipes are placed by their exact anchor transform, while the road clamps its heading: if
+// the clamp ever bit, scenery would land away from the road.
+function checkPrologueHeadings(b, errs) {
+  for (let i = 0; i < b.prologue.length; i++) {
+    const r = b.recipes[b.prologue[i]], road = r.road;
+    for (let k = 1; k < road.length; k++) {
+      const chord = Math.atan2(road[k][0] - road[k - 1][0], road[k][1] - road[k - 1][1]) * 180 / Math.PI;
+      let h = b.prologueHeadingDeg[i] + chord;
+      h -= 360 * Math.round(h / 360);
+      if (!(Math.abs(h) <= b.road.maxHeadingDeg)) {
+        errs.push(`prologue ${i} ${r.name}: segment ${k} heads ${h.toFixed(0)} deg, beyond the heading limit`);
+        return;
+      }
+    }
+  }
 }
 
 // Author-time check; runtime logic then trusts balance completely. Throws with every problem found.
@@ -191,6 +213,9 @@ export function validate(b) {
   if (b.road.ahead < 1900) errs.push('road.ahead must be at least 1900');
   if (b.road.cap * b.road.step < b.road.ahead + b.road.behind + 4000) errs.push('road ring too small');
   if (b.trees.perBlock !== TREES_PER_BLOCK) errs.push('trees.perBlock must match TREES_PER_BLOCK');
+  // road distances are only known up to conformReach
+  if (!(b.trees.farDist < t.conformReach)) errs.push('trees.farDist must be below terrain.conformReach');
+  if (b.trees.cells ** 2 > b.trees.perBlock || !(b.trees.farCells > 0 && b.trees.farCells <= b.trees.cells)) errs.push('trees grid does not fit a block');
   if (b.walls.height.length !== WALL_STYLE_COUNT) errs.push('walls.height needs one entry per style');
   if (b.walls.maxStones < 1280) errs.push('walls.maxStones too small for two tall walls');
   if (b.props.padRadius.length !== PROP_COUNT) errs.push('props.padRadius needs one entry per prop type');
@@ -203,5 +228,6 @@ export function validate(b) {
   if (b.prologueLinkMin.length !== b.prologue.length) errs.push('prologueLinkMin length');
   if (b.moods.length !== MOOD_COUNT || b.moods.some((m) => !m.every(Number.isFinite))) errs.push('moods need one finite row each');
   for (let i = 0; i < b.recipes.length; i++) checkRecipe(b, b.recipes[i], i, errs);
+  if (!errs.length) checkPrologueHeadings(b, errs);
   if (errs.length) throw new Error('balance invalid:\n' + errs.join('\n'));
 }

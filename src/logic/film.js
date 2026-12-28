@@ -3,8 +3,8 @@
 // and particles and birds simulate on top. Everything is a function of the film time, so a seek and a
 // straight playback show the same picture.
 import {
-  FEV_BOLT, FEV_BRAKE, FEV_FLAME, FEV_FLASH, FEV_HEAD, FEV_RAIN, FILM_BAKING, FILM_PLAY, MP_FOG_BASE, MP_HEADLIGHTS,
-  MP_MIST_TOP, MP_WET,
+  FEV_BOLT, FEV_BRAKE, FEV_FLAME, FEV_FLASH, FEV_HEAD, FEV_RAIN, FEV_SPLASH, FILM_BAKING, FILM_PLAY, MP_FOG_BASE,
+  MP_HEADLIGHTS, MP_MIST_TOP, MP_WET,
 } from '../enums.js';
 import { initNoise } from './rng.js';
 import { ensureRoad, resetRoad } from './roadgen.js';
@@ -220,9 +220,15 @@ function advance(gd, balance, dt, local) {
   gd.carSteer = Math.atan(((balance.car.cgFront + balance.car.cgRear) * gd.carYawRate) / Math.max(3, gd.carSpeed));
   gd.carBrake = gd.filmCh[FEV_BRAKE];
   gd.carThrottle = gd.carBrake > 0.3 ? 0 : 0.7;
-  gd.carRpm = 2500 + Math.max(0, gd.carSpeed) * 160;
+  // no gearbox runs in the film: each shot is heard in one gear, its revs from the car's speed
+  const c = balance.car, gear = balance.sound.filmGear[gd.filmShot];
+  gd.carGear = gear;
+  gd.carRpm = Math.max(c.idleRpm, (Math.max(0, gd.carSpeed) / c.gearTop[gear - 1]) * c.redRpm);
   gd.carOdo += Math.abs(gd.carSpeed) * dt;
+  if (gd.filmCh[FEV_FLAME] > 0 && gd.flame === 0 && dt > 0) gd.popCount++;
   gd.flame = gd.filmCh[FEV_FLAME];
+  if (gd.filmCh[FEV_SPLASH] > 0 && gd.lastDeep === 0 && dt > 0) gd.splashCount++;
+  gd.lastDeep = gd.filmCh[FEV_SPLASH] > 0 ? 1 : 0;
 
   const lit = gd.flash;
   gd.flash = gd.filmCh[FEV_FLASH];
@@ -230,7 +236,7 @@ function advance(gd, balance, dt, local) {
   gd.boltCount = gd.boltAlpha > 0 ? Math.max(0, (shot.bolt.length / 3 - 1) * 2) : 0;
   if (lit === 0 && gd.flash > 0.5 && dt > 0) {
     gd.strikeCount++;
-    gd.thunderT = 2;
+    gd.thunderT = balance.sound.filmThunder[gd.filmShot];
   }
   gd.env[MP_HEADLIGHTS] = gd.filmCh[FEV_HEAD];
   patch(gd, shot, frame);
@@ -253,7 +259,10 @@ function resetSim(gd) {
   gd.wheelSlip.fill(0);
   gd.carOdo = 0;
   gd.carHandbrake = 0;
+  gd.carShift = 0;
   gd.flash = 0;
+  gd.flame = 0;
+  gd.lastDeep = 0;
   gd.birdCount = 0;
 }
 
@@ -269,7 +278,13 @@ function shotStart(film, index) {
 }
 
 function enter(gd, balance) {
-  if (!gd.filmActive) gd.gameSeed = gd.seed;
+  // where to come back to; with no drive yet (the film was opened directly) it is the start, self-driving
+  if (!gd.filmActive) {
+    gd.gameSeed = gd.seed;
+    const driving = gd.carS > 0;
+    gd.gameS = driving ? gd.carS : gd.resumeS;
+    gd.gameAutopilot = driving ? gd.autopilot : 1;
+  }
   gd.filmActive = 1;
   gd.seed = balance.defaultSeed; // the film is the same whatever world the player drives
   gd.autopilot = 0;
@@ -304,6 +319,14 @@ export function tickFilm(gd, balance, dt) {
     gd.filmTime = shotStart(film, index);
     return;
   }
+  advance(gd, balance, dt, local);
+  tickStream(gd, balance);
+}
+
+// For the offline export: the current shot at exactly `local` seconds (negative runs up to the cut),
+// with dt of weather. The world must be baked (filmSeek).
+export function stepFilm(gd, balance, local, dt) {
+  gd.filmTime = shotStart(balance.film, gd.filmShot) + local;
   advance(gd, balance, dt, local);
   tickStream(gd, balance);
 }

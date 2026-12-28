@@ -1,15 +1,19 @@
 // The game loop: owns balance and gameData, and each frame runs input, Logic.tick, Board.render.
 // Query parameters: ?film=<1..419>|play  ?shot=A1  ?s=800&v=15  ?tex=3  plus seed, rs, frames,
-// cam=cine|chase|hood, hide=a,b, perf=1, bench=n, debug=1, proxy=1 (layout stand-ins)
+// cam=cine|chase|hood, hide=a,b, perf=1, bench=n, debug=1, proxy=1 (layout stand-ins), nosave=1,
+// export=1 (tools/film.mjs drives the page)
 import { balance, validate } from './balance.js';
 import { allocateGameData } from './gameData.js';
 import { CAM_CHASE, CAM_CINEMATIC, CAM_HOOD, FILM_BAKING } from './enums.js';
-import { bakeSome, beginWorld, filmSeek, startAt, startFilm, startGame, tick } from './logic/logic.js';
+import { bakeSome, beginWorld, filmSeek, openTitle, startAt, startFilm, startGame, tick } from './logic/logic.js';
+import { settleQuality, tickQuality } from './logic/quality.js';
 import { SHOT_FRAMES } from './film.js';
 import { orbitCamera } from './logic/camera.js';
 import { initBoard, renderBoard, resizeBoard, showTexture } from './board/board.js';
-import { initInput, pollInput } from './board/input.js';
+import { pollInput } from './board/input.js';
 import { collect, perfReport } from './board/perf.js';
+import { createShell, frameShell } from './shell.js';
+import { createExport } from './export.js';
 
 const STEP = 1 / 60;
 const MAX_DT = 1 / 20;
@@ -25,16 +29,18 @@ const filmFrame = SHOT_FRAMES[params.get('shot')] ?? (playFilm ? 0 : num('film',
 const warpTo = num('s', -1);
 const speed = num('v', 14);
 const capture = filmFrame > 0 || warpTo >= 0;
+const exporting = params.has('export');
 const frames = num('frames', 40);
-const renderScale = num('rs', 1);
+const fixedScale = params.has('rs') ? num('rs', 1) : 0; // ?rs= overrides the quality setting
 const canvas = document.getElementById('view');
 let loading = document.getElementById('loading');
 
 const gd = {};
-let board = null, input = null, last = 0, n = 0, settle = 6, cpuSum = 0, cpuCount = 0;
+let board = null, shell = null, last = 0, n = 0, settle = 6, cpuSum = 0, cpuCount = 0, scale = 1;
 
 function resize() {
-  resizeBoard(board, window.innerWidth, window.innerHeight, capture ? 1 : Math.min(window.devicePixelRatio || 1, 2), renderScale);
+  scale = fixedScale || (capture ? 1 : gd.renderScale);
+  resizeBoard(board, window.innerWidth, window.innerHeight, capture ? 1 : Math.min(window.devicePixelRatio || 1, 2), scale);
 }
 
 function loaded() {
@@ -89,20 +95,27 @@ function captureFrame() {
 }
 
 function playFrame(now) {
-  const dt = Math.min((now - last) / 1000, MAX_DT);
+  const elapsed = (now - last) / 1000, dt = Math.min(elapsed, MAX_DT);
   last = now;
-  pollInput(input, gd);
+  pollInput(shell.input, gd, dt);
   tick(gd, balance, dt);
   orbit();
+  if (!fixedScale) {
+    tickQuality(gd, balance, elapsed);
+    if (gd.renderScale !== scale) resize();
+  }
   // while a world bakes the last picture stays up
   if (gd.filmState !== FILM_BAKING) {
     loaded();
     renderBoard(board, gd, balance, dt);
   }
+  frameShell(shell, gd, balance, dt);
+  if (window.__gd) window.__frames = (window.__frames || 0) + 1;
   requestAnimationFrame(playFrame);
 }
 
 function play() {
+  settleQuality(gd, balance);
   last = performance.now();
   requestAnimationFrame(playFrame);
 }
@@ -115,7 +128,8 @@ function bakeFrame() {
     return;
   }
   loaded();
-  startGame(gd, balance);
+  startGame(gd, balance, gd.resumeS);
+  openTitle(gd);
   setCamera();
   play();
 }
@@ -141,7 +155,7 @@ function start() {
     loaded();
     requestAnimationFrame(captureFrame);
   } else {
-    beginWorld(gd, balance);
+    beginWorld(gd, balance, gd.resumeS);
     requestAnimationFrame(bakeFrame);
   }
 }
@@ -149,19 +163,29 @@ function start() {
 async function main() {
   validate(balance);
   allocateGameData(gd, balance);
-  gd.seed = num('seed', balance.defaultSeed);
   const hide = new Set((params.get('hide') ?? '').split(','));
   board = await initBoard(canvas, gd, balance, { perf: params.has('perf'), hide, proxy: params.has('proxy') });
+  if (params.has('debug')) window.__gd = gd;
+  if (exporting) {
+    loaded();
+    window.__makeExport = (opts) => createExport(board, gd, balance, opts);
+    window.__ready = true;
+    return;
+  }
+  const live = !capture && !params.has('tex');
+  if (live) shell = createShell(canvas, gd, balance, !params.has('nosave'));
+  // ?seed= picks a world; a saved drive only carries on in its own
+  const seed = num('seed', gd.seed);
+  if (seed !== gd.seed) gd.resumeS = balance.startS;
+  gd.seed = seed;
   resize();
   window.addEventListener('resize', resize);
-  if (params.has('debug')) window.__gd = gd;
   if (params.has('tex')) {
     loaded();
     showTexture(board, num('tex', 0));
     window.__ready = true;
     return;
   }
-  if (!capture) input = initInput(window, canvas, gd);
   loading.textContent = 'Building the road';
   setTimeout(start, 0);
 }

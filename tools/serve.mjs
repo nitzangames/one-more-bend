@@ -7,8 +7,10 @@ import { fileURLToPath } from 'node:url';
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.jpg': 'image/jpeg', '.png': 'image/png', '.css': 'text/css' };
 
-export function serve(port = 0) {
+// hook(req, res) may answer a request itself and return true (tools/film.mjs takes frames that way).
+export function serve(port = 0, hook = null) {
   const server = http.createServer((req, res) => {
+    if (hook && hook(req, res)) return;
     let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     if (p === '/') p = '/index.html';
     const file = path.join(ROOT, path.normalize(p));

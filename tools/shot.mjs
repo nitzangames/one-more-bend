@@ -10,8 +10,8 @@ import { ROOT, serve } from './serve.mjs';
 
 const puppeteer = createRequire(execSync('npm root -g').toString().trim() + '/')('puppeteer');
 
-export async function open() {
-  const { server, port } = await serve(0);
+export async function open(hook = null) {
+  const { server, port } = await serve(0, hook);
   const browser = await puppeteer.launch({
     headless: true,
     executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',

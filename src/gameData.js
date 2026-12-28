@@ -1,5 +1,5 @@
 // Every TypedArray the game will ever use, created once. No methods; logic/ is the only writer.
-import { FEV_COUNT, MOOD_COUNT, MP_COUNT, RC_COUNT, SURF_STRIDE } from './enums.js';
+import { FEV_COUNT, MOOD_COUNT, MP_COUNT, QUALITY_AUTO, RC_COUNT, SURF_STRIDE } from './enums.js';
 
 const NO_BLOCK = -2147483648;
 
@@ -262,7 +262,25 @@ export function allocateGameData(gd, balance) {
   gd.inHide = 0; gd.inMute = 0; gd.inRecord = 0; gd.inPause = 0;
   gd.ctlThrottle = 0; gd.ctlBrake = 0; gd.ctlSteer = 0; gd.ctlHandbrake = 0; // what drives the car
   gd.autopilot = 0; gd.cruise = 0; gd.stuckT = 0; // cruise > 0 overrides the mood's speed
-  gd.hideText = 0; gd.muted = 0; gd.recording = 0; gd.paused = 0;
+  gd.showHud = 0; gd.muted = 0; gd.recording = 0; gd.paused = 0;
+  // pause menu and title: staged by the board (moves, clicks, a typed world number), used by logic
+  gd.inStart = 0; gd.inMenuMove = 0; gd.inMenuAdjust = 0; gd.inMenuActivate = 0;
+  gd.inMenuPick = -1; gd.inMenuValue = 0; gd.inSeed = -1; gd.inRecordFail = 0;
+  gd.titleOn = 0; gd.menuFocus = 0; gd.seedDraft = balance.defaultSeed;
+  gd.note = 0; gd.noteSeq = 0; gd.stuckHint = 0;
+  // settings (kept between visits by logic/metaData.js)
+  gd.quality = QUALITY_AUTO; gd.volume = 0.8;
+  // adaptive quality (logic/quality.js): the render scale in use and the controller's sums
+  gd.renderScale = 1; gd.qStep = balance.quality.steps.length - 1; gd.qSum = 0; gd.qCount = 0;
+  gd.qGood = 0; gd.qHold = 0; gd.qTried = 0; gd.qBackoff = 0; gd.qSettle = balance.quality.settle;
+  // distances driven by the player, m
+  gd.bestM = 0; gd.totalM = 0;
+  // world rebuilds (new world number, back from the film, continuing a saved drive)
+  gd.resumeS = balance.startS; gd.gameS = balance.startS; gd.gameAutopilot = 1; gd.bakeProgress = 1;
+  gd.filmOnce = 0;
+  // one-off sounds and flames (logic/exhaust.js, logic/film.js): the audio fires when a count moves
+  gd.popT = 0; gd.popGap = 0; gd.popCount = 0; gd.splashCount = 0;
+  gd.lastThrottle = 0; gd.lastGear = 1; gd.lastDeep = 0;
 
   gd.mood = new Float32Array(MOOD_COUNT);
   gd.env = new Float32Array(MP_COUNT); // mood parameters blended at the car (logic/mood.js)

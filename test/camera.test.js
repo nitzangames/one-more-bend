@@ -78,7 +78,7 @@ test('driving input takes over from the autopilot and presses toggle their flags
   gd.inThrottle = 0;
   gd.inAutopilot++; gd.inHide++; gd.inMute++; gd.inRecord++; gd.inCamera++;
   tick(gd, balance, DT);
-  assert.deepEqual([gd.autopilot, gd.hideText, gd.muted, gd.recording, gd.camMode, gd.inHide], [1, 1, 1, 1, CAM_CHASE, 0]);
+  assert.deepEqual([gd.autopilot, gd.showHud, gd.muted, gd.recording, gd.camMode, gd.inHide], [1, 1, 1, 1, CAM_CHASE, 0]);
   const t = gd.time;
   gd.inPause++;
   tick(gd, balance, DT);

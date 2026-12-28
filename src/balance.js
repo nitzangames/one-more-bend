@@ -5,7 +5,7 @@ import { moods } from './moods.js';
 import { film } from './film.js';
 import {
   MOOD_COUNT, MIX_COUNT, TREE_COUNT, TREES_PER_BLOCK, WALL_STYLE_COUNT, PROP_COUNT, RC_COUNT, RC_LINK,
-  RC_A_DAWN, RC_B_LAKE_BRIDGE, RC_D_RIDGE, RC_E_VILLAGE, MAX_KEYS, PK_COUNT,
+  RC_A_DAWN, RC_B_LAKE_BRIDGE, RC_D_RIDGE, RC_E_VILLAGE, MAX_KEYS, PK_COUNT, QUALITY_AUTO,
 } from './enums.js';
 
 export const balance = {
@@ -264,6 +264,35 @@ export const balance = {
     mainSegments: 28, branchSegments: 6, jitter: 0.035, duration: 0.45,
   },
 
+  // pop and flame on the overrun (logic/exhaust.js): a lift or an upshift at high revs under load
+  exhaust: { popRpm: 4200, loadHigh: 0.6, loadLow: 0.2, popTime: 0.16, gap: 1.2, splashDepth: 0.7, splashSpeed: 8 },
+
+  // what only the sound needs (audio/params.js)
+  sound: {
+    filmGear: [5, 3, 4, 6, 4],          // the gear each film shot is heard in, from the car's speed
+    filmThunder: [0, 0, 1.2, 0.6, 0],   // s from a film bolt to its thunder, inside the shot that shows it
+    filmRain: [0, 0, 1, 0.1, 0],        // how heavy the rain sounds in each shot
+    filmEngine: [1, 1, 1, 0.7, 0.85],   // how far forward the engine and the weather wind are in each shot,
+    filmWind: [1, 1, 1, 0.65, 1],       // as the video's own sound has them
+    bridgeReach: 70,                    // m from a bridge within which the stream is heard
+  },
+
+  ui: { stuckSeconds: 2.5, volumeStep: 0.1, maxSeed: 999999 },
+
+  // render scale of the internal picture (logic/quality.js)
+  quality: {
+    preset: [0.6, 0.8, 1],                        // low, medium, high
+    steps: [0.5, 0.6, 0.7, 0.8, 0.9, 1],          // what auto moves through
+    window: 0.75,                                 // s of frames averaged before a decision
+    downAbove: 1 / 57, upBelow: 1 / 59,           // average frame time, s
+    upAfter: 4,                                   // s of good frames before trying a step up
+    holdMin: 6, holdMax: 120,                     // s an up step is barred after a step down; doubles
+    settle: 2.5,                                  // s ignored after a start or a resume
+    maxFrame: 0.25,                               // a longer gap is a stall, not a slow frame
+  },
+
+  save: { key: 'glina', every: 5 },
+
   film,
   filmMode: {
     bakePerTick: 48,   // blocks baked per tick while a cut is being prepared
@@ -489,6 +518,13 @@ export function validate(b) {
   if (b.particleKinds.length !== PK_COUNT || b.particleKinds.some((k) => k.length !== 6)) errs.push('particleKinds shape');
   if (b.flock.count > b.birds) errs.push('flock larger than the bird arrays');
   if (b.render.rainBox.length !== 3 || !(b.render.rainDrops >= 0 && b.render.rainShutter > 0)) errs.push('rain settings');
+  const q = b.quality;
+  if (q.preset.length !== QUALITY_AUTO || !q.steps.length || q.steps.some((v, i) => !(v > 0 && v <= 1) || (i && v <= q.steps[i - 1]))) errs.push('quality scales');
+  if (!(q.downAbove > q.upBelow && q.window > 0 && q.holdMax >= q.holdMin)) errs.push('quality thresholds');
+  for (const table of [b.sound.filmGear, b.sound.filmThunder, b.sound.filmRain, b.sound.filmEngine, b.sound.filmWind]) {
+    if (table.length !== b.film.shots.length || table.some((v) => !(v >= 0))) errs.push('sound film tables');
+  }
+  if (b.sound.filmGear.some((g) => !(g >= 1 && g <= b.car.gearTop.length))) errs.push('sound film gears');
   const bolt = b.lightning;
   if ((bolt.mainSegments + 5 * bolt.branchSegments) * 2 > b.boltPoints) errs.push('boltPoints too small');
   for (let i = 0; i < b.film.shots.length; i++) {

@@ -233,3 +233,37 @@ export const FEV_SPRAY = 8; // scale of the wheel spray
 export const FEV_RAIN = 9;  // how thick the falling rain shows
 export const FEV_GRAVEL = 10; // 0..1: the road is unsealed here (the look only)
 export const FEV_COUNT = 11;
+
+// Picture quality (gd.quality): three fixed render scales, or adaptive.
+export const QUALITY_LOW = 0;
+export const QUALITY_MEDIUM = 1;
+export const QUALITY_HIGH = 2;
+export const QUALITY_AUTO = 3;
+export const QUALITY_COUNT = 4;
+
+// Rows of the pause menu, top to bottom (logic/menu.js, board/ui.js).
+export const MI_RESUME = 0;
+export const MI_CAMERA = 1;
+export const MI_AUTOPILOT = 2;
+export const MI_QUALITY = 3;
+export const MI_VOLUME = 4;
+export const MI_SOUND = 5;
+export const MI_HUD = 6;
+export const MI_SEED = 7;
+export const MI_NEW_WORLD = 8;
+export const MI_FILM = 9;
+export const MI_RECORD = 10;
+export const MI_RESET = 11;
+export const MI_COUNT = 12;
+
+// Short messages on screen (gd.note; gd.noteSeq moves when a new one is posted).
+export const NOTE_NONE = 0;
+export const NOTE_SOUND_ON = 1;
+export const NOTE_SOUND_OFF = 2;
+export const NOTE_CAMERA = 3;
+export const NOTE_AUTOPILOT_ON = 4;
+export const NOTE_AUTOPILOT_OFF = 5;
+export const NOTE_STUCK = 6;
+export const NOTE_HOW_TO_DRIVE = 7;
+export const NOTE_RECORD_FAILED = 8;
+export const NOTE_COUNT = 9;

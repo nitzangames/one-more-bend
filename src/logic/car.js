@@ -52,6 +52,8 @@ export function steerLimit(balance, u) {
   return (c.steerMax * DEG) / (1 + k * k);
 }
 
+const wrap = (a) => a - TAU * Math.round(a / TAU);
+
 // Surface under the middle of the car: writes gd.carOffroad, carWet, carDirt, carLat, carS.
 export function locateCar(gd, balance) {
   trackQuery(gd, balance, gd.carX, gd.carZ, gd.carTrackIdx);
@@ -113,16 +115,20 @@ function stepDrive(gd, balance, h) {
   const rate = Math.abs(wanted) < Math.abs(gd.carSteer) || wanted * gd.carSteer < 0 ? c.steerBack : c.steerIn;
   gd.carSteer += (wanted - gd.carSteer) * Math.min(1, h * rate);
 
-  // counter-steer assist: a sliding car steers a little into the skid by itself
+  // counter-steer assist: a sliding car steers into the skid by itself, less so while the driver is
+  // throwing it with the handbrake
   const beta = Math.atan2(v, Math.max(Math.abs(u), 4));
   let delta = gd.carSteer;
-  if (u > 0 && Math.abs(beta) > c.slipDead) delta += c.counterSteer * (beta - Math.sign(beta) * c.slipDead);
+  const assist = c.counterSteer * (1 - (1 - c.handAssist) * hand);
+  if (u > 0 && Math.abs(beta) > c.slipDead) delta += assist * (beta - Math.sign(beta) * c.slipDead);
   // the front wheels never turn further than their grip peak from where the nose is travelling, so a
   // held key corners at the limit instead of scrubbing and weaving
   if (u > 4) {
     const travel = Math.atan2(v + c.cgFront * r, u), reach = peak * c.frontReach;
     delta = clamp(delta, travel - reach, travel + reach);
   }
+  // a wall alongside stops the car being steered further into it
+  if (delta * gd.carContact > 0) delta = 0;
 
   let drive = gearbox(gd, balance, throttle, h);
   if (reversing) drive = u > -c.reverseMax ? Math.min(c.reverseAccel, drive) : 0;
@@ -157,7 +163,7 @@ function stepDrive(gd, balance, h) {
   const excess = Math.abs(beta) - 0.3;
   if (excess > 0 && u > 4) {
     // past a big slip angle the yaw is damped towards what the tyres can actually follow
-    rd += ((ff + fr) / u - rd) * Math.min(1, excess * 5) * Math.min(1, h * 5);
+    rd += ((ff + fr) / u - rd) * Math.min(1, excess * 5) * Math.min(1, h * 5) * (1 - c.handSpin * hand);
   }
   if (u > 8) {
     // stability: off the handbrake the nose cannot turn much faster than the grip can bend the path,
@@ -166,13 +172,41 @@ function stepDrive(gd, balance, h) {
     const most = ((c.yawHeadroom + c.yawPower * use * use) * grip) / u;
     if (Math.abs(rd) > most) rd += (Math.sign(rd) * most - rd) * Math.min(1, h * c.yawHold) * (1 - hand);
   }
-  const rk = (u * Math.tan(gd.carSteer)) / (c.cgFront + c.cgRear);
+  const rk = gd.carSteer * gd.carContact > 0 ? 0 : (u * Math.tan(gd.carSteer)) / (c.cgFront + c.cgRear);
   const w = smoothstep(1.5, 7, u); // at walking pace the car simply follows its wheels
   const settle = Math.min(1, (1 - w) * h * 30);
   r = rd + (rk - rd) * settle;
   v = vd + (c.cgRear * rk - vd) * settle;
-  const limit = Math.tan(c.slipLimit) * Math.max(Math.abs(u), 1);
-  v = clamp(v, -limit, limit);
+  if (gd.carHit > 0) {
+    // just after a hit the nose swings along the wall while the car keeps going the way it bounced
+    gd.carHit -= h;
+    const turn = wrap(gd.carHitH - gd.carHeading);
+    if (turn * gd.carHitDir > 0) {
+      const d = turn * Math.min(1, h * c.hitAlign), cd = Math.cos(d), sd = Math.sin(d);
+      const was = u;
+      u = was * cd + v * sd;
+      v = v * cd - was * sd;
+      gd.carHeading += d;
+      r *= 1 - Math.min(1, h * 8);
+    }
+  } else {
+    // The tyres alone can settle into a drift, so sideways motion beyond what the driver is asking
+    // for is turned back into forward speed, and the spin that fed it dies away. Steering with the
+    // spin asks for a slide; a wheel let go, or on opposite lock, does not. Off on the handbrake.
+    const catching = smoothstep(c.catchFrom, c.catchFrom + 5, u) * (1 - hand);
+    if (catching > 0) {
+      const asked = v * r < 0 && gd.ctlSteer * r < 0 ? 0 : Math.min(1, Math.abs(gd.ctlSteer) / c.catchSteer);
+      const excess = Math.abs(v) - Math.tan(c.slipFree + (c.slipHold - c.slipFree) * asked) * u;
+      if (excess > 0) {
+        const left = v - Math.sign(v) * excess * Math.min(1, h * c.catchRate) * catching;
+        r -= r * Math.min(1, h * c.catchYaw) * smoothstep(0.02, 0.2, excess / u) * (1 - asked) * catching;
+        u = Math.sqrt(u * u + v * v - left * left);
+        v = left;
+      }
+    }
+    const limit = Math.tan(c.slipLimit) * Math.max(Math.abs(u), 1);
+    v = clamp(v, -limit, limit);
+  }
   if (Math.abs(u) < 0.05 && throttle < 0.05) { u = 0; v = 0; r = 0; }
 
   gd.carAccLong += ((u - before) / h - gd.carAccLong) * Math.min(1, h * 8);
@@ -191,45 +225,65 @@ function stepDrive(gd, balance, h) {
   gd.carHeading = heading;
 }
 
-// The car stays within the drivable width: walls stop the sideways motion and drag along the rest.
+// The car stays within the drivable width. A hit costs speed in proportion to how hard it lands;
+// leaning on the wall only scrapes, and the nose is turned along it so the car never sticks.
 function bound(gd, balance, h) {
   const c = balance.car;
   trackQuery(gd, balance, gd.carX, gd.carZ, gd.carTrackIdx);
   gd.carTrackIdx = gd.qIdx;
   gd.carS = gd.qS;
   gd.carLat = gd.qLat;
+  gd.carContact = 0;
   const i = gd.qIdx & (balance.road.cap - 1);
   const side = gd.qLat > 0 ? 1 : -1;
   const limit = side > 0 ? gd.trackLimR[i] : gd.trackLimL[i];
   const over = Math.abs(gd.qLat) - limit;
-  if (over <= 0) return;
+  if (over <= -c.contactSkin) return;
   const road = gd.qHeading;
   const nx = Math.cos(road) * side, nz = Math.sin(road) * side; // towards the wall
   const tx = Math.sin(road), tz = -Math.cos(road);
+  let fx = Math.sin(gd.carHeading), fz = -Math.cos(gd.carHeading);
+  const facing = fx * tx + fz * tz;
+  // which side of the car the wall is on, while it is more or less alongside
+  if (Math.abs(facing) > 0.7) gd.carContact = facing > 0 ? side : -side;
+  if (over <= 0) return;
   gd.carX -= nx * over;
   gd.carZ -= nz * over;
   gd.carLat = side * limit;
 
-  const fx = Math.sin(gd.carHeading), fz = -Math.cos(gd.carHeading);
   const vx = gd.carSpeed * fx - gd.carLatV * fz, vz = gd.carSpeed * fz + gd.carLatV * fx;
   let vn = vx * nx + vz * nz, vt = vx * tx + vz * tz;
+  const hit = vn;
   if (vn > 0) {
-    vt -= Math.sign(vt) * Math.min(Math.abs(vt), vn * c.scrapeFriction + 1.5 * h);
+    const rub = Math.max(0, vn - c.softHit) * c.scrapeFriction + c.scrapeDrag * h;
+    vt -= Math.sign(vt) * Math.min(Math.abs(vt), rub);
     gd.carScrape = Math.max(gd.carScrape, Math.min(1, 0.25 + vn / 5));
-    vn *= -c.scrapeBounce;
+    vn = -Math.min(c.bounceMax, vn * c.scrapeBounce);
   }
   const wx = nx * vn + tx * vt, wz = nz * vn + tz * vt;
+
+  // turn the leading end (the tail when backing up) along the wall
+  const lead = gd.carSpeed < -0.5 || (gd.carSpeed < 0.5 && gd.carGear < 0) ? -1 : 1;
+  if ((fx * nx + fz * nz) * lead > 0) {
+    let along = facing < 0 ? road + Math.PI : road;
+    let turn = wrap(along - gd.carHeading);
+    // nose on to the wall, the driver picks the way round
+    if (Math.abs(facing) < 0.5 && Math.abs(gd.ctlSteer) > 0.2 && turn * gd.ctlSteer * lead < 0) {
+      along += Math.PI;
+      turn = wrap(along - gd.carHeading);
+    }
+    if (hit > c.softHit) {
+      gd.carHit = c.hitTime;
+      gd.carHitH = wrap(along);
+      gd.carHitDir = turn < 0 ? -1 : 1;
+    }
+    gd.carHeading = wrap(gd.carHeading + (Math.abs(turn) < c.wallSnap ? turn : turn * Math.min(1, h * c.wallAlign)));
+    gd.carYawRate *= 1 - Math.min(1, h * 8);
+    fx = Math.sin(gd.carHeading);
+    fz = -Math.cos(gd.carHeading);
+  }
   gd.carSpeed = wx * fx + wz * fz;
   gd.carLatV = -wx * fz + wz * fx;
-  // swing the nose back along the wall, the way the car is travelling (or facing)
-  let along = road;
-  if (fx * tx + fz * tz < 0) along += Math.PI;
-  let turn = along - gd.carHeading;
-  turn -= TAU * Math.round(turn / TAU);
-  if (turn * side < 0) { // only when the nose points into the wall
-    gd.carHeading += turn * Math.min(1, h * 4);
-    gd.carYawRate *= 1 - Math.min(1, h * 8);
-  }
 }
 
 // Body pose from the ground under the four wheels, plus springs for dive, squat, lean and bumps.
@@ -314,6 +368,7 @@ export function placeOnRoad(gd, balance, s) {
   gd.carPitch = gd.groundPitch = gd.qPitch;
   gd.carRoll = gd.groundRoll = 0;
   gd.carSpeed = 0; gd.carLatV = 0; gd.carYawRate = 0; gd.carSteer = 0;
+  gd.carContact = 0; gd.carHit = 0;
   gd.carThrottle = 0; gd.carBrake = 0; gd.carHandbrake = 0; gd.carScrape = 0;
   gd.carGear = 1; gd.carShift = 0; gd.carRpm = balance.car.idleRpm;
   gd.carAccLong = 0; gd.carAccLat = 0;

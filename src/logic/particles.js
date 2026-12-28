@@ -63,7 +63,7 @@ function move(gd, balance, dt) {
 }
 
 // n particles from a point in car space (ahead, side, up), thrown back, out and up from the car.
-function burst(gd, balance, kind, n, ahead, side, up, keep, out, lift) {
+function burst(gd, balance, dt, kind, n, ahead, side, up, keep, out, lift) {
   if (n <= 0) return;
   const fx = Math.sin(gd.carHeading), fz = -Math.cos(gd.carHeading);
   const u = gd.carSpeed, v = gd.carLatV;
@@ -77,7 +77,7 @@ function burst(gd, balance, kind, n, ahead, side, up, keep, out, lift) {
     const share = keep * (0.4 + 1.2 * a);
     const push = sign * out * (b * 1.3 - 0.25);
     // spread the spawn points along the distance driven this tick, so streams stay continuous
-    const back = rand3(id, kind, 24) * u * (1 / 60);
+    const back = rand3(id, kind, 24) * u * dt;
     spawn(gd, balance, kind, x - fx * back, y, z - fz * back, cx * share - fz * push, lift * (0.3 + c), cz * share + fx * push);
   }
 }
@@ -92,26 +92,26 @@ function emitFromCar(gd, balance, dt) {
     const side = w & 1 ? c.halfTrack : -c.halfTrack, ahead = w < 2 ? c.cgFront : -c.cgRear - 0.25;
     const water = film ? balance.filmMode.wetSpray : gd.wheelWater[w];
     const rate = (w < 2 ? e.sprayFront : e.sprayRear) * speedK * smoothstep(0.25, 0.8, wet) * (0.4 + water) * scale;
-    burst(gd, balance, PK_SPRAY, due(gd, w, rate, dt), ahead, side, 0.08, 0.3, 1.6, 1.2);
+    burst(gd, balance, dt, PK_SPRAY, due(gd, w, rate, dt), ahead, side, 0.08, 0.3, 1.6, 1.2);
   }
   const dry = 1 - smoothstep(0.1, 0.55, wet);
-  burst(gd, balance, PK_DUST, due(gd, 4, film ? 0 : e.dust * speedK * gd.carDirt * dry, dt), -c.cgRear - 0.3, 0.6, 0.1, 0.25, 1.4, 0.7);
-  burst(gd, balance, PK_GRASS, due(gd, 5, gd.carOffroad * e.grass * speedK, dt), -c.cgRear, 0.7, 0.12, 0.5, 2.5, 2.5);
+  burst(gd, balance, dt, PK_DUST, due(gd, 4, film ? 0 : e.dust * speedK * gd.carDirt * dry, dt), -c.cgRear - 0.3, 0.6, 0.1, 0.25, 1.4, 0.7);
+  burst(gd, balance, dt, PK_GRASS, due(gd, 5, gd.carOffroad * e.grass * speedK, dt), -c.cgRear, 0.7, 0.12, 0.5, 2.5, 2.5);
 
   const puffs = e.smoke * (0.15 + 0.85 * gd.carThrottle) * (u < 15 ? 1 : 0.35);
-  burst(gd, balance, PK_SMOKE, due(gd, 6, puffs, dt), -2.05, -0.48, 0.3, 0.55, 0.2, 0.25);
+  burst(gd, balance, dt, PK_SMOKE, due(gd, 6, puffs, dt), -2.05, -0.48, 0.3, 0.55, 0.2, 0.25);
   if (gd.flame > 0) {
-    burst(gd, balance, PK_FLAME, due(gd, 11, 90 * gd.flame, dt), -2.08, -0.48, 0.31, 0.97, 0.05, 0.02);
+    burst(gd, balance, dt, PK_FLAME, due(gd, 11, 90 * gd.flame, dt), -2.08, -0.48, 0.31, 0.97, 0.05, 0.02);
   }
   const side = gd.carLat > 0 ? c.halfWidth : -c.halfWidth;
-  burst(gd, balance, PK_SPARK, due(gd, 7, gd.carScrape > 0.2 ? e.spark * gd.carScrape : 0, dt), -0.4, side, 0.45, 0.8, 2.5, 2);
+  burst(gd, balance, dt, PK_SPARK, due(gd, 7, gd.carScrape > 0.2 ? e.spark * gd.carScrape : 0, dt), -0.4, side, 0.45, 0.8, 2.5, 2);
 
   // puddle hits: the film's timed ones, or any rear wheel in deep water at speed
   const hit = film ? gd.filmCh[FEV_SPLASH] : smoothstep(0.7, 1, Math.max(gd.wheelWater[2], gd.wheelWater[3])) * (u > 8 ? 1 : 0);
-  burst(gd, balance, PK_SPRAY, due(gd, 9, e.splash * hit * 2 * speedK, dt), -c.cgRear - 0.2, -c.halfTrack, 0.12, 0.3, 2.6, 3);
+  burst(gd, balance, dt, PK_SPRAY, due(gd, 9, e.splash * hit * 2 * speedK, dt), -c.cgRear - 0.2, -c.halfTrack, 0.12, 0.3, 2.6, 3);
   if (film) {
-    burst(gd, balance, PK_DUST, due(gd, 10, e.dust * 1.5 * gd.filmCh[FEV_DUST], dt), -c.cgRear - 0.4, 0.3, 0.1, 0.2, 2.2, 0.8);
-    burst(gd, balance, PK_GRASS, due(gd, 8, e.mud * gd.filmCh[FEV_MUD], dt), -c.cgRear - 0.3, -c.halfTrack, 0.2, 0.75, 1.2, 2.6);
+    burst(gd, balance, dt, PK_DUST, due(gd, 10, e.dust * 1.5 * gd.filmCh[FEV_DUST], dt), -c.cgRear - 0.4, 0.3, 0.1, 0.2, 2.2, 0.8);
+    burst(gd, balance, dt, PK_GRASS, due(gd, 8, e.mud * gd.filmCh[FEV_MUD], dt), -c.cgRear - 0.3, -c.halfTrack, 0.2, 0.75, 1.2, 2.6);
   }
 }
 

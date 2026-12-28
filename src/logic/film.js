@@ -18,6 +18,7 @@ import { flapBirds } from './birds.js';
 
 const DEG = Math.PI / 180;
 export const KEY_STRIDE = 13; // cam x y z yaw pitch roll vfov, car x y z yaw pitch roll
+export const MOTION_STRIDE = 3; // car speed and sideways speed m/s, yaw rate rad/s
 const EVENT_STRIDE = 5;
 
 function noClock() {
@@ -180,10 +181,13 @@ function patch(gd, shot, frame) {
 function advance(gd, balance, dt, local) {
   const film = balance.film, shot = film.shots[gd.filmShot];
   const n = shot.keys.length / KEY_STRIDE;
-  let u = local * film.sourceFps;
-  if (gd.filmExact) u = Math.floor(u + 1e-6);
+  // Frame-exact shows video frame `shown` as the video has it: where the video repeats a frame, the
+  // key before it is held. The lead-in before the shot always runs smoothly, for the spray.
+  const exact = gd.filmExact && local >= 0;
+  const shown = exact ? Math.min(shot.frames - 1, Math.floor(local * film.fps + 1e-6)) : 0;
+  const u = exact ? sourceIndex(shot, shot.first + shown) : local * film.sourceFps;
   const k = Math.max(0, Math.min(n - 1, Math.floor(u + 1e-6)));
-  const frame = frameOfSource(shot, k);
+  const frame = exact ? shot.first + shown : frameOfSource(shot, k);
   gd.filmFrame = frame;
   gd.time = balance.filmMode.timeBase + (shot.first - 1) / film.fps + local;
   events(gd, shot, frame);
@@ -205,13 +209,12 @@ function advance(gd, balance, dt, local) {
   gd.carPitch = pose[11] * DEG;
   gd.carRoll = pose[12] * DEG;
 
-  // motion, from the pair of keys around u
-  const i = Math.max(0, Math.min(n - 2, Math.floor(u))), a = i * KEY_STRIDE, b = a + KEY_STRIDE, keys = shot.keys;
-  const vx = (keys[b + 7] - keys[a + 7]) * film.sourceFps, vz = (keys[b + 9] - keys[a + 9]) * film.sourceFps;
-  const yaw = pose[10] * DEG;
-  gd.carSpeed = vx * Math.sin(yaw) + vz * Math.cos(yaw);
-  gd.carLatV = vx * Math.cos(yaw) - vz * Math.sin(yaw);
-  gd.carYawRate = (keys[b + 10] - keys[a + 10]) * DEG * film.sourceFps;
+  // motion, smoothed when the film data was built: single key differences of the solve twitch
+  const i = Math.max(0, Math.min(n - 2, Math.floor(u))), t = Math.max(0, Math.min(1, u - i));
+  const m = shot.motion, a = i * MOTION_STRIDE, b = a + MOTION_STRIDE;
+  gd.carSpeed = m[a] + (m[b] - m[a]) * t;
+  gd.carLatV = m[a + 1] + (m[b + 1] - m[a + 1]) * t;
+  gd.carYawRate = m[a + 2] + (m[b + 2] - m[a + 2]) * t;
   gd.carSteer = Math.atan(((balance.car.cgFront + balance.car.cgRear) * gd.carYawRate) / Math.max(3, gd.carSpeed));
   gd.carBrake = gd.filmCh[FEV_BRAKE];
   gd.carThrottle = gd.carBrake > 0.3 ? 0 : 0.7;
@@ -237,7 +240,7 @@ function advance(gd, balance, dt, local) {
   gd.wheelWater.fill(balance.filmMode.wetSpray);
   gd.wheelY.fill(0);
   spinWheels(gd, balance, dt);
-  placeBirds(gd, shot, shot.first + local * film.fps);
+  placeBirds(gd, shot, exact ? frameOfSource(shot, k) : shot.first + local * film.fps);
   flapBirds(gd, balance);
   tickParticles(gd, balance, dt);
 }
@@ -312,7 +315,7 @@ export function filmSeek(gd, balance, frame, lead = 0) {
   const index = filmShotOf(film, f), shot = film.shots[index];
   setupShot(gd, balance, index);
   bakeSome(gd, balance, Infinity, noClock);
-  const local = sourceIndex(shot, f) / film.sourceFps - lead;
+  const local = (gd.filmExact ? (f - shot.first) / film.fps : sourceIndex(shot, f) / film.sourceFps) - lead;
   preroll(gd, balance, local);
   gd.filmTime = shotStart(film, index) + local;
   if (lead === 0) gd.filmFrame = f;

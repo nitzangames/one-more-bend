@@ -172,6 +172,29 @@ function birds(shot) {
   return null;
 }
 
+// Car speed, sideways speed and yaw rate per key from the solved track, through a triangular
+// low-pass of +-3 keys (about 0.25 s at 24 fps). Rows are camera (7), car x y z yaw pitch roll.
+function motion(rows) {
+  const n = rows.length;
+  const raw = rows.map((row, i) => {
+    const a = rows[Math.max(0, i - 1)], b = rows[Math.min(n - 1, i + 1)];
+    const per = 24 / (Math.min(n - 1, i + 1) - Math.max(0, i - 1));
+    const vx = (b[7] - a[7]) * per, vz = (b[9] - a[9]) * per, yaw = row[10] * DEG;
+    let turn = b[10] - a[10];
+    turn -= 360 * Math.round(turn / 360);
+    return [vx * Math.sin(yaw) + vz * Math.cos(yaw), vx * Math.cos(yaw) - vz * Math.sin(yaw), turn * DEG * per];
+  });
+  return raw.map((_, i) => [0, 1, 2].map((c) => {
+    let sum = 0, weight = 0;
+    for (let k = -3; k <= 3; k++) {
+      if (i + k < 0 || i + k >= n) continue;
+      sum += raw[i + k][c] * (4 - Math.abs(k));
+      weight += 4 - Math.abs(k);
+    }
+    return sum / weight;
+  }));
+}
+
 const num = (v) => String(Math.round(v * 1000) / 1000);
 const list = (a) => a.map(num).join(', ');
 const rows = (a, n) => {
@@ -190,7 +213,7 @@ const blocks = SHOTS.map((shot, i) => {
   const keys = [];
   for (const fr of solve.frames) {
     if (dups.includes(fr.f)) continue;
-    keys.push(`      ${list([...fr.cam, fr.yawDeg, fr.pitchDeg, fr.rollDeg, solve.fovY_deg, ...fr.car, fr.carYawDeg, fr.carPitchDeg, fr.carRollDeg])},`);
+    keys.push([...fr.cam, fr.yawDeg, fr.pitchDeg, fr.rollDeg, solve.fovY_deg, ...fr.car, fr.carYawDeg, fr.carPitchDeg, fr.carRollDeg]);
   }
   total += keys.length;
   const b = bolt(i), fl = birds(i);
@@ -200,7 +223,11 @@ const blocks = SHOTS.map((shot, i) => {
     duplicates: [${dups.join(', ')}],
     // per distinct source frame: camera x y z yaw pitch roll vfov, car x y z yaw pitch roll
     keys: new Float32Array([
-${keys.join('\n')}
+${keys.map((k) => `      ${list(k)},`).join('\n')}
+    ]),
+    // per key: car speed and sideways speed m/s, yaw rate rad/s, low-passed
+    motion: new Float32Array([
+${motion(keys).map((m) => `      ${list(m)},`).join('\n')}
     ]),
     // [type, first frame, last frame, value at first, value at last]
     events: new Float32Array([

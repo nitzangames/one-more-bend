@@ -151,23 +151,33 @@ export const balance = {
     cgFront: 1.2, cgRear: 1.28,   // centre of gravity to each axle, m
     halfTrack: 0.75, wheelRadius: 0.3,
     inertia: 1.45,                // yaw radius of gyration squared, m2
-    enginePeak: 7.5, enginePower: 150, // accel = min(peak, power / speed)
-    drag: 0.00168, rolling: 0.15, // drag * u^2 + rolling: top speed about 44 m/s
+    enginePeak: 6.2, enginePower: 125, // accel = min(peak, power / speed): 0-100 km/h in about 6 s
+    drag: 0.00139, rolling: 0.15, // drag * u^2 + rolling: top speed about 44 m/s
     engineBrake: 1.2, brake: 11, handbrakeDecel: 4,
     reverseAccel: 4, reverseMax: 8,
     grip: 9.5, wetGrip: 0.78, grassGrip: 0.6, dirtLoss: 0.06,
     peakSlip: 0.12,               // rad of slip angle at full grip
     frontBias: 0.96, rearBias: 1.05, // grip multipliers: rear slightly stronger, so it understeers at the limit
-    handbrakeGrip: 0.35,          // rear lateral grip left with the handbrake on
+    handbrakeGrip: 0.33,          // rear lateral grip left with the handbrake on
     powerSlideRear: 0.9, powerSlideFront: 0.35, // how much drive force eats lateral grip
     frontDrive: 0.45,
     steerMax: 32, steerSpeed: 21, // max angle = steerMax / (1 + (u / steerSpeed)^2) deg
     steerIn: 6, steerBack: 10,    // smoothing rates, 1/s
-    counterSteer: 0.6, frontReach: 1, yawHeadroom: 1.1, yawPower: 1.5, yawHold: 12, slipDead: 0.06, slipLimit: 0.6,
+    counterSteer: 1, frontReach: 1, yawHeadroom: 1.1, yawPower: 1.5, yawHold: 12, slipDead: 0.06, slipLimit: 0.6,
+    handAssist: 0.2,              // share of the counter-steer assist left on the handbrake
+    handSpin: 0.7,                // share of the big-slip yaw damping the handbrake switches off
+    // slide catch: slip angle (rad) left alone with the wheel let go and with it held, how fast the
+    // rest goes (1/s), how fast the spin dies with it, the speed it fades in from (m/s) and the
+    // steering that counts as held
+    slipFree: 0.07, slipHold: 0.19, catchRate: 4.5, catchYaw: 5, catchFrom: 3, catchSteer: 0.5,
     gearTop: [12, 18, 24, 30, 37, 47], // m/s at redline in each gear
     idleRpm: 900, redRpm: 7500, upRpm: 7000, downRpm: 3400, shiftTime: 0.18, shiftCut: 0.2,
     halfWidth: 0.85,
-    scrapeBounce: 0.2, scrapeFriction: 0.45, offroadDrag: 0.8,
+    offroadDrag: 0.8,
+    // walls: an approach faster than softHit (m/s) is a hit, which rubs off speed and swings the
+    // nose round over hitTime at hitAlign (1/s); anything slower leans, turned along at wallAlign
+    scrapeBounce: 0.2, bounceMax: 2.5, scrapeFriction: 0.45, scrapeDrag: 2,
+    softHit: 1.5, hitTime: 0.25, hitAlign: 14, wallAlign: 12, wallSnap: 0.06, contactSkin: 0.08,
     spring: 128, damper: 13.6,    // body heave / pitch / roll springs
     dive: 0.006, lean: 0.007,     // rad per m/s2
     roughness: 0.7, roughDirt: 1.8, roughOff: 5, // random heave, m/s2
@@ -378,7 +388,7 @@ export function validate(b) {
   if ((bolt.mainSegments + 5 * bolt.branchSegments) * 2 > b.boltPoints) errs.push('boltPoints too small');
   for (let i = 0; i < b.film.shots.length; i++) {
     const s = b.film.shots[i];
-    if (s.keys.length !== (s.frames - s.duplicates.length) * 13) errs.push(`film shot ${i}: keys do not match the frame count`);
+    if (s.keys.length !== (s.frames - s.duplicates.length) * 13 || s.motion.length * 13 !== s.keys.length * 3) errs.push(`film shot ${i}: keys do not match the frame count`);
     if (s.events.length % 5 !== 0 || (s.birds && s.birds.n > b.birds) || s.bolt.length > b.boltPoints * 1.5) errs.push(`film shot ${i}: data shape`);
   }
   for (let i = 0; i < b.recipes.length; i++) checkRecipe(b, b.recipes[i], i, errs);

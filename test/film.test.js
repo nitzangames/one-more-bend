@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { balance } from '../src/balance.js';
 import * as E from '../src/enums.js';
 import { filmSeek, startFilm, tick } from '../src/logic/logic.js';
-import { filmShotOf, frameOfSource, sourceIndex } from '../src/logic/film.js';
+import { filmShotOf, frameOfSource, KEY_STRIDE, sourceIndex } from '../src/logic/film.js';
 import { checkShot } from '../tools/filmcheck.mjs';
 import { newData } from './helpers.js';
 
@@ -28,7 +28,109 @@ test('every film frame maps to a source key and back', () => {
   assert.equal(keys, 335);
 });
 
+const DEG = Math.PI / 180;
+
+// What gd shows, back in the shot frame, in the order of a source key.
+function shown(gd) {
+  const s = Math.sin(gd.filmAnchorH), c = Math.cos(gd.filmAnchorH);
+  const local = (x, y, z) => {
+    const dx = x - gd.filmAnchorX, dz = z - gd.filmAnchorZ;
+    return [c * dx + s * dz, y - gd.filmAnchorY, s * dx - c * dz];
+  };
+  const turn = (a) => (a - 2 * Math.PI * Math.round(a / (2 * Math.PI))) / DEG;
+  return [
+    ...local(gd.camX, gd.camY, gd.camZ), turn(gd.camYaw - gd.filmAnchorH), gd.camPitch / DEG, gd.camRoll / DEG, gd.camFov / DEG,
+    ...local(gd.carX, gd.carY, gd.carZ), turn(gd.carHeading - gd.filmAnchorH), gd.carPitch / DEG, gd.carRoll / DEG,
+  ];
+}
+
+// The whole film exported frame by frame: seek to 1, then one 30 fps tick per frame. Rows hold what
+// each output frame shows. Run once, for the tests that need it.
+let exported = null;
+function exportFilm() {
+  if (exported) return exported;
+  const gd = newData(1);
+  gd.filmExact = 1;
+  filmSeek(gd, balance, 1);
+  exported = [];
+  const record = () => exported.push({ frame: gd.filmFrame, shot: gd.filmShot, at: shown(gd), birds: gd.birdCount ? gd.birdX[0] : 0 });
+  record();
+  for (let i = 0; i < 4000 && exported.length < film.frames; i++) {
+    tick(gd, balance, 1 / 30);
+    if (gd.filmState === E.FILM_PLAY) record();
+  }
+  return exported;
+}
+
+test('frame-exact export shows the video frame on all 419, repeated frames included', () => {
+  const rows = exportFilm();
+  assert.equal(rows.length, film.frames);
+  let held = 0;
+  for (let f = 1; f <= film.frames; f++) {
+    const row = rows[f - 1], index = filmShotOf(film, f), shot = film.shots[index];
+    assert.equal(row.frame, f);
+    assert.equal(row.shot, index, `frame ${f}`);
+    const k = sourceIndex(shot, f) * KEY_STRIDE;
+    for (let c = 0; c < KEY_STRIDE; c++) {
+      assert.ok(Math.abs(row.at[c] - shot.keys[k + c]) < 1e-3, `frame ${f} value ${c}: ${row.at[c]} for ${shot.keys[k + c]}`);
+    }
+    if (f === shot.first) continue;
+    // against the video's own list: a duplicate repeats the frame before, every other frame moves on
+    const same = row.at.every((v, c) => Math.abs(v - rows[f - 2].at[c]) < 1e-6);
+    assert.equal(same, shot.duplicates.includes(f), `frame ${f} ${same ? 'repeats' : 'moves'} where the video does not`);
+    if (same) {
+      assert.equal(row.birds, rows[f - 2].birds, `birds move on repeated frame ${f}`);
+      held++;
+    }
+  }
+  assert.equal(held, 84);
+});
+
+test('the frame-exact seek shows the frame asked for', () => {
+  const gd = newData(1);
+  gd.filmExact = 1;
+  for (const f of [3, 107, 108]) {
+    filmSeek(gd, balance, f);
+    const shot = film.shots[filmShotOf(film, f)], k = sourceIndex(shot, f) * KEY_STRIDE;
+    assert.equal(gd.filmFrame, f);
+    shown(gd).forEach((v, c) => assert.ok(Math.abs(v - shot.keys[k + c]) < 1e-3, `frame ${f} value ${c}`));
+  }
+});
+
+test('film wheels and speed follow the track without twitching', (t) => {
+  const gd = newData(1);
+  for (const index of [2, 4]) {
+    const shot = film.shots[index];
+    filmSeek(gd, balance, shot.first);
+    let steer = gd.carSteer, speed = gd.carSpeed, way = 0, flips = 0, most = 0, jump = 0, driven = 0;
+    while (gd.filmShot === index && gd.filmState === E.FILM_PLAY) {
+      driven += gd.carSpeed / 60;
+      const d = (gd.carSteer - steer) / DEG;
+      most = Math.max(most, Math.abs(d));
+      jump = Math.max(jump, Math.abs(gd.carSpeed - speed));
+      if (Math.abs(d) > 0.3) { if (way * d < 0) flips++; way = Math.sign(d); }
+      steer = gd.carSteer;
+      speed = gd.carSpeed;
+      tick(gd, balance, 1 / 60);
+    }
+    let path = 0;
+    for (let k = KEY_STRIDE; k < shot.keys.length; k += KEY_STRIDE) {
+      path += Math.hypot(shot.keys[k + 7] - shot.keys[k - KEY_STRIDE + 7], shot.keys[k + 9] - shot.keys[k - KEY_STRIDE + 9]);
+    }
+    t.diagnostic(`shot ${index + 1}: steer step ${most.toFixed(2)} deg, speed step ${jump.toFixed(2)} m/s, ${flips} reversals`);
+    assert.ok(most < 2, `steer jumps ${most} deg in a tick`);
+    assert.ok(jump < 1, `speed jumps ${jump} m/s in a tick`);
+    assert.ok(flips < 8, `${flips} steering reversals`);
+    assert.ok(Math.abs(driven / path - 1) < 0.05, `speed adds up to ${driven} m over a ${path} m path`);
+  }
+});
+
 test('film camera and car sit where the video has them', (t) => {
+  // what is on screen is the track: playback must not move, turn or zoom what the data says
+  for (const row of exportFilm()) {
+    const shot = film.shots[row.shot], k = sourceIndex(shot, row.frame) * KEY_STRIDE;
+    row.at.forEach((v, c) => assert.ok(Math.abs(v - shot.keys[k + c]) < 1e-3, `frame ${row.frame} value ${c} is off the track`));
+  }
   // solve confidence: shots 1, 2 and 5 high, 4 medium-high, 3 medium
   const limits = [2, 2, 2, 2, 2];
   for (let i = 0; i < 5; i++) {

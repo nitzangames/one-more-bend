@@ -236,6 +236,8 @@ export function allocateGameData(gd, balance) {
   gd.carRpm = 0; gd.carGear = 1; gd.carS = 0; gd.carLat = 0; gd.carTrackIdx = 0; gd.carSlip = 0;
   gd.carShift = 0; gd.carScrape = 0; gd.carOdo = 0; gd.carHandbrake = 0;
   gd.carAccLong = 0; gd.carAccLat = 0; gd.carOffroad = 0; gd.carWet = 0; gd.carDirt = 0;
+  // walls: the side of the car one is touching (-1 left, 1 right), and the swing after a hit
+  gd.carContact = 0; gd.carHit = 0; gd.carHitH = 0; gd.carHitDir = 0;
   gd.susHeave = 0; gd.susHeaveV = 0; gd.susPitch = 0; gd.susPitchV = 0; gd.susRoll = 0; gd.susRollV = 0;
   gd.groundPitch = 0; gd.groundRoll = 0;
   gd.wheelSpin = new Float32Array(balance.car.wheels);

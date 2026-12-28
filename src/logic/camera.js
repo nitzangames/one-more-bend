@@ -76,14 +76,18 @@ export function tickCamera(gd, balance, dt) {
   // the road direction the car is heading along, a little ahead to cancel the spring's lag
   const lead = Math.max(0, u) * (2 / c.frameRate);
   sampleAtS(gd, balance, gd.carS + lead);
-  const flip = Math.cos(gd.qHeading - gd.carHeading) < -0.2 ? Math.PI : 0;
-  const roadH = gd.qHeading + flip;
+  // the road counts for less as the car turns across it and for nothing when square to it, so the
+  // frame does not jump when the car turns round
+  const facing = Math.cos(gd.qHeading - gd.carHeading);
+  const roadH = gd.qHeading + (facing < 0 ? Math.PI : 0);
+  const aligned = smoothstep(0, 1, Math.abs(facing));
   sampleAtS(gd, balance, gd.carS);
-  const slope = flip ? -gd.qPitch : gd.qPitch;
+  const along = Math.cos(gd.qHeading - gd.carHeading);
+  const slope = gd.qPitch * along;
 
   const slow = u < c.slowSpeed && !chase ? 1 : 0;
   gd.camPlain = snap ? slow : gd.camPlain + Math.max(-c.plainRate * dt, Math.min(c.plainRate * dt, slow - gd.camPlain));
-  const share = (chase ? 0.25 : c.frameTrack) * (1 - gd.camPlain);
+  const share = (chase ? 0.25 : c.frameTrack) * (1 - gd.camPlain) * aligned;
   const goalH = gd.carHeading + share * wrap(roadH - gd.carHeading);
   if (snap) {
     gd.camFrame = goalH;
@@ -119,7 +123,7 @@ export function tickCamera(gd, balance, dt) {
   // lift over ground and walls, and far enough that the road ahead is not hidden behind a crest
   const hint = Math.floor((gd.carS - behind) / 2);
   let need = floorAt(gd, balance, x, z, hint);
-  sampleAtS(gd, balance, gd.carS + (flip ? -c.lookAhead : c.lookAhead));
+  sampleAtS(gd, balance, gd.carS + c.lookAhead * Math.max(-1, Math.min(1, along * 2)));
   const tx = gd.qX, ty = gd.qY + 0.3, tz = gd.qZ;
   for (let k = 1; k <= 4; k++) {
     const f = k / 6;

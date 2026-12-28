@@ -1,3 +1,7 @@
 .DS_Store
 node_modules/
 shots/
+# stills from the reference video, kept out of the repository
+docs/ref/
+docs/analysis/*.jpg
+docs/analysis/*.png

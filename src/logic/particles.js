@@ -1,7 +1,8 @@
-// Spray, dust, grass, smoke, sparks and exhaust flame: parallel arrays with swap-remove. Every
+// Spray, droplets, splashes, dust, grass, smoke, sparks and exhaust flame: parallel arrays with swap-remove. Every
 // random choice comes from the running spawn counter, so a replay from a reset is identical.
 import {
-  FEV_DUST, FEV_MUD, FEV_SPLASH, FEV_SPRAY, MP_WIND, PK_DUST, PK_FLAME, PK_GRASS, PK_SMOKE, PK_SPARK, PK_SPRAY,
+  FEV_DUST, FEV_MUD, FEV_SPLASH, FEV_SPRAY, MP_WIND, PK_DROP, PK_DUST, PK_FLAME, PK_GRASS, PK_SMOKE, PK_SPARK,
+  PK_SPLASH, PK_SPRAY,
 } from '../enums.js';
 import { rand3, smoothstep } from './rng.js';
 
@@ -74,10 +75,11 @@ function burst(gd, balance, dt, kind, n, ahead, side, up, keep, out, lift) {
   for (let k = 0; k < n; k++) {
     const id = gd.partSpawn;
     const a = rand3(id, kind, 21), b = rand3(id, kind, 22), c = rand3(id, kind, 23);
-    const share = keep * (0.4 + 1.2 * a);
+    // the flame is fire still at the pipe: it goes with the car, the rest is left behind
+    const share = kind === PK_FLAME ? keep : keep * (0.4 + 1.2 * a);
     const push = sign * out * (b * 1.3 - 0.25);
     // spread the spawn points along the distance driven this tick, so streams stay continuous
-    const back = rand3(id, kind, 24) * u * dt;
+    const back = kind === PK_FLAME ? 0 : rand3(id, kind, 24) * u * dt;
     spawn(gd, balance, kind, x - fx * back, y, z - fz * back, cx * share - fz * push, lift * (0.3 + c), cz * share + fx * push);
   }
 }
@@ -92,7 +94,15 @@ function emitFromCar(gd, balance, dt) {
     const side = w & 1 ? c.halfTrack : -c.halfTrack, ahead = w < 2 ? c.cgFront : -c.cgRear - 0.25;
     const water = film ? balance.filmMode.wetSpray : gd.wheelWater[w];
     const rate = (w < 2 ? e.sprayFront : e.sprayRear) * speedK * smoothstep(0.25, 0.8, wet) * (0.4 + water) * scale;
-    burst(gd, balance, dt, PK_SPRAY, due(gd, w, rate, dt), ahead, side, 0.08, 0.3, 1.6, 1.2);
+    burst(gd, balance, dt, PK_SPRAY, due(gd, w, rate, dt), ahead, side, 0.1, 0.3, 1.5, w < 2 ? 1.5 : 2.3);
+    // the churned water right off the rear tyres
+    if (w >= 2) {
+      // none where the film shows only a little spray: a few lone clumps would read as litter
+      const churn = e.churn * speedK * smoothstep(0.25, 0.8, wet) * (0.4 + water) * scale * scale;
+      burst(gd, balance, dt, PK_SPLASH, due(gd, 16 + w, churn, dt), ahead - 0.3, side, 0.1, 0.5, 1.1, 1.9);
+    }
+    const drops = (w < 2 ? e.dropFront : e.dropRear) * speedK * smoothstep(0.25, 0.8, wet) * (0.4 + water) * scale;
+    burst(gd, balance, dt, PK_DROP, due(gd, 12 + w, drops, dt), ahead - 0.15, side, 0.1, 0.55, 2.2, 2.4);
   }
   const dry = 1 - smoothstep(0.1, 0.55, wet);
   burst(gd, balance, dt, PK_DUST, due(gd, 4, film ? 0 : e.dust * speedK * gd.carDirt * dry, dt), -c.cgRear - 0.3, 0.6, 0.1, 0.25, 1.4, 0.7);
@@ -101,14 +111,17 @@ function emitFromCar(gd, balance, dt) {
   const puffs = e.smoke * (0.15 + 0.85 * gd.carThrottle) * (u < 15 ? 1 : 0.35);
   burst(gd, balance, dt, PK_SMOKE, due(gd, 6, puffs, dt), -2.05, -0.48, 0.3, 0.55, 0.2, 0.25);
   if (gd.flame > 0) {
-    burst(gd, balance, dt, PK_FLAME, due(gd, 11, 90 * gd.flame, dt), -2.08, -0.48, 0.31, 0.97, 0.05, 0.02);
+    burst(gd, balance, dt, PK_FLAME, due(gd, 11, 45 * gd.flame, dt), -2.2, -0.52, 0.31, 1, 0.05, 0.02);
   }
   const side = gd.carLat > 0 ? c.halfWidth : -c.halfWidth;
   burst(gd, balance, dt, PK_SPARK, due(gd, 7, gd.carScrape > 0.2 ? e.spark * gd.carScrape : 0, dt), -0.4, side, 0.45, 0.8, 2.5, 2);
 
   // puddle hits: the film's timed ones, or any rear wheel in deep water at speed
   const hit = film ? gd.filmCh[FEV_SPLASH] : smoothstep(0.7, 1, Math.max(gd.wheelWater[2], gd.wheelWater[3])) * (u > 8 ? 1 : 0);
-  burst(gd, balance, dt, PK_SPRAY, due(gd, 9, e.splash * hit * 2 * speedK, dt), -c.cgRear - 0.2, -c.halfTrack, 0.12, 0.3, 2.6, 3);
+  // a crown of white water thrown out to the side, its droplets and the mist it leaves
+  burst(gd, balance, dt, PK_SPLASH, due(gd, 9, e.splash * hit * speedK, dt), -c.cgRear - 0.2, -c.halfTrack, 0.1, 0.45, 2.8, 2.6);
+  burst(gd, balance, dt, PK_DROP, due(gd, 20, e.splash * hit * speedK, dt), -c.cgRear - 0.1, -c.halfTrack, 0.15, 0.5, 3.6, 3.4);
+  burst(gd, balance, dt, PK_SPRAY, due(gd, 21, e.splash * 0.3 * hit * speedK, dt), -c.cgRear - 0.3, -c.halfTrack, 0.15, 0.3, 2, 2);
   if (film) {
     burst(gd, balance, dt, PK_DUST, due(gd, 10, e.dust * 1.5 * gd.filmCh[FEV_DUST], dt), -c.cgRear - 0.4, 0.3, 0.1, 0.2, 2.2, 0.8);
     burst(gd, balance, dt, PK_GRASS, due(gd, 8, e.mud * gd.filmCh[FEV_MUD], dt), -c.cgRear - 0.3, -c.halfTrack, 0.2, 0.75, 1.2, 2.6);

@@ -252,6 +252,12 @@ export function draw(gl, res, gd, balance, pass, cascade, atlas) {
     drawMeshes(gl, res, MID, LOD_MID);
     drawImpostors(gl, res, IMP, res.far);
   } else if (pass === PASS_REFLECT) {
+    // the near trees are mirrored with the lighter mesh
+    gl.useProgram(res.main.p);
+    gl.bindVertexArray(res.meshes.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, res.instances);
+    drawMeshes(gl, res, NEAR, LOD_MID);
+    drawMeshes(gl, res, MID, LOD_MID);
     drawImpostors(gl, res, IMP, res.far);
   } else if (pass === PASS_SHADOW) {
     if (cascade < 2) {

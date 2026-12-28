@@ -3,7 +3,7 @@
 // and particles and birds simulate on top. Everything is a function of the film time, so a seek and a
 // straight playback show the same picture.
 import {
-  FEV_BOLT, FEV_BRAKE, FEV_FLAME, FEV_FLASH, FEV_HEAD, FILM_BAKING, FILM_PLAY, MP_FOG_BASE, MP_HEADLIGHTS,
+  FEV_BOLT, FEV_BRAKE, FEV_FLAME, FEV_FLASH, FEV_HEAD, FEV_RAIN, FILM_BAKING, FILM_PLAY, MP_FOG_BASE, MP_HEADLIGHTS,
   MP_MIST_TOP, MP_WET,
 } from '../enums.js';
 import { initNoise } from './rng.js';
@@ -12,7 +12,7 @@ import { sampleAtS } from './samples.js';
 import { trackQueryFull } from './road.js';
 import { bakeItems, bakeSome, placeRoad, tickStream } from './stream.js';
 import { locateCar, spinWheels } from './car.js';
-import { setSunPatch } from './mood.js';
+import { setDrift, setSunPatch } from './mood.js';
 import { resetParticles, tickParticles } from './particles.js';
 import { flapBirds } from './birds.js';
 
@@ -191,6 +191,8 @@ function advance(gd, balance, dt, local) {
   gd.filmFrame = frame;
   gd.time = balance.filmMode.timeBase + (shot.first - 1) / film.fps + local;
   events(gd, shot, frame);
+  gd.rainFall = gd.filmCh[FEV_RAIN];
+  setDrift(gd, gd.time);
 
   const pose = gd.filmPose;
   samplePose(shot, u, pose);

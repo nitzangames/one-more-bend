@@ -1,12 +1,17 @@
 // Which look the car is driving through: blends the mood presets along the road's mood keys, works
 // out where the sun stands, and throws the lightning of stormy ones.
-import { MOOD_COUNT, MP_COUNT, MP_FOG_BASE, MP_LIGHTNING, MP_MIST_TOP, MP_WET } from '../enums.js';
+import {
+  MOOD_COUNT, MP_CLOUD_SPEED, MP_COUNT, MP_FOG_BASE, MP_LIGHTNING, MP_MIST_SPEED, MP_MIST_TOP, MP_RAIN, MP_WET,
+  MP_WIND,
+} from '../enums.js';
 import { rand3, smoothstep } from './rng.js';
 import { lerpAngle } from './samples.js';
 import { sampleHeight } from './terrain.js';
 
 const TAU = Math.PI * 2;
 const WET_RISE = 0.25, WET_DRY = 0.08; // 1/s: the road wets after the rain starts and dries later
+// gusts travel (GUST + GUST_WIND * wind) m/s; plants sway and leaves flutter at these rad/s
+const GUST = 3, GUST_WIND = 8, SWAY = 2.2, SWAY_WIND = 3, LEAF = 5, LEAF_WIND = 3;
 
 // Call after the car has moved. Writes gd.mood, gd.env, gd.sunAz, gd.sunDim and gd.envRefY.
 export function tickMood(gd, balance, dt) {
@@ -54,6 +59,30 @@ export function tickMood(gd, balance, dt) {
   if (dt <= 0) gd.wetness = env[MP_WET];
   else gd.wetness += (env[MP_WET] - gd.wetness) * Math.min(1, dt * (env[MP_WET] > gd.wetness ? WET_RISE : WET_DRY));
   env[MP_WET] = gd.wetness;
+}
+
+// Carries clouds, mist, gusts and plant sway on by dt at the current mood's speeds.
+export function tickDrift(gd, dt) {
+  const env = gd.env, wind = env[MP_WIND];
+  gd.driftCloud += env[MP_CLOUD_SPEED] * dt;
+  gd.driftMist += env[MP_MIST_SPEED] * dt;
+  gd.driftWind += wind * dt;
+  gd.driftGust += (GUST + GUST_WIND * wind) * dt;
+  gd.phaseSway = (gd.phaseSway + (SWAY + SWAY_WIND * wind) * dt) % TAU;
+  gd.phaseLeaf = (gd.phaseLeaf + (LEAF + LEAF_WIND * wind) * dt) % TAU;
+  gd.rainFall = Math.min(1, env[MP_RAIN] * 1.1);
+}
+
+// The film's moods are fixed per shot, so there everything is a function of the film's time and a
+// seek shows the same sky as a straight playback.
+export function setDrift(gd, time) {
+  const env = gd.env, wind = env[MP_WIND];
+  gd.driftCloud = env[MP_CLOUD_SPEED] * time;
+  gd.driftMist = env[MP_MIST_SPEED] * time;
+  gd.driftWind = wind * time;
+  gd.driftGust = (GUST + GUST_WIND * wind) * time;
+  gd.phaseSway = ((SWAY + SWAY_WIND * wind) * time) % TAU;
+  gd.phaseLeaf = ((LEAF + LEAF_WIND * wind) * time) % TAU;
 }
 
 function boltPoint(gd, i, x, y, z, width) {

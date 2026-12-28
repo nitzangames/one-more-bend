@@ -1,6 +1,6 @@
 // GPU time per pass with timer queries, only when asked for (?perf=1).
 
-export const PASSES = ['upload', 'skyEnv', 'shadow', 'scene', 'sky', 'fogAo', 'taa', 'motion', 'bloom', 'final'];
+export const PASSES = ['upload', 'skyEnv', 'shadow', 'reflect', 'scene', 'sky', 'fogAo', 'taa', 'motion', 'fx', 'bloom', 'final'];
 const FRAMES = 16;
 
 export function createPerf(gl, enabled) {

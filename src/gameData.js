@@ -275,6 +275,10 @@ export function allocateGameData(gd, balance) {
   gd.boltW = new Float32Array(balance.boltPoints);
   gd.boltCount = 0; gd.boltAlpha = 0; gd.boltAge = 1e9; gd.boltSlot = -1;
   gd.flash = 0; gd.thunderT = 0; gd.strikeCount = 0; // audio: a new strike when strikeCount moves
+  // how thick the rain falls, and how far the wind has carried everything it moves. Accumulated per
+  // tick: time times the mood's speed would race while two moods blend
+  gd.rainFall = 0;
+  gd.driftCloud = 0; gd.driftMist = 0; gd.driftWind = 0; gd.driftGust = 0; gd.phaseSway = 0; gd.phaseLeaf = 0;
 
   // camera (logic/camera.js)
   gd.camX = 0; gd.camY = 0; gd.camZ = 0; gd.camYaw = 0; gd.camPitch = 0; gd.camRoll = 0; gd.camFov = 1; gd.camMode = 0;
@@ -298,7 +302,7 @@ export function allocateGameData(gd, balance) {
 
   const n = balance.particles;
   gd.partCount = 0; gd.partSpawn = 0;
-  gd.partAccum = new Float64Array(12);
+  gd.partAccum = new Float64Array(22); // one carry-over per emitter
   gd.partX = new Float32Array(n);
   gd.partY = new Float32Array(n);
   gd.partZ = new Float32Array(n);

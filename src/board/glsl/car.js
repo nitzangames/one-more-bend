@@ -193,6 +193,15 @@ void main() {
     float F = (fres(0.035, max(dot(Nw, V), 0.02)) + 0.11 * sat(Nw.y)) * gloss;
     col = col * (1.0 - F) + envColour(R, 1.4) * F * ao + sunGlint(Nw, V, 0.14, P) * gloss * 0.6;
     col += dot(drop, drop) * envColour(reflect(-V, Nw), 3.0) * 0.045;
+    // drops bursting on the roof and the bonnet: a new scatter of bright points fourteen times a second
+    if (uDrift2.z > 0.02 && wetNear > 0.0 && N.y > 0.75) {
+      vec2 c = vLocal.xz * 22.0, id = mod(floor(c), 512.0);
+      float tick = mod(floor(uCamPos.w * 14.0), 64.0);
+      if (hash12(id + tick * 17.3) > 1.0 - 0.05 * uDrift2.z) {
+        vec2 o = vec2(hash12(id + 5.7 + tick), hash12(id + 1.9 + tick)) * 0.6 + 0.2;
+        col += (skyAmbient(N) * 0.8 + vec3(0.5, 0.6, 0.85) * uWeather.w * 0.6) * smoothstep(0.24, 0.04, length(fract(c) - o)) * wetNear;
+      }
+    }
   } else if (m == M_GLASS) {
     vec3 rd = normalize(vLocal - uCamLocal);
     vec4 inside = cabin(vLocal, rd);
@@ -252,7 +261,7 @@ void main() {
     float facing = sat(abs(dot(N, V)));
     float body = facing * facing * (1.0 - back * 0.6) * (0.55 + 0.9 * n) * (0.45 + 0.55 * uLamp.w);
     if (body < 0.03 + ignFrame(gl_FragCoord.xy) * 0.34) discard;
-    col = mix(vec3(0.85, 0.20, 0.015), vec3(5.0, 3.2, 1.3), smoothstep(0.3, 0.95, body));
+    col = mix(vec3(0.85, 0.20, 0.015), vec3(3.4, 1.9, 0.65), smoothstep(0.3, 0.95, body));
   }
   outColor = vec4(col, 0.0);
 }

@@ -94,11 +94,13 @@ float mistSheets(vec3 o, vec3 d, float far, out float lit) {
     // where the ray meets this sheet: that is where its shape is read
     float t = abs(d.y) > 1e-4 ? clamp((h - o.y) / d.y, t0, far) : min(far, 600.0);
     vec3 p = o + d * t;
-    vec2 q = p.xz + vec2(1.0, 0.4) * (uCamPos.w * uMist.w * (1.0 + 0.3 * fk));
+    vec2 q = p.xz + vec2(1.0, 0.4) * (uDrift.y * (1.0 + 0.3 * fk));
     float wide = textureLod(uNoise3D, vec3(q / (uMist.z * 4.0), 0.21 * fk + 0.05).xzy, 0.0).g;
     float fine = textureLod(uNoise3D, vec3(q / uMist.z, 0.37 * fk + uCamPos.w * 0.004).xzy, 0.0).g;
     float centre = h + ((wide - 0.5) * 2.4 + (fine - 0.5)) * uSheets.z;
     float dens = uMist.x * smoothstep(0.3, 0.72, wide * 0.6 + fine * 0.4) * 2.0;
+    // over open water the sheets thin out, so the lake shows as a pale mirror between them
+    if (t < 1400.0) dens *= mix(0.15, 1.0, smoothstep(0.0, 16.0, textureLod(uHeightNear, p.xz / 3072.0, 0.0).r));
     float u0 = (o.y + d.y * t0 - centre) / uSheets.x, u1 = (o.y + d.y * far - centre) / uSheets.x;
     float mean = abs(u1 - u0) < 0.02 ? exp(-u0 * u0) : 0.886227 * (erfFast(u1) - erfFast(u0)) / (u1 - u0);
     float od = dens * mean * span;
@@ -183,7 +185,57 @@ uniform sampler2D uTex1; // full depth
 uniform sampler2D uTex2; // half ambient occlusion
 uniform sampler2D uTex3; // half fog
 uniform sampler2D uTex4; // half view depth
+uniform sampler2D uSkyEnv;
+uniform sampler2D uNoise2D;
 out vec4 outColor;
+
+// Where a point shows on screen; z of the result is how far behind the picture there it lies.
+vec3 onScreen(vec3 Q) {
+  vec4 c = uViewProj * vec4(Q, 1.0);
+  if (c.w < 0.5) return vec3(-1.0);
+  vec2 uv = c.xy / c.w * 0.5 + 0.5;
+  return vec3(uv, c.w - viewZ(textureLod(uTex1, uv, 0.0).r));
+}
+
+// The wet road mirrors what stands on it and beside it. The road has already mirrored the sky; where
+// a ray through the depth buffer meets something, that takes the sky's place.
+vec3 wetReflection(vec3 col, float mirror, vec3 P, vec3 gN) {
+  vec3 V = normalize(uCamPos.xyz - P);
+  vec3 fwd = normalize(vec3(-V.x, 0.0, -V.z));
+  vec3 side = vec3(-fwd.z, 0.0, fwd.x);
+  // the water is never quite flat: broken, upright smears, shivering in the rain
+  float shiver = step(0.02, uDrift2.z);
+  vec2 n = texture(uNoise2D, P.xz / 1.7).rg + texture(uNoise2D, P.zx / 0.45 + uCamPos.w * 1.3 * shiver).rg - 1.0;
+  vec3 N = normalize(gN + fwd * n.x * (0.07 + 0.05 * shiver) + side * n.y * 0.018);
+  vec3 R = reflect(-V, N);
+  R = normalize(vec3(R.x, max(R.y, 0.02), R.z));
+  float stride = 0.16 * (0.7 + 0.6 * ignFrame(gl_FragCoord.xy)), t = 0.05, last = 0.0;
+  for (int i = 0; i < 16; i++) {
+    t += stride;
+    vec3 h = onScreen(P + R * t);
+    if (h.x < 0.0 || h.x > 1.0 || h.y < 0.0 || h.y > 1.0) break;
+    if (h.z > 0.03 && h.z < 0.7 + stride * 1.4) {
+      float lo = last, hi = t;
+      for (int k = 0; k < 4; k++) {
+        float m = (lo + hi) * 0.5;
+        if (onScreen(P + R * m).z > 0.03) hi = m;
+        else lo = m;
+      }
+      vec3 at = onScreen(P + R * hi);
+      float edge = sat((0.5 - abs(at.x - 0.5)) * 14.0) * sat((1.0 - at.y) * 10.0);
+      vec3 hit = min(textureLod(uTex0, at.xy, 0.0).rgb, vec3(24.0));
+      // a red lamp is far brighter than the picture holds it, so in the rain it stands in the water
+      // as a column; by daylight the video hardly shows one
+      float wetDark = sat(uWeather.x * 2.0);
+      hit.r += max(hit.r - (hit.g + hit.b), 0.0) * mix(-0.65, 2.5, wetDark);
+      return max(col + (hit - textureLod(uSkyEnv, equirectUV(R), 1.0).rgb) * mirror * edge, vec3(0.0));
+    }
+    last = t;
+    stride *= 1.3;
+  }
+  return col;
+}
+
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy), m = textureSize(uTex3, 0) - 1;
   vec4 scene = texelFetch(uTex0, p, 0);
@@ -203,13 +255,19 @@ void main() {
   }
   fog /= w;
   ao = d > 0.0 && scene.a > 0.5 ? ao / w : 1.0;
-  vec3 col = scene.rgb * mix(1.0, ao, 0.85);
+  vec3 P = worldFromDepth(gl_FragCoord.xy * uScreen.zw, d);
+  vec3 gN = cross(dFdx(P), dFdy(P));
+  // alpha between a half and one marks wet road, and says how much it mirrors
+  float mirror = d > 0.0 && scene.a > 0.5 && scene.a < 0.99 ? (1.0 - scene.a) * 2.0 : 0.0;
+  vec3 col = scene.rgb;
+  if (mirror > 0.02 && z < 120.0) col = wetReflection(col, mirror, P, normalize(gN.y < 0.0 ? -gN : gN));
+  col *= mix(1.0, ao, 0.85);
   if (d > 0.0) {
     vec2 n = gl_FragCoord.xy * uScreen.zw * 2.0 - 1.0;
     vec3 ray = uCamFwd.xyz + uCamRight.xyz * (n.x * uCamRight.w) + uCamUp.xyz * (n.y * uCamUp.w);
     float len = length(ray);
     col = mix(airColor(ray / len), col, airClear(ray / len, z * len));
   }
-  outColor = vec4(col * fog.a + fog.rgb, scene.a);
+  outColor = vec4(col * fog.a + fog.rgb, mirror > 0.0 ? 1.0 : scene.a);
 }
 `);

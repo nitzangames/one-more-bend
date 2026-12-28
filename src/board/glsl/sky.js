@@ -26,7 +26,7 @@ vec3 skyColor(vec3 d, float disc) {
   col += uSkyGlow.rgb * ((1.0 - uSkyFx.y) * 0.035 * hg(mu, 0.93));
 
   float fade = smoothstep(0.0, 0.07, d.y);
-  vec2 wind = vec2(0.9, 0.4) * (uCamPos.w * uCloud.w);
+  vec2 wind = vec2(0.9, 0.4) * uDrift.x;
   vec2 p = d.xz / (y + 0.16) * uCloud.z;
   // heavy skies smear into long bands
   p.y *= 1.0 + uCloud.y * 0.7;
@@ -49,6 +49,16 @@ vec3 skyColor(vec3 d, float disc) {
   float v = texture(uNoise2D, q * 0.17).r * 0.72 + texture(uNoise2D, q * 0.57).g * 0.28;
   float veil = smoothstep(0.47, 0.82, v) * fade * uSkyFx.x;
   col = mix(col, uCloudColor.rgb * 1.18 + glow * 0.8, veil * (0.1 + 0.36 * uCloud.x));
+
+  // lightning lights the cloud round it, and the rain hanging beside it shows as a pale column
+  if (uFlashDir.w > 0.0) {
+    float m = max(dot(d, uFlashDir.xyz), 0.0);
+    col += vec3(0.5, 0.6, 0.95) * uFlashDir.w * (0.14 * pow(m, 90.0) + 0.05 * pow(m, 9.0)) * (0.4 + 1.2 * f);
+    float a = atan(d.x, -d.z) - atan(uFlashDir.x, -uFlashDir.z) + 0.11;
+    a = mod(a + PI, TAU) - PI;
+    float streaks = 0.6 + 0.8 * texture(uNoise2D, vec2(d.x * 11.0, d.y * 0.9)).g;
+    col += vec3(0.55, 0.64, 0.9) * uFlashDir.w * 0.09 * exp(-a * a / 0.0022) * (1.0 - smoothstep(0.15, 0.7, d.y)) * streaks;
+  }
 
   float sunCover = 1.0 - sat(alpha + veil * 0.5);
   col += disc * uSkyFx.y * uSunColor.rgb * (uSunDir.w * 0.7) * smoothstep(0.99978, 0.99999, mu) * sunCover;

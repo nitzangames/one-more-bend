@@ -1,7 +1,7 @@
 // Clipmap terrain: textures mirroring gd's height and mask windows, and the nested grid meshes.
-import { PASS_SHADOW } from '../enums.js';
+import { PASS_REFLECT, PASS_SHADOW } from '../enums.js';
 import { bindTexture, createProgram, createTexture, uniform, UNITS } from './gl.js';
-import { TERRAIN_FS, TERRAIN_SHADOW_FS, TERRAIN_VS } from './glsl/terrain.js';
+import { TERRAIN_FS, TERRAIN_REFLECT_FS, TERRAIN_SHADOW_FS, TERRAIN_VS } from './glsl/terrain.js';
 
 // levels drawn into each shadow cascade
 const SHADOW_LEVELS = [1, 2, 4];
@@ -54,16 +54,18 @@ export function init(gl, gd, balance) {
     heightFar: createTexture(gl, gl.TEXTURE_2D, gl.R32F, t.farSize, t.farSize, 1, opts),
     main: createProgram(gl, 'terrain', TERRAIN_VS, TERRAIN_FS),
     shadow: createProgram(gl, 'terrainShadow', TERRAIN_VS, TERRAIN_SHADOW_FS),
-    uLevel: null, uWindow: null, uLevelShadow: null, uWindowShadow: null,
+    mirror: createProgram(gl, 'terrainReflect', TERRAIN_VS, TERRAIN_REFLECT_FS),
+    uLevel: [null, null, null], uWindow: [null, null, null], // by PASS_*
     epoch: -1, // gd.worldEpoch of the last full upload
   };
 }
 
 export function link(gl, res) {
-  res.uLevel = uniform(gl, res.main, 'uLevel');
-  res.uWindow = uniform(gl, res.main, 'uWindow');
-  res.uLevelShadow = uniform(gl, res.shadow, 'uLevel');
-  res.uWindowShadow = uniform(gl, res.shadow, 'uWindow');
+  const programs = [res.main, res.shadow, res.mirror];
+  for (let p = 0; p < 3; p++) {
+    res.uLevel[p] = uniform(gl, programs[p], 'uLevel');
+    res.uWindow[p] = uniform(gl, programs[p], 'uWindow');
+  }
 }
 
 function uploadBlock(gl, tex, size, texels, x, y, format, type, data) {
@@ -120,9 +122,9 @@ export function bindTextures(gl, res) {
 
 export function draw(gl, res, gd, balance, pass, cascade = 0) {
   const r = balance.render, shadow = pass === PASS_SHADOW;
-  gl.useProgram(shadow ? res.shadow.p : res.main.p);
-  gl.uniform4f(shadow ? res.uWindowShadow : res.uWindow, gd.carX, gd.carZ, r.nearFadeStart, r.nearFadeEnd);
-  const uLevel = shadow ? res.uLevelShadow : res.uLevel;
+  gl.useProgram(shadow ? res.shadow.p : pass === PASS_REFLECT ? res.mirror.p : res.main.p);
+  gl.uniform4f(res.uWindow[pass], gd.carX, gd.carZ, r.nearFadeStart, r.nearFadeEnd);
+  const uLevel = res.uLevel[pass];
   gl.bindVertexArray(res.vao);
   const levels = shadow ? SHADOW_LEVELS[cascade] : r.clipLevels;
   const half = r.clipCells / 2;

@@ -36,7 +36,7 @@ const FIELDS = [
   ['uGrade2', 'vec4'],         // lift, vignette, grain, bloom
   ['uShaft', 'vec4'],          // azimuth, width, strength, ambient scale
   ['uSunPatch', 'vec4'],       // x, z, radius, strength
-  ['uGround', 'vec4'],         // dryness bias, unused
+  ['uGround', 'vec4'],         // dryness bias, unsealed road 0..1
   ['uCarPos', 'vec4'],         // w = speed
   ['uCarFwd', 'vec4'],         // w = brake
   ['uHeadL', 'vec4'],          // w = intensity
@@ -55,6 +55,12 @@ const FIELDS = [
   ['uGroundFog', 'vec4'],      // density, e-folding height above the ground, start distance
   ['uSkyFx', 'vec4'],          // high veil, sun disc, horizon haze height, low band strength
   ['uSkyBand', 'vec4'],        // colour of the light band low in the sky
+  ['uDrift', 'vec4'],          // carried by the wind: clouds, mist, gusts (m); plant sway phase
+  ['uDrift2', 'vec4'],         // leaf flutter phase, wind distance for cloud shadows, falling rain 0..1, its weight
+  ['uRainVel', 'vec4'],        // velocity of the raindrops, w = shutter time of their streaks
+  ['uCamVel', 'vec4'],         // velocity of the car, and so of the camera that follows it
+  ['uFlashDir', 'vec4'],       // towards the lightning, w = how much it lights the cloud round it
+  ['uFlame', 'vec4'],          // the exhaust flame: where, w = strength
 ];
 
 export const F = {};
@@ -129,6 +135,31 @@ function env3(d, at, env, i, w) {
 function carPoint(d, at, m, x, y, z, w) {
   vec4(d, at, m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13],
     m[2] * x + m[6] * y + m[10] * z + m[14], w);
+}
+
+// Weather that moves: drift, rain, the lightning's place in the sky and the exhaust flame.
+function writeWeather(d, fr, gd, balance) {
+  const r = balance.render;
+  vec4(d, F.uDrift, gd.driftCloud, gd.driftMist, gd.driftGust, gd.phaseSway);
+  // in play the rain has to read from a camera that never stops for it: a touch heavier than the film's
+  vec4(d, F.uDrift2, gd.phaseLeaf, gd.driftWind, gd.rainFall, gd.filmActive ? 1 : 1.5);
+  // the film's wind stands square to its shot, from the right as the video has it
+  const h = gd.filmActive ? gd.filmAnchorH : Math.PI / 4;
+  vec4(d, F.uRainVel, -Math.cos(h) * r.rainWind, -r.rainFall, -Math.sin(h) * r.rainWind, r.rainShutter);
+  const sh = Math.sin(gd.carHeading), ch = Math.cos(gd.carHeading);
+  vec4(d, F.uCamVel, sh * gd.carSpeed + ch * gd.carLatV, 0, -ch * gd.carSpeed + sh * gd.carLatV, 0);
+  if (gd.boltCount > 0 && gd.boltAlpha > 0) {
+    // between the cloud end of the trunk and its middle
+    const b = gd.boltPts, mid = Math.min(gd.boltCount - 1, balance.lightning.mainSegments) * 3;
+    const x = (b[0] + b[mid]) / 2 - gd.camX, y = (b[1] + b[mid + 1]) / 2 - gd.camY, z = (b[2] + b[mid + 2]) / 2 - gd.camZ;
+    const len = Math.sqrt(x * x + y * y + z * z) || 1;
+    vec4(d, F.uFlashDir, x / len, y / len, z / len, Math.max(gd.flash, gd.boltAlpha * 0.45));
+  } else {
+    // sheet lightning inside the cloud, up and to the left
+    const yaw = gd.camYaw - 0.33;
+    vec4(d, F.uFlashDir, Math.sin(yaw) * 0.95, 0.31, -Math.cos(yaw) * 0.95, gd.flash);
+  }
+  carPoint(d, F.uFlame, fr.car, -0.545, 0.3, 2.3, gd.flame);
 }
 
 // Camera, sun, mood and car into the block. Shadow matrices are filled by shadows.js afterwards.
@@ -207,7 +238,7 @@ export function writeFrame(fr, gd, balance, width, height, zeroToOne) {
   vec4(d, F.uGrade2, env[E.MP_LIFT], env[E.MP_VIGNETTE], env[E.MP_GRAIN], env[E.MP_BLOOM]);
   vec4(d, F.uShaft, az + env[E.MP_SHAFT_AZ] * DEG, env[E.MP_SHAFT_WIDTH], env[E.MP_SHAFT_STRENGTH], env[E.MP_AMBIENT]);
   vec4(d, F.uSunPatch, gd.sunPatchX, gd.sunPatchZ, gd.sunPatchR, gd.sunPatchK);
-  vec4(d, F.uGround, env[E.MP_DRY], 0, 0, 0);
+  vec4(d, F.uGround, env[E.MP_DRY], gd.filmActive ? gd.filmCh[E.FEV_GRAVEL] : 0, 0, 0);
 
   vec4(d, F.uCarPos, gd.carX, gd.carY, gd.carZ, gd.carSpeed);
   vec4(d, F.uCarFwd, cb[6], cb[7], cb[8], gd.carBrake);
@@ -230,6 +261,7 @@ export function writeFrame(fr, gd, balance, width, height, zeroToOne) {
   vec4(d, F.uGroundFog, env[E.MP_GFOG_DENSITY] * thick, env[E.MP_GFOG_HEIGHT], env[E.MP_GFOG_START], 0);
   vec4(d, F.uSkyFx, env[E.MP_SKY_VEIL], env[E.MP_SKY_DISC], env[E.MP_SKY_HAZE], env[E.MP_SKY_BAND]);
   env3(d, F.uSkyBand, env, E.MP_BAND_R, 0);
+  writeWeather(d, fr, gd, balance);
   if (zeroToOne) vec4(d, F.uDepth, 1, 0, r.near, r.far);
   else vec4(d, F.uDepth, 2, -1, r.near, r.far);
 }

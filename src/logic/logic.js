@@ -1,12 +1,12 @@
 // Top level of the simulation. tick runs the game in a fixed order: presses, film or driver, car,
 // world, weather, camera.
-import { CAM_COUNT, FILM_BAKING, FILM_OFF } from '../enums.js';
+import { CAM_COUNT, FILM_BAKING, FILM_OFF, MP_RAIN } from '../enums.js';
 import { initNoise } from './rng.js';
 import { ensureRoad, resetRoad } from './roadgen.js';
 import { bakeItems, bakeSome, placeCar, resetStream, tickStream, warp } from './stream.js';
 import { placeOnRoad, resetCar, tickCar } from './car.js';
 import { tickAutopilot } from './autopilot.js';
-import { setSunPatch, tickLightning, tickMood } from './mood.js';
+import { setDrift, setSunPatch, tickDrift, tickLightning, tickMood } from './mood.js';
 import { resetParticles, tickParticles } from './particles.js';
 import { tickBirds } from './birds.js';
 import { resetCamera, tickCamera } from './camera.js';
@@ -50,6 +50,8 @@ function resetDynamics(gd, balance) {
   gd.wheelSpin.fill(0);
   setSunPatch(gd, 0, 0, 1, 0);
   tickMood(gd, balance, 0);
+  setDrift(gd, gd.time);
+  gd.rainFall = Math.min(1, gd.env[MP_RAIN] * 1.1);
   resetCamera(gd);
   gd.cutCount++;
 }
@@ -138,6 +140,7 @@ export function tick(gd, balance, dt) {
   tickCar(gd, balance, dt);
   tickStream(gd, balance);
   tickMood(gd, balance, dt);
+  tickDrift(gd, dt);
   tickLightning(gd, balance, dt);
   tickBirds(gd, balance, dt);
   tickParticles(gd, balance, dt);

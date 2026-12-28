@@ -237,19 +237,22 @@ export const balance = {
     keyCap: 256,
   },
 
-  particles: 1500,
+  particles: 2600,
   // per kind (PK_*): gravity, drag towards the wind, growth m/s, life min, life max, size m
   particleKinds: [
-    [1.8, 2.2, 0.75, 0.55, 1.5, 0.16],
+    [2.2, 2.2, 0.66, 0.45, 1.45, 0.13],
     [0.15, 1.5, 1.1, 0.8, 1.9, 0.22],
     [9.8, 0.5, 0, 0.35, 0.8, 0.045],
     [-0.5, 2, 0.6, 0.45, 0.9, 0.09],
     [9.8, 0.3, 0, 0.15, 0.35, 0.02],
-    [0, 1, 0.6, 0.05, 0.09, 0.11],
+    [0, 0, 0.3, 0.03, 0.06, 0.055],
+    [9.8, 0.6, 0, 0.22, 0.6, 0.01],
+    [9.8, 1.4, 0.45, 0.3, 0.75, 0.07],
   ],
   emit: {
     sprayRear: 260, sprayFront: 90, // particles per second per wheel at 20 m/s on a wet road
-    dust: 90, grass: 70, smoke: 7, spark: 260, mud: 45, splash: 90,
+    dust: 90, grass: 70, smoke: 7, spark: 260, mud: 45, splash: 260,
+    dropRear: 240, dropFront: 80, churn: 70,
     windSpeed: 7,                   // m/s at mood wind 1
   },
 
@@ -310,6 +313,10 @@ export const balance = {
     taaBlend: 0.08, taaGamma: 1.15,
     warpDistance: 5,     // camera jump that resets the history
     blocksPerFrame: 6, farBlocksPerFrame: 4,
+    // falling rain (board/fx.js): drops in a box of `rainBox` metres that travels with the camera,
+    // drawn as streaks as long as the shutter is open. rainWind is the sideways drift in m/s
+    rainDrops: 9000, rainBox: [32, 18, 32], rainFall: 7.5, rainWind: 10, rainShutter: 0.021,
+    reflectReach: 1800,  // m, water further off than this is not mirrored (board/water.js)
   },
 };
 
@@ -481,6 +488,7 @@ export function validate(b) {
   if (b.autopilot.cruise.length !== MOOD_COUNT) errs.push('autopilot.cruise needs one speed per mood');
   if (b.particleKinds.length !== PK_COUNT || b.particleKinds.some((k) => k.length !== 6)) errs.push('particleKinds shape');
   if (b.flock.count > b.birds) errs.push('flock larger than the bird arrays');
+  if (b.render.rainBox.length !== 3 || !(b.render.rainDrops >= 0 && b.render.rainShutter > 0)) errs.push('rain settings');
   const bolt = b.lightning;
   if ((bolt.mainSegments + 5 * bolt.branchSegments) * 2 > b.boltPoints) errs.push('boltPoints too small');
   for (let i = 0; i < b.film.shots.length; i++) {

@@ -57,8 +57,8 @@ export const WIND = `
 vec2 windAt(vec2 xz, float phase) {
   vec2 dir = vec2(0.86, 0.5);
   float t = uCamPos.w;
-  float gust = textureLod(uNoise2D, (xz - dir * t * (3.0 + 8.0 * uWeather.z)) / 48.0, 0.0).g;
-  float wave = sin(t * (2.2 + 3.0 * uWeather.z) + phase * TAU + dot(xz, dir) * 0.9);
+  float gust = textureLod(uNoise2D, (xz - dir * uDrift.z) / 48.0, 0.0).g;
+  float wave = sin(uDrift.w + phase * TAU + dot(xz, dir) * 0.9);
   vec2 w = dir * uWeather.z * (0.12 + 1.1 * smoothstep(0.42, 0.72, gust) + 0.14 * wave);
   vec2 away = xz - uCarPos.xz;
   float d = length(away);

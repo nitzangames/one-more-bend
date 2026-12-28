@@ -211,7 +211,9 @@ export const PK_GRASS = 2;  // clumps and mud flecks
 export const PK_SMOKE = 3;  // exhaust puff
 export const PK_SPARK = 4;  // scrape against stone
 export const PK_FLAME = 5;  // exhaust flame, lives a few frames
-export const PK_COUNT = 6;
+export const PK_DROP = 6;   // water droplets flung off a wet wheel
+export const PK_SPLASH = 7; // the crown of white water out of a puddle
+export const PK_COUNT = 8;
 
 // gd.filmState
 export const FILM_OFF = 0;
@@ -228,4 +230,6 @@ export const FEV_SPLASH = 5; // puddle hit
 export const FEV_DUST = 6;
 export const FEV_MUD = 7;   // flecks thrown by the rear wheels
 export const FEV_SPRAY = 8; // scale of the wheel spray
-export const FEV_COUNT = 9;
+export const FEV_RAIN = 9;  // how thick the falling rain shows
+export const FEV_GRAVEL = 10; // 0..1: the road is unsealed here (the look only)
+export const FEV_COUNT = 11;

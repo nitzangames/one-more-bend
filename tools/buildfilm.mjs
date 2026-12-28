@@ -110,8 +110,14 @@ function events(shot) {
       range(E.FEV_BOLT, 227, 238), range(E.FEV_BOLT, 239, 243, 0.8, 0.6), range(E.FEV_BOLT, 244, 250, 0.4, 0.1),
       range(E.FEV_HEAD, 245, 278),
       ...[[204, 205], [212, 214], [221, 223], [240, 248], [269, 270], [272, 276]].map(([a, b]) => range(E.FEV_FLAME, a, b)),
-      range(E.FEV_SPRAY, 191, 226, 0.35), range(E.FEV_SPRAY, 227, 231), range(E.FEV_SPRAY, 232, 278, 0.5),
+      // little spray shows in the storm and the rain: the road there throws a thin mist
+      range(E.FEV_SPRAY, 191, 278, 0.14),
       range(E.FEV_DUST, 195, 199, 1, 0.5), range(E.FEV_MUD, 251, 278),
+      // past the bridge the climb is gravel, which the headlights pick out
+      range(E.FEV_GRAVEL, 236, 250, 0, 1), range(E.FEV_GRAVEL, 251, 278),
+      // rain as the video shows it: thick round the strikes, all but gone between them
+      range(E.FEV_RAIN, 191, 226, 0.1), range(E.FEV_RAIN, 227, 238), range(E.FEV_RAIN, 239, 250, 0.12),
+      range(E.FEV_RAIN, 251, 265, 0.9), range(E.FEV_RAIN, 266, 269, 0.55, 0.15), range(E.FEV_RAIN, 270, 278, 0.04),
     ];
   }
   if (shot === 3) {
@@ -121,12 +127,14 @@ function events(shot) {
       range(E.FEV_BRAKE, 279, 346),
       ...ramps(E.FEV_FLASH, 301, flash, 0.001),
       range(E.FEV_BOLT, 301, 316), range(E.FEV_BOLT, 317, 320, 0.7, 0.45), range(E.FEV_BOLT, 321, 325, 0.2, 0.05),
-      range(E.FEV_SPRAY, 279, 300), range(E.FEV_SPRAY, 301, 346, 0.45),
+      range(E.FEV_SPRAY, 279, 346, 0.16),
+      range(E.FEV_RAIN, 279, 300, 0.2), range(E.FEV_RAIN, 301, 320), range(E.FEV_RAIN, 321, 346, 0.8),
     ];
   }
   return [
     ...ramps(E.FEV_BRAKE, 347, perFrame(4, (f) => Number(f.brakeLights))),
-    range(E.FEV_SPRAY, 347, 419, 0.45), range(E.FEV_SPLASH, 381, 383, 0.6, 1), range(E.FEV_SPLASH, 384, 389, 1, 0.3),
+    range(E.FEV_SPRAY, 347, 419, 0.25), range(E.FEV_SPLASH, 381, 383, 0.6, 1), range(E.FEV_SPLASH, 384, 389, 1, 0.3),
+    range(E.FEV_RAIN, 347, 419, 0.04), // a few sunlit drops
   ];
 }
 

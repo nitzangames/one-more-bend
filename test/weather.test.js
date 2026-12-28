@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { balance, validate } from '../src/balance.js';
 import { allocateGameData } from '../src/gameData.js';
 import * as E from '../src/enums.js';
-import { tickLightning, tickMood } from '../src/logic/mood.js';
+import { tickDrift, tickLightning, tickMood } from '../src/logic/mood.js';
 import { tickParticles } from '../src/logic/particles.js';
 import { tickBirds } from '../src/logic/birds.js';
 
@@ -113,4 +113,19 @@ test('birds come out in calm weather, stay 45..75 m off, and never in rain', () 
   gd.env.set(balance.moods[E.MOOD_RAIN]);
   tickBirds(gd, balance, DT);
   assert.equal(gd.birdCount, 0);
+});
+
+test('cloud and mist drift carry on from where they are when the mood changes their speed', () => {
+  const gd = data(E.MOOD_DAWN);
+  for (let i = 0; i < 60 * 600; i++) tickDrift(gd, DT);
+  const before = [gd.driftCloud, gd.driftMist, gd.driftGust];
+  gd.env.set(balance.moods[E.MOOD_STORM]);
+  tickDrift(gd, DT);
+  [gd.driftCloud, gd.driftMist, gd.driftGust].forEach((now, i) => {
+    assert.ok(now >= before[i] && now - before[i] < 0.5, `drift ${i} jumped from ${before[i]} to ${now}`);
+  });
+  assert.ok(gd.rainFall > 0 && gd.rainFall <= 1, 'a storm rains');
+  gd.env.set(balance.moods[E.MOOD_DAWN]);
+  tickDrift(gd, DT);
+  assert.equal(gd.rainFall, 0);
 });

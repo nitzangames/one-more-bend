@@ -1,6 +1,6 @@
 // The renderer: owns the targets and calls every scene module in a fixed order.
 // Reads gd; the only fields it touches are the upload flags the logic sets for it.
-import { PASS_MAIN, PASS_SHADOW } from '../enums.js';
+import { PASS_MAIN, PASS_REFLECT, PASS_SHADOW } from '../enums.js';
 import { createContext, createFramebuffer, createTarget, finishPrograms, bindTexture, UNITS } from './gl.js';
 import { createFrame, uploadFrame, uploadPass, writeFrame } from './frame.js';
 import { generateTextures, initTextures, bindMaterialTextures, viewTexture } from './textures.js';
@@ -15,6 +15,8 @@ import * as trees from './trees.js';
 import * as walls from './walls.js';
 import * as props from './props.js';
 import * as wires from './wires.js';
+import * as fx from './fx.js';
+import { beginReflection, bindReflection, endReflection, initWater, resizeWater, waterInView } from './water.js';
 import { beginCascade, beginShadows, endShadows, initShadows, updateShadows } from './shadows.js';
 import { drawFog, initFog, linkFog, resizeFog } from './fog.js';
 import { drawBloom, drawFinal, drawMotionBlur, drawTaa, initPost, linkPost, resizePost } from './post.js';
@@ -28,10 +30,10 @@ export async function initBoard(canvas, gd, balance, opts) {
   const hide = opts.hide;
   const res = {
     gl, canvas, rw: 0, rh: 0, color: null, depth: null, sceneFbo: null,
-    show: { walls: !opts.proxy && !hide.has('walls'), props: !opts.proxy && !hide.has('props'), grass: !hide.has('grass'), trees: !hide.has('trees'), terrain: !hide.has('terrain'), road: !hide.has('road'), car: !hide.has('car'), sky: !hide.has('sky'), shadow: !hide.has('shadow'), taa: !hide.has('taa'), blur: !hide.has('blur') },
+    show: { water: !hide.has('water'), walls: !opts.proxy && !hide.has('walls'), props: !opts.proxy && !hide.has('props'), grass: !hide.has('grass'), trees: !hide.has('trees'), terrain: !hide.has('terrain'), road: !hide.has('road'), car: !hide.has('car'), sky: !hide.has('sky'), shadow: !hide.has('shadow'), taa: !hide.has('taa'), blur: !hide.has('blur'), fx: !hide.has('fx') },
     frame: createFrame(gl),
-    textures: initTextures(gl), sky: initSky(gl), terrain: terrain.init(gl, gd, balance), road: road.init(gl, gd, balance),
-    car: car.init(gl), foliage: foliage.init(gl), grass: grass.init(gl, gd, balance), trees: trees.init(gl, gd, balance), walls: walls.init(gl, gd, balance), props: props.init(gl, gd, balance), wires: wires.init(gl, gd, balance), proxy: opts.proxy ? proxy.init(gl) : null, shadows: initShadows(gl, balance), fog: initFog(gl), post: initPost(gl),
+    water: initWater(), textures: initTextures(gl), sky: initSky(gl), terrain: terrain.init(gl, gd, balance), road: road.init(gl, gd, balance),
+    car: car.init(gl), foliage: foliage.init(gl), grass: grass.init(gl, gd, balance), trees: trees.init(gl, gd, balance), walls: walls.init(gl, gd, balance), props: props.init(gl, gd, balance), wires: wires.init(gl, gd, balance), fx: fx.init(gl, balance), proxy: opts.proxy ? proxy.init(gl) : null, shadows: initShadows(gl, balance), fog: initFog(gl), post: initPost(gl),
     perf: createPerf(gl, opts.perf),
   };
   await finishPrograms(gl);
@@ -43,6 +45,7 @@ export async function initBoard(canvas, gd, balance, opts) {
   walls.link(gl, res.walls);
   linkFog(gl, res.fog, balance);
   linkPost(gl, res.post);
+  fx.link(gl, res.fx, balance);
   generateTextures(gl, res.textures);
   foliage.generate(gl, res.foliage);
   trees.prepare(gl, res.trees, res.foliage);
@@ -69,6 +72,8 @@ export function resizeBoard(res, cssW, cssH, dpr, renderScale) {
   res.sceneFbo = createFramebuffer(gl, [res.color], res.depth);
   resizeFog(gl, res.fog, w, h);
   resizePost(gl, res.post, w, h);
+  fx.resize(gl, res.fx, res.post.blurred);
+  resizeWater(gl, res.water, w, h);
   res.frame.reset = true;
 }
 
@@ -91,7 +96,23 @@ function scenePass(res, gd, balance) {
   if (show.props) props.draw(gl, res.props, gd, balance, PASS_MAIN, 0);
   if (show.trees) trees.draw(gl, res.trees, gd, balance, PASS_MAIN, 0, res.foliage);
   if (show.grass) grass.draw(gl, res.grass, gd, balance, PASS_MAIN, res.foliage);
-  if (show.terrain) terrain.draw(gl, res.terrain, gd, balance, PASS_MAIN);
+  if (show.terrain) {
+    bindReflection(gl, res.water);
+    terrain.draw(gl, res.terrain, gd, balance, PASS_MAIN);
+  }
+}
+
+// What the lakes mirror. The mirror is cleared even when no water shows, so that a lake coming
+// into view never reads a stale picture.
+function reflectPass(res, gd, balance) {
+  const gl = res.gl;
+  beginReflection(gl, res.water, res.frame);
+  if (res.show.water && waterInView(res.water, gd, balance, res.frame.viewProjNJ)) {
+    if (res.show.car) car.draw(gl, res.car, gd, balance, PASS_REFLECT);
+    if (res.show.trees) trees.draw(gl, res.trees, gd, balance, PASS_REFLECT, 0, res.foliage);
+    if (res.show.terrain) terrain.draw(gl, res.terrain, gd, balance, PASS_REFLECT);
+  }
+  endReflection(gl);
 }
 
 function shadowPass(res, gd, balance) {
@@ -144,6 +165,10 @@ export function renderBoard(res, gd, balance, dt) {
   shadowPass(res, gd, balance);
   endPass(gl, perf);
 
+  beginPass(gl, perf, P.reflect);
+  reflectPass(res, gd, balance);
+  endPass(gl, perf);
+
   beginPass(gl, perf, P.scene);
   scenePass(res, gd, balance);
   endPass(gl, perf);
@@ -166,11 +191,15 @@ export function renderBoard(res, gd, balance, dt) {
   if (res.show.taa) img = drawTaa(gl, res.post, img, res.depth, balance, fr.reset);
   endPass(gl, perf);
 
+  // the effects draw over the blurred image, never into the history: with the blur off (or nothing
+  // moving) it is a plain copy
   beginPass(gl, perf, P.motion);
-  if (res.show.blur) img = drawMotionBlur(gl, res.post, img, res.depth, balance, fr.reset ? 0 : dt);
+  img = drawMotionBlur(gl, res.post, img, res.depth, balance, fr.reset || !res.show.blur ? 0 : dt);
   endPass(gl, perf);
 
-  // transparents (spray, rain, bolt) will draw here, over the blurred image
+  beginPass(gl, perf, P.fx);
+  if (res.show.fx) fx.draw(gl, res.fx, gd, balance, res.depth, res.rw, res.rh);
+  endPass(gl, perf);
 
   beginPass(gl, perf, P.bloom);
   drawBloom(gl, res.post, img);

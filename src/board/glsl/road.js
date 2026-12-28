@@ -72,6 +72,18 @@ vec2 ripples(vec2 p, float t) {
   return sum;
 }
 
+// The column a lamp stands as in wet road: how nearly the mirrored view ray passes through it, held
+// loosely up and down (the water's ripples draw it out) and tightly across.
+float lampColumn(vec3 lamp, vec3 P, vec3 R) {
+  vec3 t = lamp - P;
+  vec2 rh = R.xz / max(length(R.xz), 1e-4);
+  float along = dot(t.xz, rh);
+  if (along <= 0.3) return 0.0;
+  float across = t.x * rh.y - t.z * rh.x;
+  float rise = t.y / along - R.y / max(length(R.xz), 1e-4);
+  return exp(-across * across / 0.012 - rise * rise / 0.009);
+}
+
 void main() {
   float lat = vRoad.x, s = vRoad.y, al = abs(lat);
   vec3 P = vWorld;
@@ -90,7 +102,7 @@ void main() {
   vec4 tar = texture(uMatAlbedo, vec3(P.xz / 2.0, 3.0));
   vec4 soil = texture(uMatAlbedo, vec3(P.xz / 3.0, 2.0));
   vec3 grav = texture(uMatAlbedo, vec3(P.xz / 2.0 + 0.5, 4.0)).rgb;
-  float dirt = vSurf.z * (1.0 - bridge * 0.7);
+  float dirt = mix(vSurf.z, max(vSurf.z, 0.9), uGround.y) * (1.0 - bridge * 0.7);
 
   float verge = smoothstep(edge - 0.5, edge + 0.05, al);
   float centre = exp(-lat * lat / 0.1);
@@ -100,6 +112,8 @@ void main() {
   mud = sat(mud);
   vec3 alb = mix(tar.rgb * 1.45, soil.rgb * 0.9, mud);
   alb = mix(alb, grav * 0.7, verge * 0.75);
+  // an unsealed stretch is pale stone and clay rather than black mud
+  alb = mix(alb, mix(vec3(0.17, 0.135, 0.095), grav, 0.3), smoothstep(0.62, 0.86, dirt) * 0.55 * (1.0 - verge));
   // long streaks in the direction of travel
   float streak = texture(uNoise2D, vec2(lat / 2.2, s / 96.0)).g;
   float fine = texture(uNoise2D, vec2(lat / 0.9, s / 48.0)).r;
@@ -108,7 +122,11 @@ void main() {
   float rx = (al - 0.82 - wander) / 0.2;
   float rut = exp(-rx * rx) * (0.45 + 0.75 * smoothstep(0.3, 0.7, texture(uNoise2D, vec2(lat / 5.0 + 0.63, s / 24.0)).r));
   float groove = exp(-pow((lat - 0.72 - wander) / 0.055, 2.0));
-  alb *= 1.0 - rut * 0.4 - groove * dirt * 0.4;
+  alb *= 1.0 - rut * 0.5 - groove * dirt * 0.4;
+  // loose stones thrown to the crown and the edges
+  float stone = (1.0 - smoothstep(0.1, 0.22, texture(uNoise2D, rd / 1.15).b))
+    * step(0.52, texture(uNoise2D, rd / 3.7 + 0.19).g) * sat(verge + centre * 0.8 + mud * 0.8) * (1.0 - bridge);
+  alb = mix(alb, vec3(0.2, 0.18, 0.15), stone * 0.65);
   // the loose crown between the wheels is paler than the polished tracks
   alb *= 1.0 + exp(-lat * lat / 0.18) * 0.22 * (1.0 - mud);
   // long wandering cracks, mostly along the road, and a few across it
@@ -127,6 +145,8 @@ void main() {
   // water collects in the low noise, the wheel tracks and the holes
   float low = texture(uNoise2D, vec2(lat / 9.0, s / 32.0)).r;
   float level = low + rut * 0.17 + hole * 0.2 + crack * 0.06 + (n1.g - 0.5) * 0.16 - verge * 0.15;
+  // long pools that lie along the ruts
+  level += rut * (texture(uNoise2D, vec2(lat / 3.0, s / 18.0)).g - 0.45) * 0.4 - stone * 0.1;
   float thr = 0.94 - vSurf.y * wet * 0.42;
   float puddle = smoothstep(thr, thr + 0.02, level) * (1.0 - smoothstep(edge - 0.3, edge, al));
   // the tracks stay dark and glossy long after the rest has drained
@@ -138,10 +158,12 @@ void main() {
   // a muddy road is churned into clods
   float churn = sat((dirt - 0.55) * 3.2) * (1.0 - bridge);
   float clod = texture(uNoise2D, rd / 1.9).g;
-  alb *= mix(1.0, 0.3 + 1.2 * clod, churn * 0.8) * (1.0 - churn * 0.2);
+  alb *= mix(1.0, 0.45 + 0.95 * clod, churn * 0.7) * (1.0 - churn * 0.18);
 
   float rough = mix(0.82, 0.5, wet) + (1.0 - gloss) * wet * 0.18 - rut * wet * 0.24 - patched * 0.05 + mud * 0.05 + (tar.a - 0.5) * 0.25;
   rough = mix(rough, 0.2, damp * wet);
+  // wet clods and stones each catch their own point of light
+  rough -= wet * (mud * 0.1 * smoothstep(0.52, 0.68, clod) + stone * 0.18);
   alb *= mix(1.0, 0.56, wet * (1.0 - verge * 0.5));
   alb *= mix(1.0, 0.55, damp * wet);
 
@@ -163,7 +185,7 @@ void main() {
   vec3 N = up + vec3(tn.x, 0.0, tn.y) * 0.8 + right * rutSlope;
   N += right * ((n1.r - 0.5) * 0.14 * dirt + crack * (cr - 0.5) * 6.0);
   N += (right * (texture(uNoise2D, (rd + vec2(0.09, 0.0)) / 1.9).g - clod) + normalize(vT) * (texture(uNoise2D, (rd + vec2(0.0, 0.09)) / 1.9).g - clod))
-    * (-6.0 * churn * (1.0 - smoothstep(25.0, 60.0, distance(P, uCamPos.xyz))));
+    * (-3.6 * churn * (1.0 - smoothstep(25.0, 60.0, distance(P, uCamPos.xyz))));
   if (puddle > 0.0) {
     vec3 flatN = up;
     if (uWeather.x > 0.01 && dist < 60.0) {
@@ -180,6 +202,11 @@ void main() {
   alb = mix(alb, vec3(0.23, 0.2, 0.155) * mix(1.0, 0.8, wet), pale * 0.8);
   rough = mix(rough, 0.85, pale);
   float ao = mix(nt.a, ns.a, mud) * (1.0 - hole * 0.3);
+  // the lamps rake the road: gravel stands out bright in the beam, and the red behind the car lies in
+  // broken patches on the wet
+  float grit = texture(uNoise2D, rd / 2.6).g * 0.6 + texture(uNoise2D, vec2(lat / 1.3, s / 9.0)).r * 0.4;
+  gHeadK = mix(1.0, sat((grit - 0.5) * 1.8 + 0.5) * 0.9 + stone * 0.8 + 0.55, 1.0 - puddle) * (1.0 - rut * 0.35);
+  gTailK = 0.25 + 1.1 * smoothstep(0.38, 0.72, grit + (n1.r - 0.5) * 0.6) * (1.0 - puddle * 0.5);
   vec3 col = shadeSurface(alb, N, clamp(rough, 0.035, 1.0), 0.0, mix(ao, 1.0, puddle), 0.0, P);
   // the film of water mirrors the sky more than plain fresnel would: it is what reads as wet
   float film = max(damp * wet * 0.11, puddle * 0.2) * (1.0 - mud * 0.6 * (1.0 - puddle)) * (1.0 - pale * 0.6);
@@ -188,6 +215,29 @@ void main() {
     R.y = max(R.y, 0.02);
     col += textureLod(uSkyEnv, equirectUV(normalize(R)), rough * 7.0).rgb * film * gCarAO;
   }
-  outColor = vec4(col, 1.0);
+  // drops bursting on the road
+  if (uDrift2.z > 0.02 && dist < 40.0) {
+    vec2 c = P.xz * 6.0, id = mod(floor(c), 512.0);
+    float tick = mod(floor(uCamPos.w * 14.0), 64.0);
+    if (hash12(id + tick * 13.1) > 1.0 - 0.045 * uDrift2.z) {
+      vec2 o = vec2(hash12(id + 3.1 + tick), hash12(id + 9.4 + tick)) * 0.6 + 0.2;
+      float speck = smoothstep(0.22, 0.02, length(fract(c) - o)) * (1.0 - smoothstep(18.0, 40.0, dist));
+      col += (skyAmbient(up) * 0.45 + vec3(0.5, 0.6, 0.85) * uWeather.w * 0.5) * speck;
+    }
+  }
+  // how much of a mirror the water here is: the composite traces what stands in it (alpha 1: none)
+  vec3 V = normalize(uCamPos.xyz - P);
+  float fres = 0.04 + 0.96 * pow(1.0 - sat(dot(N, V)), 5.0);
+  float water = max(puddle, wet * (damp * 0.45 + gloss * 0.2 + 0.08) * (1.0 - verge));
+  float mirror = water * (fres + 0.1 + puddle * 0.15) * (1.0 - mud * 0.5 * (1.0 - puddle)) * (1.0 - pale);
+  if (uTailL.w > 0.0 && wet > 0.35 && dot(uTailL.xyz - P, uTailL.xyz - P) < 120.0) {
+    // two broken red columns under the tail lamps
+    float brk = texture(uNoise2D, vec2(lat / 0.6, s / 1.1)).g + texture(uNoise2D, rd / 0.7).r - 1.0;
+    vec3 R = reflect(-V, normalize(up + vec3(brk, 0.0, -brk) * 0.05));
+    float k = lampColumn(uTailL.xyz, P, R) + lampColumn(uTailR.xyz, P, R);
+    col += vec3(1.0, 0.025, 0.012) * (k * min(uTailL.w, 1.2) * smoothstep(0.35, 0.8, wet) * (0.3 + 0.7 * max(water, gloss * 0.6))
+      * sat(0.55 + brk * 2.2) * (1.0 - mud * 0.6) * mix(0.08, 0.55, sat(uWeather.x * 2.0)));
+  }
+  outColor = vec4(col, 1.0 - 0.5 * clamp(mirror, 0.0, 0.9));
 }
 `);

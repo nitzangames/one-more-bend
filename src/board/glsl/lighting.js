@@ -11,7 +11,7 @@ float cloudShadow(vec3 p) {
   float cover = uSunColor.w;
   if (cover <= 0.0) return 1.0;
   vec2 q = p.xz - uSunDir.xz / max(uSunDir.y, 0.2) * p.y;
-  q += uCamPos.w * uWeather.z * vec2(9.0, 4.0);
+  q += uDrift2.y * vec2(9.0, 4.0);
   float n = textureLod(uNoise2D, q / 1536.0, 0.0).r * 0.62 + textureLod(uNoise2D, q.yx / 768.0 + 0.37, 0.0).g * 0.38;
   float th = 0.5 + (cover - 0.5) * 0.36;
   float lit = smoothstep(th - 0.045, th + 0.075, n);
@@ -115,6 +115,9 @@ vec3 tailLamp(vec4 lamp, vec3 P, vec3 N, vec3 V, vec3 diffuse, float rough, vec3
   return (diffuse + ggx(N, V, L, max(rough, 0.32), f0) * 0.4) * rad * max(dot(N, L), 0.08);
 }
 
+// a surface may break up the lamps that rake it: gravel catching the headlights, wet ruts the tail lamps
+float gHeadK = 1.0, gTailK = 1.0;
+
 vec3 shadeSurface(vec3 albedo, vec3 N, float rough, float metal, float ao, float translucency, vec3 P) {
   vec3 V = normalize(uCamPos.xyz - P);
   vec3 L = uSunDir.xyz;
@@ -144,8 +147,14 @@ vec3 shadeSurface(vec3 albedo, vec3 N, float rough, float metal, float ao, float
   float horizon = sat(1.0 + 1.6 * R.y);
   col += textureLod(uSkyEnv, equirectUV(R), rough * 8.0).rgb * fr * horizon * ao * (1.0 - rough * 0.65);
 
-  if (uHeadL.w > 0.0) col += headLamp(uHeadL, P, N, V, diffuse, rough, f0) + headLamp(uHeadR, P, N, V, diffuse, rough, f0);
-  if (uTailL.w > 0.0) col += tailLamp(uTailL, P, N, V, diffuse, rough, f0) + tailLamp(uTailR, P, N, V, diffuse, rough, f0);
+  if (uHeadL.w > 0.0) col += (headLamp(uHeadL, P, N, V, diffuse, rough, f0) + headLamp(uHeadR, P, N, V, diffuse, rough, f0)) * gHeadK;
+  if (uTailL.w > 0.0) col += (tailLamp(uTailL, P, N, V, diffuse, rough, f0) + tailLamp(uTailR, P, N, V, diffuse, rough, f0)) * gTailK;
+  if (uFlame.w > 0.0) {
+    // the exhaust flame lights the road and the tail of the car
+    vec3 to = uFlame.xyz - P;
+    float d2 = dot(to, to);
+    if (d2 < 40.0) col += diffuse * vec3(1.0, 0.42, 0.1) * (uFlame.w * 7.0 / (d2 + 0.5)) * max(dot(N, to * inversesqrt(d2)), 0.12);
+  }
 
   if (uWeather.w > 0.0) {
     float k = max(dot(N, vec3(0.3, 0.75, -0.59)), 0.0);

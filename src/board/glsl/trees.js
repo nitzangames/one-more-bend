@@ -59,7 +59,7 @@ void main() {
   P.y -= dot(wind, wind) * sway * 0.03;
   float t = uCamPos.w;
   if (aData.x > 1.5) {
-    float f = sin(t * (5.0 + 3.0 * uWeather.z) + aData.w * 37.0 + dot(local, vec3(2.1, 1.3, 1.7)));
+    float f = sin(uDrift2.x + aData.w * 37.0 + dot(local, vec3(2.1, 1.3, 1.7)));
     P += vec3(0.6, 0.5, 0.4) * (f * 0.045 * (0.25 + uWeather.z) * sway);
   } else {
     P.xz += wind * sin(t * 1.7 + aData.w * 6.28) * sway * 0.03;
@@ -88,6 +88,7 @@ flat in vec2 vKind;
 out vec4 outColor;
 
 void main() {
+  if (uPassInfo.x > 1.5 && vWorld.y < uPassInfo.z) discard; // under water, in the mirror
   crossFade(vFade);
   vec3 N = normalize(vN);
   vec3 albedo;

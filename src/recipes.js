@@ -91,6 +91,8 @@ export const recipes = [
       [90, 480, 40, 0.8, MIX_BROADLEAF, 0.8], [-150, 232, 36, 0.85, MIX_MIXED, 0.8], [-70, 262, 30, 0.8, MIX_BROADLEAF, 0.7],
       [-20, 33, 5, 0.85, MIX_SCRUB, 0.42], [-21, 34, 5, 0.85, MIX_SCRUB, 0.42],
       [-22, 35, 5, 0.85, MIX_SCRUB, 0.42],
+      // woods on the far shore for the lake to mirror
+      [-30, 350, 20, 0.95, MIX_CONIFER, 0.8], [10, 426, 22, 0.95, MIX_CONIFER, 0.85],
     ],
     trees: [
       [-242.1, 554.9, SPRUCE, 0.52], [-230.2, 556.5, SPRUCE, 0.52], [-223.8, 556, SPRUCE, 0.51],

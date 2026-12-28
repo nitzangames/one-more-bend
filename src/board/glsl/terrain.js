@@ -36,17 +36,107 @@ void main() {
   float road = textureLod(uMaskNear, xz / 3072.0, 0.0).r * 40.0;
   h -= (1.0 - smoothstep(3.2, 3.8 + c * 1.4, road)) * min(0.07 * c + 0.03, 0.7) * (1.0 - farBlend(xz));
   vDepth = h;
-  // until water has its own pass, lakes are the terrain flattened at level zero
-  vWorld = vec3(xz.x, max(h, 0.0), xz.y);
+  // lakes are the terrain flattened at level zero; the mirror keeps the true banks, or the water
+  // line would leave a gap under them
+  vWorld = vec3(xz.x, uPassInfo.x > 1.5 ? h : max(h, 0.0), xz.y);
   gl_Position = uPassViewProj * vec4(vWorld, 1.0);
 }
 `);
+
+// Lakes and streams: a dark body under a mirror of the far bank and the sky. Patches of wind ripple
+// break the image up; between them it lies in calm streaks.
+const WATER = `
+uniform sampler2D uTex0; // planar reflection, a = something is mirrored here
+uniform sampler2D uTex1; // its depth
+
+vec3 waterColour(vec3 P, vec3 V, float dist, float viewDist) {
+  vec2 move = vec2(0.86, 0.5) * (uDrift.z * 0.12);
+  // wind patches stretched across the wind, with glassy streaks left between them
+  float broad = texture(uNoise2D, vec2(P.x + P.z * 0.4, (P.z - P.x * 0.4) * 2.6) / 384.0 + move / 768.0).r;
+  float fine = texture(uNoise2D, P.zx / 96.0 + 0.3).g;
+  float rippled = smoothstep(0.4, 0.62, broad + (fine - 0.5) * 0.35);
+  float amp = mix(0.02, 0.12, rippled) * (0.45 + uWeather.z);
+  vec2 g = texture(uNoise2D, (P.xz + move * 4.0) / 12.0).rg - 0.5
+    + (texture(uNoise2D, (P.zx - move * 6.0) / 3.0).rg - 0.5) * 0.7;
+  // trains of small wind waves, crossing: what the eye picks out as ripple from a distance
+  float t = uDrift.z * 0.9;
+  vec2 warp = texture(uNoise2D, P.xz / 24.0).rg * 14.0;
+  float w1 = sin(dot(P.xz, vec2(1.9, 0.9)) + g.x * 9.0 + warp.x - t), w2 = sin(dot(P.xz, vec2(1.1, 2.6)) + g.y * 9.0 + warp.y - t * 1.4);
+  float wave = (w1 + w2 * 0.7) * (1.0 - smoothstep(120.0, 420.0, dist)) * (0.25 + 0.75 * rippled);
+  g += vec2(0.09, 0.13) * wave;
+  if (uDrift2.z > 0.05 && dist < 90.0) g += (texture(uNoise2D, P.xz / 1.5 + vec2(uCamPos.w * 0.7)).rg - 0.5) * uDrift2.z;
+  vec3 N = normalize(vec3(g.x * amp * 3.0, 1.0, g.y * amp * 3.0));
+  float nv = max(dot(N, V), 0.0);
+  // the video's lakes mirror far more than still water seen from this height would, and under a
+  // misty dawn they are nearly all pale mirror
+  float pale = sat(uMist.x * 70.0);
+  float F = mix(0.02 + 0.98 * pow(1.0 - nv, 5.0), 1.0, 0.22 + 0.32 * pale);
+  vec3 R = reflect(-V, N);
+  R.y = abs(R.y) + 0.004;
+  R = normalize(R);
+  // a tilted wave moves the image mostly up and down the screen
+  float near = 1.0 / (1.0 + dist * 0.0025);
+  vec2 uv = gl_FragCoord.xy * uScreen.zw + vec2(g.x * 0.14, g.y * 0.85) * amp * near
+    + vec2(0.0, (ignFrame(gl_FragCoord.xy) - 0.5) * amp * 0.2 * near);
+  vec3 refl = textureLod(uSkyEnv, equirectUV(R), rippled * 1.5).rgb;
+  vec4 pl = textureLod(uTex0, uv, 0.0);
+  // the ragged water line runs a little up the land, where the mirror looks from under the ground
+  // and finds nothing: take the bank from just below
+  if (pl.a < 0.5) {
+    vec2 low = uv - vec2(0.0, 0.012);
+    vec4 under = textureLod(uTex0, low, 0.0);
+    if (under.a > 0.5) { pl = under; uv = low; }
+  }
+  if (pl.a > 0.01) {
+    // what is mirrored stands further off than the water: the extra way adds its haze
+    float beyond = max(viewZ(textureLod(uTex1, uv, 0.0).r) - viewDist, 0.0);
+    refl = mix(refl, mix(airColor(R), pl.rgb / pl.a, airClear(R, beyond)), pl.a);
+  }
+  // waves lean towards the eye and catch sky from well above what a flat mirror would show
+  refl = mix(refl, textureLod(uSkyEnv, equirectUV(normalize(vec3(R.x, 0.55, R.z))), 2.0).rgb, (0.02 + rippled * 0.11 + max(wave, 0.0) * 0.07) * (1.0 - pale * 0.8));
+  // the mist that lies over the water is mirrored in it too
+  refl = mix(refl, textureLod(uSkyEnv, equirectUV(normalize(vec3(R.x, 0.12, R.z))), 3.0).rgb, pale * 0.2);
+  vec3 body = vec3(0.006, 0.011, 0.01) * skyAmbient(vec3(0.0, 1.0, 0.0)) * 6.0;
+  // the near face of each wave turns away from the sky
+  vec3 col = mix(body, refl, F) * mix(1.0, 0.9, rippled) * (1.0 + wave * 0.1);
+  float sun = shadowFactor(P, N) * cloudShadow(P);
+  col += ggx(N, V, uSunDir.xyz, 0.12 + rippled * 0.12, vec3(0.02)) * uSunColor.rgb * (uSunDir.w * sun * sat(uSunDir.y));
+  return col;
+}
+`;
 
 export const TERRAIN_SHADOW_FS = fragment(`
 void main() {}
 `);
 
-export const TERRAIN_FS = fragment(LIGHTING + HEIGHT + GROWTH + `
+// The land as the water mirrors it: half resolution and broken by ripples, so only its broad colour.
+export const TERRAIN_REFLECT_FS = fragment(LIGHTING + HEIGHT + `
+in vec3 vWorld;
+in float vDepth;
+out vec4 outColor;
+void main() {
+  if (vDepth < uPassInfo.z) discard;
+  vec3 P = vWorld;
+  float dist = distance(P, uCamPos.xyz), fk = farBlend(P.xz);
+  float e = max(3.0, dist * 0.006);
+  vec3 N = normalize(vec3(
+    terrainHeight(P.xz - vec2(e, 0.0)) - terrainHeight(P.xz + vec2(e, 0.0)), 2.0 * e,
+    terrainHeight(P.xz - vec2(0.0, e)) - terrainHeight(P.xz + vec2(0.0, e))));
+  vec4 mk = textureLod(uMaskNear, P.xz / 3072.0, 0.0);
+  vec4 n2 = texture(uNoise2D, P.xz / 384.0);
+  vec4 n3 = texture(uNoise2D, P.zx / 1536.0 + 0.61);
+  float farWood = smoothstep(0.48, 0.56, n3.r * 0.55 + n2.g * 0.45);
+  float wood = smoothstep(0.08, 0.65, mix(mk.b, farWood, fk));
+  float dry = sat(mix(mk.g, 0.5, fk) + uGround.x * 0.5);
+  vec3 alb = mix(vec3(0.05, 0.078, 0.022), vec3(0.12, 0.095, 0.032), smoothstep(0.4, 0.95, dry)) * (0.7 + 0.6 * n2.r);
+  alb = mix(alb, vec3(0.022, 0.036, 0.018), wood);
+  // the shore darkens into the water
+  alb *= mix(0.45, 1.0, smoothstep(0.05, 0.9, vDepth));
+  outColor = vec4(shadeSurface(alb, N, 0.95, 0.0, 1.0, 0.0, P), 1.0);
+}
+`);
+
+export const TERRAIN_FS = fragment(LIGHTING + HEIGHT + GROWTH + WATER + `
 uniform sampler2DArray uMatAlbedo;
 uniform sampler2DArray uMatNormal;
 in vec3 vWorld;
@@ -152,6 +242,9 @@ void main() {
   float shore = 1.0 - smoothstep(0.12, 0.6, vDepth + (n0.r - 0.5) * 0.5);
   vec3 pebble = mat(P.xz / 2.0 + 0.5, 4.0);
   alb = mix(alb, pebble * vec3(0.48, 0.43, 0.36), shore);
+  // the stones just above the water line are dark and wet
+  float lapped = 1.0 - smoothstep(0.02, 0.28, vDepth + (n1.g - 0.5) * 0.2);
+  alb *= 1.0 - lapped * 0.55;
 
   float detail = 1.0 - smoothstep(30.0, 160.0, dist);
   vec4 nm = texture(uMatNormal, vec3(golden > 0.5 ? P.xz / 4.0 + 0.57 : uv, golden > 0.5 ? 1.0 : 0.0));
@@ -168,22 +261,12 @@ void main() {
   float ao = mix(1.0, nm.a * (0.55 + 0.45 * sat(turf.a * 1.6)), detail * 0.85) * mix(1.0, 0.8 + 0.2 * dome, wood);
   ao *= 1.0 - 0.25 * rush;
   float trans = grassy * (0.35 + 0.65 * golden) * 0.45 * (0.5 + n0.r);
-  float rough = mix(0.95, 0.6, wet * max(verge, shore));
+  float rough = mix(mix(0.95, 0.6, wet * max(verge, shore)), 0.3, lapped);
 
-  // water (flat, rippled, mirroring the sky)
   // ragged banks: the noise only matters where the land is already at the water line
   float water = 1.0 - smoothstep(-0.12, 0.02, vDepth + (n2.r - 0.5) * 1.1 + (n1.g - 0.5) * 0.35);
-  vec4 w0 = texture(uNoise2D, P.xz / 24.0 + uCamPos.w * vec2(0.012, 0.005));
-  vec4 w1 = texture(uNoise2D, P.zx / 6.0 - uCamPos.w * vec2(0.02, 0.035));
-  if (water > 0.0) {
-    float amp = (0.02 + 0.05 * uWeather.z) / (1.0 + dist * 0.004);
-    vec3 Nw = normalize(vec3((w0.g - 0.5) * amp + (w1.g - 0.5) * amp, 1.0, (w0.r - 0.5) * amp + (w1.r - 0.5) * amp * 0.7));
-    N = normalize(mix(N, Nw, water));
-    alb = mix(alb, vec3(0.006, 0.01, 0.009), water);
-    rough = mix(rough, 0.07, water);
-    ao = mix(ao, 1.0, water);
-    trans *= 1.0 - water;
-  }
-  outColor = vec4(shadeSurface(alb, N, rough, 0.0, ao, trans, P), 1.0);
+  vec3 col = water < 1.0 ? shadeSurface(alb, normalize(N), rough, 0.0, ao, trans, P) : vec3(0.0);
+  if (water > 0.0) col = mix(col, waterColour(P, normalize(uCamPos.xyz - P), dist, dot(P - uCamPos.xyz, uCamFwd.xyz)), water);
+  outColor = vec4(col, 1.0);
 }
 `);

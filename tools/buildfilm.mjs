@@ -201,7 +201,7 @@ function motion(rows) {
 // brought to the road's where they differ by more than the slack, then it is slid along the ray from the
 // camera through its middle (same place on screen, size within SLIDE) until the wheels touch. Where
 // that ray runs along the road a slide cannot do it, and the rest is a straight lift or drop.
-const SLIDE = 0.027, PITCH_SLACK = 0.6, ROLL_SLACK = 0.6, MIDDLE = 0.69, SOFT = 0.4;
+const SLIDE = 0.025, PITCH_SLACK = 0.6, ROLL_SLACK = 0.6, MIDDLE = 0.69, SOFT = 0.4;
 // per angle: row column, distance between the wheel pairs, slack, one pair, the other
 const LEVELS = [[11, 2.5, PITCH_SLACK, [0, 1], [2, 3]], [12, 1.52, ROLL_SLACK, [0, 2], [1, 3]]];
 const gaps = new Float64Array(4);

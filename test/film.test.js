@@ -1,6 +1,7 @@
 // The film: frame bookkeeping, fit against the video, deterministic seeking and playback over cuts.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { balance } from '../src/balance.js';
 import * as E from '../src/enums.js';
 import { filmSeek, startFilm, tick } from '../src/logic/logic.js';
@@ -210,7 +211,7 @@ test('playback holds the frame counter while a cut bakes, then carries on in the
   assert.equal(gd.autopilot, 1);
 });
 
-test('every wheel of the film car stands on the road in all 419 frames', (t) => {
+test('every wheel of the film car stands on the road in all 419 frames, at its size in the video', (t) => {
   const gap = new Float64Array(4), deg = 180 / Math.PI;
   let frames = 0;
   film.shots.forEach((shot, i) => {
@@ -226,6 +227,17 @@ test('every wheel of the film car stands on the road in all 419 frames', (t) => 
     t.diagnostic(`shot ${i + 1}: wheels within ${worst.toFixed(3)} m, car within ${tilt.toFixed(2)} deg of the road`);
     assert.ok(worst <= 0.05, `shot ${i + 1}: a wheel ${worst.toFixed(3)} m off the road`);
     assert.ok(tilt <= 1.5, `shot ${i + 1}: car ${tilt.toFixed(2)} deg off the road`);
+    // the car was slid along the camera's ray to get there: its size on screen is all that may change
+    const solve = JSON.parse(fs.readFileSync(new URL(`../docs/analysis/solve_shot${i + 1}.json`, import.meta.url)));
+    const measured = solve.frames.filter((row) => !shot.duplicates.includes(row.f));
+    const far = (cam, car) => Math.hypot(car[0] - cam[0], car[1] + 0.69 - cam[1], car[2] - cam[2]);
+    let size = 0;
+    measured.forEach((row, n) => {
+      const p = shot.keys.subarray(n * KEY_STRIDE, (n + 1) * KEY_STRIDE);
+      size = Math.max(size, Math.abs(far(p, row.car) / far(p, p.subarray(7, 10)) - 1));
+    });
+    assert.equal(measured.length, shot.keys.length / KEY_STRIDE);
+    assert.ok(size < 0.03, `shot ${i + 1}: car size off by ${(size * 100).toFixed(1)}%`);
   });
   assert.equal(frames, film.frames);
 });

@@ -13,7 +13,7 @@ import { trackQueryFull } from './road.js';
 import { bakeItems, bakeSome, placeRoad, tickStream } from './stream.js';
 import { locateCar, spinWheels } from './car.js';
 import { setDrift, setSunPatch } from './mood.js';
-import { addRidge } from './place.js';
+import { addRidge, addShotVeg } from './place.js';
 import { resetParticles, tickParticles } from './particles.js';
 import { flapBirds } from './birds.js';
 
@@ -102,6 +102,7 @@ export function setupShot(gd, balance, index) {
     addRidge(gd, balance, ox + c * x0 + n * z0, oz + n * x0 - c * z0, h0 + lift,
       ox + c * x1 + n * z1, oz + n * x1 - c * z1, h1 + lift, width);
   }
+  addShotVeg(gd, balance, shot, ox, oz, c, n);
   gd.cutCount++;
   setMood(gd, balance, shot);
   setBolt(gd, shot);

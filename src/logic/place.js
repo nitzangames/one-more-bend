@@ -152,6 +152,21 @@ function addVeg(gd, balance, kind, x, z, r, density, type, key) {
   markNear(gd, x - r * BLOB_REACH, z - r * BLOB_REACH, x + r * BLOB_REACH, z + r * BLOB_REACH);
 }
 
+// Woods and single trees that only one film camera looks at: blobs as a recipe's, [x, z, radius,
+// density, mix, size], and trees [x, z, species, size], in the frame at (ox, oz) with heading cos c, sin n.
+export function addShotVeg(gd, balance, shot, ox, oz, c, n) {
+  const blobs = shot.blobs, trees = shot.trees;
+  for (let k = 0; blobs && k < blobs.length; k++) {
+    const a = blobs[k];
+    gd.vegScale[gd.vegHead & (balance.features.vegCap - 1)] = a[5];
+    addVeg(gd, balance, VEG_BLOB, ox + c * a[0] + n * a[1], oz + n * a[0] - c * a[1], a[2], a[3], a[4], hash3(0x5ce7, 1, k));
+  }
+  for (let k = 0; trees && k < trees.length; k++) {
+    const a = trees[k];
+    addVeg(gd, balance, VEG_TREE, ox + c * a[0] + n * a[1], oz + n * a[0] - c * a[1], 1, a[3], a[2], hash3(0x5ce7, 2, k));
+  }
+}
+
 function placeFeatures(gd, balance, slot, rec) {
   const sign = gd.instMirror[slot] ? -1 : 1, seed = gd.instSeed[slot];
   for (let k = 0; k < rec.hills.length; k++) {

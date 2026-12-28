@@ -74,6 +74,7 @@ export const FEAT_BASIN = 4; // an ellipse that flattens the natural landform to
 export const PAINT_SUN = 0;   // a pool of sun through the clouds
 export const PAINT_SHADE = 1; // a hollow or cloud shadow, darker growth
 export const PAINT_EARTH = 2; // bare soil, worn tracks, rock showing through
+export const PAINT_LUSH = 3;  // fresh green growth that the low sun shines through
 
 export const VEG_BLOB = 0;
 export const VEG_TREE = 1;

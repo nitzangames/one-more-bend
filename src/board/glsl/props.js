@@ -105,7 +105,7 @@ void main() {
     float fade = sat(1.0 - fwidth(s.y) * 1.4);
     float tone = hash21(vec2(floor(x), row));
     float edge = max(smoothstep(0.75, 1.0, fract(s.y)), smoothstep(0.9, 1.0, abs(fract(x) * 2.0 - 1.0)));
-    alb = (slab ? vec3(0.2, 0.19, 0.17) : vec3(0.043, 0.046, 0.053)) * mix(1.0, 0.65 + 0.8 * tone, fade) * (1.0 - 0.55 * edge * fade);
+    alb = (slab ? vec3(0.2, 0.19, 0.17) : vec3(0.036, 0.033, 0.032)) * mix(1.0, 0.65 + 0.8 * tone, fade) * (1.0 - 0.55 * edge * fade);
     alb = mix(alb, vec3(0.05, 0.06, 0.022), smoothstep(0.6, 0.78, nz.r + (fine - 0.5) * 0.3) * (0.25 + uStone.w));
     alb *= 0.7 + 0.65 * nz.g;
     rough = mix(0.72, 0.4, wet);
@@ -119,7 +119,7 @@ void main() {
     alb = (mat == ${M.WOOD} ? vec3(0.052, 0.038, 0.027) : vec3(0.098, 0.087, 0.068)) * clamp(grain, 0.5, 1.6) * (0.75 + 0.5 * nz.g);
     rough = mix(0.88, 0.55, wet);
   } else if (mat == ${M.WHITE}) { alb = vec3(0.55, 0.55, 0.52) * (0.8 + 0.3 * nz.r) ; rough = 0.55; }
-  else if (mat == ${M.RED}) { alb = vec3(0.3, 0.018, 0.012); rough = 0.45; }
+  else if (mat == ${M.RED}) { alb = vec3(0.19, 0.02, 0.014); rough = 0.5; }
   else if (mat == ${M.DARK}) alb = vec3(0.018, 0.017, 0.016);
   else if (mat == ${M.SIGN}) { alb = texture(uTex0, vUv).rgb * 0.8; rough = 0.55; }
   else if (mat == ${M.ROCK}) {

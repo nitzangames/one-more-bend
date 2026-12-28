@@ -107,8 +107,8 @@ export const balance = {
     height: [0, 1.05, 1.35, 0.8, 1.05, 1.0],
     // slightly coarser than 0.17 / 0.22-0.42 so a wall stays near 25 stones per metre
     course: 0.18, stoneMin: 0.24, stoneMax: 0.56, thick: 0.45,
-    // leaning cope stones, set close so that the top line is continuous
-    copeLen: 0.16, copeHeight: 0.34, copeSpacing: 0.2,
+    // leaning cope stones, set close so that the top line is continuous but notched like a saw
+    copeLen: 0.22, copeHeight: 0.36, copeSpacing: 0.27,
     // the bridge parapet: squared masonry under a row of upright blocks
     parapetCourse: 0.17, parapetStone: 0.4,
     merlonHeight: 0.42, merlonSpacing: 0.34, merlonLen: 0.23,

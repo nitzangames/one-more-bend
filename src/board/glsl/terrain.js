@@ -189,7 +189,8 @@ void main() {
   float lit = uSunPatch.w * (1.0 - smoothstep(uSunPatch.z * 0.4, uSunPatch.z * 1.1, length(P.xz - uSunPatch.xy)));
   alb *= mix(vec3(1.0), vec3(1.42, 1.32, 1.0), lit * over * sat((uFlowers.w - 0.82) * 4.5));
   // painted pools of sun warm the growth, hollows darken it to bracken and scrub
-  vec3 paint = paintAt(P.xz);
+  vec4 paint = paintAt(P.xz);
+  alb = mix(alb, vec3(0.11, 0.17, 0.025) * (0.55 + 2.2 * luma(alb)), paint.w * over * 0.75);
   if (max(paint.x, paint.y) > 0.0) {
     vec2 gx = dFdx(P.xz), gy = dFdy(P.xz);
     alb *= mix(vec3(1.0), vec3(1.62, 1.3, 0.74), paint.x);

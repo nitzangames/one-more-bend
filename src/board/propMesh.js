@@ -138,11 +138,13 @@ function dish(mesh) {
 
 function churns(mesh) {
   const churn = (x, z, k) => turned(mesh, x, z, [[0, 0.17 * k], [0.02, 0.185 * k], [0.46 * k, 0.18 * k], [0.57 * k, 0.1 * k], [0.66 * k, 0.095 * k], [0.69 * k, 0.13 * k], [0.73 * k, 0.12 * k], [0.74 * k, 0.01]], 10, M.WHITE);
-  churn(-0.42, 0, 1);
-  churn(0, 0.18, 0.92);
-  turned(mesh, 0.45, -0.05, [[0, 0.22], [0.3, 0.26], [0.62, 0.22], [0.63, 0.01]], 10, M.BLUE);
-  box(mesh, -1.6, 0.4, -0.16, -0.75, 0.47, 0.16, M.LEAD, 0.012);
-  for (const x of [-1.5, -0.85]) box(mesh, x - 0.04, -0.2, -0.13, x + 0.04, 0.4, 0.13, M.LEAD, 0.012);
+  // four on the stand by the door, waiting for the lorry
+  churn(-0.86, 0.02, 1);
+  churn(-0.36, -0.03, 0.96);
+  churn(0.14, 0.05, 1);
+  churn(0.72, -0.02, 1.06);
+  box(mesh, -1.9, 0.4, -0.16, -1.25, 0.47, 0.16, M.LEAD, 0.012);
+  for (const x of [-1.8, -1.35]) box(mesh, x - 0.04, -0.2, -0.13, x + 0.04, 0.4, 0.13, M.LEAD, 0.012);
 }
 
 function jetty(mesh) {

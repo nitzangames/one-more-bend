@@ -196,6 +196,15 @@ void main() {
   bool seed = fract(r.z * 17.13) < g.seed * 0.3 && h > 0.2;
   // and here and there one stem stands clear of the sward, its head against the sky
   if (seed) h *= fract(r.x * 29.7) < 0.09 * g.gold ? 2.3 : 1.4;
+  // tall straw along the foot of a wall, where the sward is dry
+  float foot = smoothstep(0.03, 0.4, vm.y) * smoothstep(0.42, 0.68, mk.g + uVeg.y);
+  // in clumps: some tufts hold several such stems, most hold none
+  bool stem = fract(r.x * 53.1 + ht.z) < 0.22 * foot * smoothstep(0.55, 0.95, fract(ht.y * 7.7 + ht.z));
+  if (stem) {
+    seed = true;
+    float tall = fract(r.y * 31.7);
+    h = max(h, 0.4 + 0.45 * ht.z + 0.55 * tall * tall);
+  }
   h *= alive * carClear(vec3(root.x, y, root.y));
   if (h < 0.015) DEAD
 
@@ -227,9 +236,12 @@ void main() {
   vec3 tip = (straw ? g.straw : g.tip) * (0.64 + 0.55 * ht.y) * mix(vec3(1.0), vec3(1.18, 1.0, 0.7), ht.x * 0.6);
   vec3 albedo = mix(g.base, tip, smoothstep(straw ? 0.1 : 0.02, straw ? 0.95 : 0.8, t));
   if (seed && row >= 3) albedo = g.head * (0.75 + 0.5 * r.y);
+  if (stem) albedo = mix(g.base, vec3(0.42, 0.27, 0.07) * (0.65 + 0.7 * r.y), smoothstep(0.1, 0.75, t));
   // deep between the stems hardly any light arrives
   float ao = mix(0.17, 1.0, sat(t * 1.1));
   float shadow = shadowTap(P) * mix(0.35, 1.0, sat(t * 1.5));
+  // a tall stem's top stands clear of the wall's shade and glows with the sun behind it
+  if (stem) shadow = max(shadow, 0.8 * t * t);
   vColor = albedo * leafLight(P, N, ao, 0.25 + 0.75 * t, shadow);
   gl_Position = uPassViewProj * vec4(P, 1.0);
 }

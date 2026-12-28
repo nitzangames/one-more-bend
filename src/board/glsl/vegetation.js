@@ -29,7 +29,7 @@ float bankAt(float upness, float road) {
 // Painted light and bare earth (paintAt) on what grows: warmer in a pool of sun, darker in a hollow,
 // short and thin over soil and rock.
 void paintGrowth(inout Growth g, vec2 xz) {
-  vec3 p = paintAt(xz);
+  vec4 p = paintAt(xz);
   vec3 tint = mix(vec3(1.0), vec3(1.22, 1.14, 0.86), p.x) * mix(vec3(1.0), vec3(0.62, 0.72, 0.76), p.y);
   vec3 soil = vec3(0.075, 0.06, 0.042);
   g.height *= 1.0 - 0.6 * p.z;
@@ -37,6 +37,12 @@ void paintGrowth(inout Growth g, vec2 xz) {
   g.tip = mix(g.tip * tint, soil, p.z * 0.4);
   g.straw = mix(g.straw * tint, soil * 1.4, p.z * 0.4);
   g.head *= tint;
+  // fresh growth: no straw in it, and bright where the sun comes through the blades
+  g.gold *= 1.0 - p.w;
+  g.base = mix(g.base, vec3(0.045, 0.085, 0.012), p.w);
+  g.tip = mix(g.tip, vec3(0.24, 0.36, 0.045), p.w * 0.85);
+  g.straw = mix(g.straw, vec3(0.2, 0.26, 0.05), p.w);
+  g.head = mix(g.head, vec3(0.2, 0.24, 0.07), p.w);
 }
 
 Growth growthAt(vec2 xz, vec4 mk, float bank) {

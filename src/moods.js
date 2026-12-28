@@ -94,14 +94,14 @@ function row(m) {
 const moods = [];
 moods[E.MOOD_DAWN] = row({
   sunEl: 12, sun: [1.0, 0.85, 0.62], sunInt: 4.247,
-  zenith: lin(0x7a90a8), horizon: lin(0x8badcb), glow: [1.982, 1.614, 0.8438],
+  zenith: lin(0x76899f), horizon: lin(0x89aacc), glow: [1.9, 1.52, 0.55],
   cloud: [0.3, 0.15, 1.0, 0.004], cloudColor: lin(0xa7a7a4), cloudShadow: 0.25,
-  fog: [0.0008, 0.024, -36, 0.7], fogColor: lin(0x728289), fogSun: 0.51,
+  fog: [0.0008, 0.024, -36, 0.7], fogColor: lin(0x6c8080), fogSun: 0.56,
   mist: [0.01094, -23, 96, 1.2], rain: 0, wet: 0.75, wind: 0.35, lightning: 0,
   grade: [1.02, 1.08, 0.85, 0.018, 0.014, 0.16, 0.014, 0.07], shaft: [0, 0.2, 0], headlights: 0, tail: 0, ambient: 0.8586, dry: -0.32,
   paint: [0.60, 0.60, 0.59],
   veg: [1.05, -0.06, 0.9, 0.0], flowers: [0.25, 0.1, 0], lush: 0.9, leaf: [0.836, 0.82], stone: [0.55, 0.55, 0.52, 0.3],
-  air: [0.0018, 40, 0.004, 0.74], airColor: lin(0x7892a4), sheets: [2.5, 10, 8, 30], ground: [0, 3, 40], skyFx: [0.6, 1, 0.05, 0], band: lin(0x000000),
+  air: [0.0013, 60, 0.004, 1.1], airColor: lin(0x688aa2), sheets: [2.5, 10, 8, 30], ground: [0, 3, 40], skyFx: [0.6, 1, 0.05, 0], band: lin(0x000000),
 });
 moods[E.MOOD_GREY] = row({
   sunEl: 19, sun: [1.0, 0.86, 0.6], sunInt: 8.2,
@@ -138,14 +138,14 @@ moods[E.MOOD_RAIN] = row({
 });
 moods[E.MOOD_SUNRISE] = row({
   sunEl: 10.8, sun: [1.0, 0.8, 0.52], sunInt: 2.5,
-  zenith: lin(0x94979c), horizon: lin(0x9fcbf6), glow: [0.582, 0.5036, 0.2895],
+  zenith: lin(0x94979c), horizon: lin(0x9fcbf6), glow: [0.68, 0.57, 0.27],
   cloud: [0.52, 0.2, 1.1, 0.003], cloudColor: lin(0xb4bbb9), cloudShadow: 0.2,
-  fog: [0.002603, 0.035, -8, 0.72], fogColor: lin(0x61655e), fogSun: 0.15,
+  fog: [0.002603, 0.035, -8, 0.72], fogColor: lin(0x5f6857), fogSun: 0.26,
   mist: [0.006187, 0, 48, 0.6], rain: 0, wet: 0.8, wind: 0.15, lightning: 0,
-  grade: [0.9, 0.96, 1.1, 0.02, 0.02, 0.1, 0.014, 0.08], shaft: [0, 0.2, 0], headlights: 0, tail: 0, ambient: 1.17, dry: 0.12,
+  grade: [0.85, 1.0, 1.08, 0.05, 0.02, 0.1, 0.014, 0.08], shaft: [0, 0.2, 0], headlights: 0, tail: 0, ambient: 1.17, dry: 0.12,
   paint: [0.76, 0.76, 0.77],
-  veg: [0.5, -0.14, 0.2, 0.0], flowers: [0.05, 0.1, 0], lush: 0.65, leaf: [0.82, 0.82], stone: [0.55, 0.55, 0.48, 0.35],
-  air: [0.0013, 30, 0.008, 0.54], airColor: lin(0x929fa0), sheets: [2, 8, 5, 30], ground: [0.0196, 3.6, 28], skyFx: [0.3, 0, 0.08, 0], band: lin(0x000000),
+  veg: [0.44, -0.14, 0.06, 0.0], flowers: [0, 0, 0], lush: 0.45, leaf: [0.82, 0.82], stone: [0.55, 0.55, 0.48, 0.35],
+  air: [0.0013, 30, 0.008, 0.62], airColor: lin(0x718fa4), sheets: [2, 8, 5, 30], ground: [0.0196, 3.6, 28], skyFx: [0.3, 0, 0.08, 0], band: lin(0x000000),
 });
 
 export { moods };

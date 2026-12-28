@@ -19,7 +19,15 @@ const load = (name) => JSON.parse(fs.readFileSync(path.join(ROOT, 'docs/analysis
 // What the analysts saw that the solve does not hold. sunAz is relative to the shot frame.
 // patch: [frame, x, z, radius, strength] keys of an extra pool of sun, shot frame.
 const SHOTS = [
-  { first: 1, frames: 103, recipe: E.RC_A_DAWN, at: [0, 50, 0, 0], mood: E.MOOD_DAWN, sunAz: 60, patch: [] },
+  { first: 1, frames: 103, recipe: E.RC_A_DAWN, at: [0, 50, 0, 0], mood: E.MOOD_DAWN, sunAz: 60, patch: [],
+    // the far hill over the middle ridge, pale with distance: it would stand in the later shots' way
+    // in any recipe
+    ranges: [
+      [-900, 1200, 190, -650, 1338, 236, 420], [-650, 1338, 236, -469, 1411, 230, 420],
+      [-469, 1411, 230, -271, 1463, 222, 420], [-271, 1463, 222, 17, 1488, 210, 420],
+      [17, 1488, 210, 340, 1451, 204, 420], [340, 1451, 204, 569, 1378, 160, 420],
+      [569, 1378, 160, 718, 1308, 146, 420], [718, 1308, 146, 1000, 1080, 130, 420],
+    ] },
   { first: 104, frames: 87, recipe: E.RC_B_LAKE_BRIDGE, at: [0, 27, 0, 0], mood: E.MOOD_GREY, sunAz: 125, patch: [],
     // the blue ranges at the left skyline, one over the other: they would stand in the next shot's way
     // in any recipe
@@ -33,7 +41,41 @@ const SHOTS = [
   { first: 191, frames: 88, recipe: E.RC_B_LAKE_BRIDGE, at: [-58.74, 7.34, 101.51, -3.43], mood: E.MOOD_STORM, sunAz: 110, patch: [] },
   { first: 279, frames: 68, recipe: E.RC_D_RIDGE, at: [0, 48, 0, 0], mood: E.MOOD_RAIN, sunAz: 25,
     patch: [[289, 38, 55, 40, 1], [337, 40, 85, 45, 1]] },
-  { first: 347, frames: 73, recipe: E.RC_E_VILLAGE, at: [0, 40, 0, 0], mood: E.MOOD_SUNRISE, sunAz: 0.5, patch: [] },
+  { first: 347, frames: 73, recipe: E.RC_E_VILLAGE, at: [0, 40, 0, 0], mood: E.MOOD_SUNRISE, sunAz: 9, patch: [],
+    // the valley left of the village: a middle slope with hedges and the far ridge with its conifers;
+    // film only, for the road of the free drive runs off that way
+    ranges: [
+      [-730, 700, 110, -605, 700, 120, 240], [-605, 700, 120, -355, 700, 137, 240], [-355, 700, 137, -255, 705, 145, 220],
+      [-255, 705, 145, -136, 705, 148, 220], [-136, 705, 148, -42, 695, 135, 220], [-42, 695, 135, 60, 680, 122, 220],
+      [60, 680, 122, 200, 640, 100, 220], [-520, 470, 78, -330, 480, 72, 130], [-330, 480, 72, -180, 500, 66, 130],
+      [-180, 500, 66, -60, 520, 58, 130],
+    ],
+    trees: [
+      [-342, 701, E.TREE_SPRUCE, 0.76], [-335, 701, E.TREE_SPRUCE, 0.77], [-329, 696, E.TREE_SPRUCE, 0.79], [-323, 706, E.TREE_SPRUCE, 0.67],
+      [-318, 695, E.TREE_SPRUCE, 0.94], [-312, 694, E.TREE_SPRUCE, 1.03], [-305, 704, E.TREE_SPRUCE, 0.93], [-300, 693, E.TREE_SPRUCE, 0.92],
+      [-297, 696, E.TREE_SPRUCE, 0.83], [-293, 701, E.TREE_SPRUCE, 0.92], [-286, 702, E.TREE_SPRUCE, 1.01], [-281, 704, E.TREE_SPRUCE, 0.97],
+      [-276, 710, E.TREE_SPRUCE, 1.18], [-269, 705, E.TREE_SPRUCE, 0.97], [-265, 698, E.TREE_SPRUCE, 0.90], [-258, 700, E.TREE_SPRUCE, 1.20],
+      [-253, 709, E.TREE_SPRUCE, 1.22], [-250, 697, E.TREE_SPRUCE, 1.26], [-244, 710, E.TREE_SPRUCE, 1.10], [-241, 704, E.TREE_SPRUCE, 1.25],
+      [-236, 694, E.TREE_SPRUCE, 1.11], [-229, 706, E.TREE_SPRUCE, 1.02], [-224, 695, E.TREE_SPRUCE, 0.98], [-217, 696, E.TREE_SPRUCE, 1.12],
+      [-212, 696, E.TREE_SPRUCE, 1.16], [-208, 704, E.TREE_SPRUCE, 0.93], [-203, 697, E.TREE_SPRUCE, 0.96], [-196, 707, E.TREE_SPRUCE, 0.95],
+      [-189, 697, E.TREE_SPRUCE, 0.95], [-182, 704, E.TREE_SPRUCE, 0.82], [-174, 697, E.TREE_SPRUCE, 0.84], [-168, 699, E.TREE_SPRUCE, 0.83],
+      [-164, 695, E.TREE_SPRUCE, 0.91], [-159, 703, E.TREE_SPRUCE, 0.82], [-154, 709, E.TREE_SPRUCE, 0.84], [-148, 708, E.TREE_SPRUCE, 0.71],
+      [-144, 708, E.TREE_SPRUCE, 0.91], [-140, 696, E.TREE_SPRUCE, 0.87], [-132, 696, E.TREE_SPRUCE, 0.91], [-372, 703, E.TREE_SPRUCE, 0.56],
+      [-361, 696, E.TREE_SPRUCE, 0.46], [-120, 708, E.TREE_SPRUCE, 0.51], [-104, 704, E.TREE_SPRUCE, 0.51], [-81, 706, E.TREE_SPRUCE, 0.60],
+      [-66, 699, E.TREE_SPRUCE, 0.49], [-527, 700, E.TREE_OAK, 1.4], [-334, 450, E.TREE_SPRUCE, 1.5], [-331, 452, E.TREE_SPRUCE, 0.8],
+    ],
+    blobs: [
+      [-468, 452, 9, 0.9, E.MIX_BROADLEAF, 0.62], [-458, 454, 9, 0.9, E.MIX_BROADLEAF, 0.80], [-440, 457, 9, 0.9, E.MIX_BROADLEAF, 0.82],
+      [-431, 458, 9, 0.9, E.MIX_BROADLEAF, 0.93], [-417, 461, 9, 0.9, E.MIX_BROADLEAF, 0.61], [-403, 463, 9, 0.9, E.MIX_BROADLEAF, 0.76],
+      [-391, 465, 9, 0.9, E.MIX_BROADLEAF, 0.66], [-375, 468, 9, 0.9, E.MIX_BROADLEAF, 0.81], [-363, 470, 9, 0.9, E.MIX_BROADLEAF, 0.73],
+      [-327, 479, 8, 0.9, E.MIX_BROADLEAF, 0.83], [-315, 481, 8, 0.9, E.MIX_BROADLEAF, 0.74], [-303, 483, 8, 0.9, E.MIX_BROADLEAF, 0.57],
+      [-294, 484, 8, 0.9, E.MIX_BROADLEAF, 0.53], [-273, 488, 8, 0.9, E.MIX_BROADLEAF, 0.75], [-260, 490, 8, 0.9, E.MIX_BROADLEAF, 0.53],
+      [-249, 492, 8, 0.9, E.MIX_BROADLEAF, 0.68], [-213, 500, 8, 0.9, E.MIX_BROADLEAF, 0.58], [-197, 503, 8, 0.9, E.MIX_BROADLEAF, 0.51],
+      [-187, 504, 8, 0.9, E.MIX_BROADLEAF, 0.70], [-171, 507, 8, 0.9, E.MIX_BROADLEAF, 0.70], [-159, 509, 8, 0.9, E.MIX_BROADLEAF, 0.72],
+      [-144, 511, 8, 0.9, E.MIX_BROADLEAF, 0.59], [-132, 513, 8, 0.9, E.MIX_BROADLEAF, 0.75], [-117, 515, 8, 0.9, E.MIX_BROADLEAF, 0.61],
+      [-416, 402, 14, 0.9, E.MIX_BROADLEAF, 0.97], [-394, 410, 14, 0.9, E.MIX_BROADLEAF, 0.88], [-372, 419, 14, 0.9, E.MIX_BROADLEAF, 0.86],
+      [-248, 420, 10, 0.9, E.MIX_BROADLEAF, 0.55], [-223, 425, 10, 0.9, E.MIX_BROADLEAF, 0.84], [-194, 431, 10, 0.9, E.MIX_BROADLEAF, 0.75],
+    ] },
 ];
 
 function duplicatesByImage(dir) {
@@ -335,7 +377,7 @@ const blocks = SHOTS.map((shot, i) => {
   total += keys.length;
   const b = bolt(i), fl = birds(i);
   // the shot's world, with this solve in place of what src/film.js holds now
-  const draft = { recipe: shot.recipe, at: shot.at, mood: shot.mood, sunAz: shot.sunAz, ranges: shot.ranges, keys: new Float32Array(keys.flat()), bolt: new Float32Array(b.flat()) };
+  const draft = { recipe: shot.recipe, at: shot.at, mood: shot.mood, sunAz: shot.sunAz, ranges: shot.ranges, trees: shot.trees, blobs: shot.blobs, keys: new Float32Array(keys.flat()), bolt: new Float32Array(b.flat()) };
   const data = { ...balance, film: { ...balance.film, shots: balance.film.shots.map((s, j) => (j === i ? draft : s)) } };
   const gd = filmWorld(data, i);
   const solved = keys.map((row) => row[11]);
@@ -344,7 +386,7 @@ const blocks = SHOTS.map((shot, i) => {
   const lean = bodyLean(solved, keys, frames);
   return `  { // shot ${i + 1}
     first: ${shot.first}, frames: ${shot.frames}, recipe: ${shot.recipe}, at: [${shot.at.join(', ')}], mood: ${shot.mood}, sunAz: ${shot.sunAz},
-    patch: [${shot.patch.map((p) => `[${list(p)}]`).join(', ')}],${shot.ranges ? `\n    ranges: [${shot.ranges.map((p) => `[${list(p)}]`).join(', ')}],` : ''}
+    patch: [${shot.patch.map((p) => `[${list(p)}]`).join(', ')}],${shot.ranges ? `\n    ranges: [${shot.ranges.map((p) => `[${list(p)}]`).join(', ')}],` : ''}${['trees', 'blobs'].map((k) => (shot[k] ? `\n    ${k}: [${shot[k].map((p) => `[${list(p)}]`).join(', ')}],` : '')).join('')}
     duplicates: [${dups.join(', ')}],
     // per distinct source frame: camera x y z yaw pitch roll vfov, car x y z yaw pitch roll
     keys: new Float32Array([

@@ -62,6 +62,19 @@ function hood(gd, balance) {
   gd.camFov = h.fov * DEG;
 }
 
+// Debug view round the car: deg 0 is from behind, 90 from its right side, 180 head on; dist metres
+// out and h metres above the road. Overrides the camera for this frame only.
+export function orbitCamera(gd, deg, dist, h) {
+  const a = deg * DEG, fx = Math.sin(gd.carHeading), fz = -Math.cos(gd.carHeading);
+  gd.camX = gd.carX + dist * (-fx * Math.cos(a) - fz * Math.sin(a));
+  gd.camZ = gd.carZ + dist * (-fz * Math.cos(a) + fx * Math.sin(a));
+  gd.camY = gd.carY + h;
+  gd.camYaw = gd.carHeading - a;
+  gd.camPitch = Math.atan2(0.68 - h, dist);
+  gd.camRoll = 0;
+  gd.camFov = 34 * DEG;
+}
+
 export function tickCamera(gd, balance, dt) {
   const c = balance.camera;
   if (gd.camMode === CAM_HOOD) {

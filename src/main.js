@@ -6,6 +6,7 @@ import { allocateGameData } from './gameData.js';
 import { CAM_CHASE, CAM_CINEMATIC, CAM_HOOD, FILM_BAKING } from './enums.js';
 import { bakeSome, beginWorld, filmSeek, startAt, startFilm, startGame, tick } from './logic/logic.js';
 import { SHOT_FRAMES } from './film.js';
+import { orbitCamera } from './logic/camera.js';
 import { initBoard, renderBoard, resizeBoard, showTexture } from './board/board.js';
 import { initInput, pollInput } from './board/input.js';
 import { collect, perfReport } from './board/perf.js';
@@ -17,6 +18,8 @@ const CAMERAS = { cine: CAM_CINEMATIC, chase: CAM_CHASE, hood: CAM_HOOD };
 
 const params = new URLSearchParams(location.search);
 const num = (name, fallback) => (params.has(name) ? Number(params.get(name)) : fallback);
+// ?turntable=<deg>&dist=<m>&h=<m> looks at the car from any side, in the mood of the current shot
+const orbitDeg = num('turntable', NaN), orbitDist = num('dist', 7), orbitH = num('h', 1.7);
 const playFilm = params.get('film') === 'play';
 const filmFrame = SHOT_FRAMES[params.get('shot')] ?? (playFilm ? 0 : num('film', 0));
 const warpTo = num('s', -1);
@@ -69,11 +72,16 @@ function bench(count) {
   return +((performance.now() - start) / count).toFixed(3);
 }
 
+function orbit() {
+  if (!Number.isNaN(orbitDeg)) orbitCamera(gd, orbitDeg, orbitDist, orbitH);
+}
+
 // A fixed number of fixed steps, so the same query always draws the same picture.
 function captureFrame() {
   const start = performance.now();
   const dt = n === 0 ? 0 : STEP;
   tick(gd, balance, dt);
+  orbit();
   renderBoard(board, gd, balance, dt);
   if (n > 10) { cpuSum += performance.now() - start; cpuCount++; }
   if (++n < frames) requestAnimationFrame(captureFrame);
@@ -85,6 +93,7 @@ function playFrame(now) {
   last = now;
   pollInput(input, gd);
   tick(gd, balance, dt);
+  orbit();
   // while a world bakes the last picture stays up
   if (gd.filmState !== FILM_BAKING) {
     loaded();

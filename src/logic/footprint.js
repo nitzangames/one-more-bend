@@ -25,3 +25,9 @@ export function footprintRadius(parts, scale) {
   }
   return best;
 }
+
+// Height y (at scale 1) of a prop whose height factor is h: what is below `stretch` scales, the rest
+// moves down whole (balance.props.stretch).
+export function liftPart(y, stretch, h) {
+  return y < stretch ? y * h : y - stretch * (1 - h);
+}

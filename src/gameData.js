@@ -163,15 +163,19 @@ export function allocateGameData(gd, balance) {
   gd.treeType = new Uint8Array(trees);
   gd.treeBlockCount = new Uint8Array(1024);
 
-  // walls
-  gd.stoneData = new Float32Array(w.chunks * w.maxStones * 8);
-  gd.stoneCount = new Int32Array(w.chunks);
-  gd.chunkId = new Int32Array(w.chunks).fill(-1);
-  gd.chunkDirty = new Uint8Array(w.chunks);
+  // walls: the ring of road chunks, then a ring of pieces of field wall away from the road
+  const slots = w.chunks + w.lineSlots;
+  gd.stoneData = new Float32Array(slots * w.maxStones * 8);
+  gd.stoneCount = new Int32Array(slots);
+  gd.chunkId = new Int32Array(slots).fill(-1);
+  gd.chunkDirty = new Uint8Array(slots);
+  gd.lineHead = 0;
   gd.wallSegLat = new Float32Array(rc * 2);  // per sample and side (0 left, 1 right)
   gd.wallSegH = new Float32Array(rc * 2);
   gd.wallSegStyle = new Uint8Array(rc * 2);
   gd.wallGround = new Float64Array(w.chunkLen + 1);
+  // per slot, side and metre: x, ground y, z, height, style (the far ribbon and the shade inside)
+  gd.wallLine = new Float32Array(slots * 2 * (w.chunkLen + 1) * 5);
   gd.wallX = 0; gd.wallZ = 0; gd.wallHeading = 0;
 
   // props: a pending queue (filled when a recipe is finished) feeds the visible ring near the car
@@ -181,6 +185,7 @@ export function allocateGameData(gd, balance) {
   gd.propZ = new Float32Array(p.cap);
   gd.propYaw = new Float32Array(p.cap);
   gd.propScale = new Float32Array(p.cap);
+  gd.propHScale = new Float32Array(p.cap);
   gd.propType = new Uint8Array(p.cap);
   gd.propS = new Float64Array(p.cap);
   gd.pendHead = 0; gd.pendTail = 0;
@@ -189,6 +194,7 @@ export function allocateGameData(gd, balance) {
   gd.pendZ = new Float64Array(p.pendingCap);
   gd.pendYaw = new Float64Array(p.pendingCap);
   gd.pendScale = new Float64Array(p.pendingCap);
+  gd.pendHScale = new Float32Array(p.pendingCap);
   gd.pendType = new Uint8Array(p.pendingCap);
   gd.pendS = new Float64Array(p.pendingCap);
   gd.pendLift = new Float32Array(p.pendingCap);

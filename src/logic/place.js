@@ -1,6 +1,7 @@
 // Furnishes a recipe instance once its road samples exist: terrain features, vegetation patches,
 // wall spans and drive limits, pads, props, fences, wires and mood keys. Props and wires go into a
 // pending queue ordered by s; emitProps moves them into the visible rings near the car.
+import { buildWallLine } from './walls.js';
 import {
   RC_LINK, FEAT_HILL, FEAT_LAKE, FEAT_STREAM, FEAT_RIDGE, FEAT_BASIN, VEG_BLOB, VEG_TREE, VEG_CLEAR, WALL_NONE, WALL_PARAPET, FRAME_ROAD,
   PROP_POLE, PROP_POLE_LAMP, PROP_HOUSE_A, PROP_HOUSE_B, PROP_FENCE_POST, PROP_ROCK, PROP_MARKER_POST,
@@ -9,7 +10,7 @@ import { hash3, rand3 } from './rng.js';
 import { sampleAtS } from './samples.js';
 import { BLOB_REACH } from './scatter.js';
 import { featureExtent, idAtZ, lakeTop, terrainHeightAt } from './terrain.js';
-import { footprintDist, footprintRadius } from './footprint.js';
+import { footprintDist, footprintRadius, liftPart } from './footprint.js';
 
 const DEG = Math.PI / 180;
 const BLOCK = 96, FAR_BLOCK = 1536;
@@ -299,7 +300,7 @@ function placeCameraKeys(gd, balance, slot, rec) {
 
 // Queues a prop, keeping the pending queue ordered by s. A prop with a lift (m above the ground) is put
 // back on the ground when it is shown: road laid after it may have cut the land away under it.
-function pushPending(gd, balance, type, x, y, z, yaw, scale, s, lift = NaN, key = -1) {
+function pushPending(gd, balance, type, x, y, z, yaw, scale, s, lift = NaN, key = -1, hscale = 1) {
   const cap = balance.props.pendingCap, mask = cap - 1;
   if (gd.pendHead - gd.pendTail >= cap) { gd.overflow++; return; }
   let id = gd.pendHead++;
@@ -311,6 +312,7 @@ function pushPending(gd, balance, type, x, y, z, yaw, scale, s, lift = NaN, key 
     gd.pendZ[to] = gd.pendZ[from];
     gd.pendYaw[to] = gd.pendYaw[from];
     gd.pendScale[to] = gd.pendScale[from];
+    gd.pendHScale[to] = gd.pendHScale[from];
     gd.pendS[to] = gd.pendS[from];
     gd.pendLift[to] = gd.pendLift[from];
     gd.pendKey[to] = gd.pendKey[from];
@@ -323,6 +325,7 @@ function pushPending(gd, balance, type, x, y, z, yaw, scale, s, lift = NaN, key 
   gd.pendZ[i] = z;
   gd.pendYaw[i] = yaw;
   gd.pendScale[i] = scale;
+  gd.pendHScale[i] = hscale;
   gd.pendS[i] = s;
   gd.pendLift[i] = lift;
   gd.pendKey[i] = key;
@@ -420,7 +423,7 @@ function placeProps(gd, balance, slot, rec, first, last, s0, s1) {
     const dy = padOf(gd, balance, slot, p) > 0 ? Math.max(liftOf(gd, slot, p), -BURY) : liftOf(gd, slot, p);
     // the prologue keeps the height it was fitted at; its far landmarks reach down through any later cut
     pushPending(gd, balance, p[0], x, terrainHeightAt(gd, balance, x, z) - 0.05 + dy, z, yaw, p[5], s,
-      gd.instVaried[slot] ? dy - 0.05 : NaN, k);
+      gd.instVaried[slot] ? dy - 0.05 : NaN, k, p.length > 7 ? p[7] : 1);
   }
 }
 
@@ -437,6 +440,11 @@ function placeFences(gd, balance, slot, rec) {
       if (y > 0.3) pushPending(gd, balance, PROP_FENCE_POST, x, y - 0.05, z, h, 1, s);
     }
   }
+}
+
+// height of the point `y` above prop i's origin, in metres
+function upTo(gd, balance, i, y) {
+  return liftPart(y, balance.props.stretch[gd.pendType[i]], gd.pendHScale[i]) * gd.pendScale[i];
 }
 
 function isPole(type) {
@@ -459,8 +467,8 @@ function placeWires(gd, balance, rec, from) {
       if (len < p.wireMaxSpan && len > 1) {
         const ox = (-dz / len) * p.wireSpread, oz = (dx / len) * p.wireSpread;
         for (let w = -1; w <= 1; w++) {
-          pushWire(gd, balance, gd.pendX[last] + ox * w, gd.pendY[last] + high * gd.pendScale[last], gd.pendZ[last] + oz * w,
-            gd.pendX[i] + ox * w, gd.pendY[i] + high * gd.pendScale[i], gd.pendZ[i] + oz * w, Math.max(gd.pendS[last], gd.pendS[i]), last, i);
+          pushWire(gd, balance, gd.pendX[last] + ox * w, gd.pendY[last] + upTo(gd, balance, last, high), gd.pendZ[last] + oz * w,
+            gd.pendX[i] + ox * w, gd.pendY[i] + upTo(gd, balance, i, high), gd.pendZ[i] + oz * w, Math.max(gd.pendS[last], gd.pendS[i]), last, i);
         }
       }
     }
@@ -478,8 +486,27 @@ function placeWires(gd, balance, rec, from) {
       if (dx * dx + dz * dz < best) { best = dx * dx + dz * dz; pole = i; }
     }
     if (pole < 0) continue;
-    pushWire(gd, balance, gd.pendX[pole], gd.pendY[pole] + high * gd.pendScale[pole], gd.pendZ[pole],
-      gd.pendX[h], gd.pendY[h] + p.eaveHeight, gd.pendZ[h], Math.max(gd.pendS[h], gd.pendS[pole]), pole, h);
+    pushWire(gd, balance, gd.pendX[pole], gd.pendY[pole] + upTo(gd, balance, pole, high), gd.pendZ[pole],
+      gd.pendX[h], gd.pendY[h] + upTo(gd, balance, h, p.eaveHeight), gd.pendZ[h], Math.max(gd.pendS[h], gd.pendS[pole]), pole, h);
+  }
+}
+
+// Field walls away from the road, cut into pieces of one chunk's length.
+function placeLines(gd, balance, slot, rec, first, last) {
+  const lines = rec.lines;
+  if (!lines) return;
+  for (let k = 0; k < lines.length; k++) {
+    const l = lines[k];
+    placePoint(gd, balance, slot, l[0], l[1]);
+    const x0 = gd.ptX, z0 = gd.ptZ;
+    placePoint(gd, balance, slot, l[2], l[3]);
+    const x1 = gd.ptX, z1 = gd.ptZ;
+    // a copy whose road runs elsewhere drops a wall that would cross it or stand in water
+    let clear = true;
+    if (gd.instVaried[slot]) {
+      for (let t = 0; t <= 8 && clear; t++) clear = propAllowed(gd, balance, slot, x0 + (x1 - x0) * t / 8, z0 + (z1 - z0) * t / 8, first, last);
+    }
+    if (clear) buildWallLine(gd, balance, x0, z0, x1, z1, l[4], l[5]);
   }
 }
 
@@ -534,6 +561,7 @@ export function finalizeInstance(gd, balance, inst) {
     placeFences(gd, balance, slot, rec);
     placeProps(gd, balance, slot, rec, first, last, s0, s1);
     placeWires(gd, balance, rec, from);
+    placeLines(gd, balance, slot, rec, first, last);
   }
   gd.finalZ = gd.nodeZ[n1];
   gd.finalS = s1;
@@ -585,6 +613,7 @@ export function emitProps(gd, balance) {
       gd.propZ[o] = gd.pendZ[i];
       gd.propYaw[o] = gd.pendYaw[i];
       gd.propScale[o] = gd.pendScale[i];
+      gd.propHScale[o] = gd.pendHScale[i];
       gd.propS[o] = gd.pendS[i];
       gd.propHead++;
     }

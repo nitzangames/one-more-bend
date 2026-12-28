@@ -105,9 +105,13 @@ export const balance = {
     // indexed by wall style; 0 = none
     height: [0, 1.05, 1.35, 0.8, 1.05, 1.0],
     // slightly coarser than 0.17 / 0.22-0.42 so a wall stays near 25 stones per metre
-    course: 0.2, stoneMin: 0.25, stoneMax: 0.45, thick: 0.45,
-    copeLen: 0.14, copeHeight: 0.28, copeSpacing: 0.2,
-    merlonHeight: 0.45, merlonSpacing: 1.3, merlonLen: 0.62,
+    course: 0.18, stoneMin: 0.24, stoneMax: 0.56, thick: 0.45,
+    // leaning cope stones, set close so that the top line is continuous
+    copeLen: 0.16, copeHeight: 0.34, copeSpacing: 0.2,
+    // the bridge parapet: squared masonry under a row of upright blocks
+    parapetCourse: 0.24, parapetStone: 0.55,
+    merlonHeight: 0.34, merlonSpacing: 0.37, merlonLen: 0.22,
+    lineSlots: 64, // 16 m pieces of field wall
     limitMargin: 0.95, openLimit: 9,
   },
 
@@ -119,9 +123,9 @@ export const balance = {
     padBlend: 6,
     // flat pad radius per prop type, 0 = none
     padMin: 1.2, // smaller pads (a prop shrunk to stand far off) are not worth flattening ground for
-    padRadius: [0, 0, 0, 0, 0, 7, 3, 6, 7, 0, 0, 0, 0, 1.5, 0, 0, 0, 0],
-    // pad cut under a prop sunk to its measured height, so that it shows at full size (the field gate)
-    sunkRadius: [0, 0, 0, 0, 2.5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    padRadius: [0, 0, 0, 0, 0, 7, 3, 6, 7, 0, 0, 0, 0, 1.5, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0],
+    // pad cut under a prop sunk to its measured height, so that it shows at full size (gate, verge rock)
+    sunkRadius: [0, 0, 0, 0, 2.5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2.4, 0, 0, 0, 0, 0, 0, 0, 0],
     // bounding boxes of each prop type at scale 1: [x right, y up, z forward, size x, y, z, colour]
     // colours: 0 stone, 1 wood, 2 white, 3 slate, 4 red, 5 dark
     // Far landmarks reach well below their origin (mast, footing): a later road may cut the hill under them.
@@ -132,9 +136,9 @@ export const balance = {
       [[0, 0.55, 0, 0.12, 1.1, 0.12, 2]],
       [[-1.6, 0.65, 0, 0.18, 1.3, 0.18, 5], [1.6, 0.65, 0, 0.18, 1.3, 0.18, 5], [0, 0.45, 0, 3.2, 0.07, 0.06, 5],
         [0, 0.8, 0, 3.2, 0.07, 0.06, 5], [0, 1.15, 0, 3.2, 0.07, 0.06, 5]],
-      [[0, 4.5, 0, 9, 9, 7, 0], [3.4, 8.5, -2.4, 1.7, 17, 1.7, 0], [0, -20, 0, 9, 40, 7, 0]],
+      [[0, 4.5, 0, 9, 9, 7, 0], [-3.5, 8.5, -2.4, 1.7, 17, 1.7, 0], [0, -20, 0, 9, 40, 7, 0]],
       [[0, -12, 0, 2.2, 144, 2.2, 2], [0, 60, 1.2, 46, 1.3, 0.4, 2], [0, 70, 1.2, 1.3, 22, 0.4, 2]],
-      [[0, 2.4, 0, 8.6, 4.8, 6, 0], [0, 5.4, 0, 9, 1.2, 3.6, 3], [-3.7, 6.4, 0, 0.8, 2.2, 1, 0], [3.7, 6.4, 0, 0.8, 2.2, 1, 0]],
+      [[0, 2.4, 0, 8.6, 4.8, 7.6, 0], [0, 5.4, 0, 9, 1.2, 4.6, 3], [-3.7, 6.4, 0, 0.8, 2.2, 1, 0], [3.7, 6.4, 0, 0.8, 2.2, 1, 0]],
       [[0, 3, 0, 9.4, 6, 7, 0], [0, 6.8, 0, 9.8, 1.6, 4.4, 3], [-3.2, 8.2, 0, 0.9, 2.4, 1.1, 0], [3.2, 8.2, 0, 0.9, 2.4, 1.1, 0],
         [1.8, 1.5, -5, 6, 3, 3, 3]],
       [[0, 4.5, 0, 0.26, 9, 0.26, 1], [0, 8.6, 0, 1.7, 0.12, 0.12, 1]],
@@ -146,15 +150,24 @@ export const balance = {
       [[0, 0.3, 0, 1, 0.6, 0.8, 0]],
       [[0, 0.7, 0, 0.7, 1.4, 0.7, 0], [0, 1.47, 0, 0.9, 0.14, 0.9, 0]],
       [[0, -14, 0, 0.6, 40, 0.6, 5], [0, 8, 0, 6, 5, 1, 2]],
+      [[0, 0.38, 0, 1.3, 0.76, 0.7, 2]],                                   // churns
+      [[0, 1.1, 0, 3.4, 2.2, 3.0, 0], [0, 2.35, 0, 3.7, 0.3, 3.3, 3]],      // shed
+      [[0, -0.6, 0, 0.3, 2.74, 0.3, 1], [2.4, -0.1, 0, 5, 0.2, 2.4, 1]],    // jetty: end post, then the deck
+      [[0, 0.62, 0, 4.2, 0.85, 0.12, 4]],                                   // advertising boards
+      [[0, 0.3, 0, 0.1, 0.6, 0.1, 5], [0, 0.86, 0, 0.5, 0.56, 0.08, 5]],    // plate marker post
+      [[-1.35, 2.6, 0, 0.3, 5.2, 0.2, 1]],                                  // pole stay
     ],
+    // Recipe props may carry a height factor: what stands below this height (at scale 1) is stretched by
+    // it and what is above moves down whole, so a sign plate or a pillar cap keeps its size.
+    stretch: [1.3, 1.3, 1.3, 1.1, 1.3, 100, 100, 100, 100, 8.4, 7.4, 100, 0.9, 100, 100, 100, 1.4, 100, 100, 100, 100, 100, 0.6, 100],
     poleHeight: 9, wireHeight: 8.6, wireSpread: 0.65, eaveHeight: 4.4, wireMaxSpan: 90,
     // A prop whose footprint (parts starting below `headroom` m) comes within halfW + roadClear[type] of a
     // centreline is in the way: validate refuses it, and a varied copy drops it. The landmarks (ruin,
     // turbine, houses, lamp pole) stand where the video has them, so they are allowed closer.
-    roadClear: [0.6, 0.6, 0.6, 0.6, 0.6, 0.3, 0.3, 0.3, 0.3, 0.6, 0.3, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6], headroom: 4,
+    roadClear: [0.6, 0.6, 0.6, 0.6, 0.6, 0.3, 0.3, 0.3, 0.3, 0.6, 0.3, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.3, 0.6, 0.6, 0.6, 0.6], headroom: 4,
     // A shrunk prop stands for something far off (scene A's ruin and turbines): a copy drops it where a
     // road comes nearer than this to its origin, per prop type.
-    backdropClear: [0, 0, 0, 0, 0, 60, 150, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    backdropClear: [0, 0, 0, 0, 0, 60, 150, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
   },
 
   features: { cap: 1024, vegCap: 2048, moodCap: 256 },
@@ -276,7 +289,7 @@ export const balance = {
 
   // Render-only smaller crowns round trees that stand in a group, so woods close up into one canopy
   // while the authored trees keep their places and the skyline its shape (board/understorey.js).
-  understorey: { neighbourReach: 16, neighbours: 2, spread: [2.6, 8.5], size: [0.6, 0.95], roadClear: 2.5 },
+  understorey: { roadGap: 12, neighbourReach: 16, neighbours: 2, spread: [2.6, 8.5], size: [0.6, 0.95], roadClear: 2.5 },
 
   // Tree drawing distances in metres (board/trees.js). Each level cross-fades into the next over
   // +-fade; bushes use them times bushReach.
@@ -353,7 +366,9 @@ function checkRecipe(b, r, i, errs) {
   // [x0, z0, height0, x1, z1, height1, width] and [x, z, radiusX, radiusZ, rotDeg, level, strength]
   for (const g of r.ridges) if (!(g.length === 7 && g.every(Number.isFinite) && g[6] > 0)) bad(`ridge ${g}`);
   for (const g of r.basins) if (!(g.length === 7 && g.every(Number.isFinite) && g[2] > 0 && g[3] > 0 && g[6] > 0 && g[6] <= 1)) bad(`basin ${g}`);
-  for (const p of r.props) if ((p.length !== 6 && p.length !== 7) || !(p[0] >= 0 && p[0] < PROP_COUNT) || (p[1] !== 0 && p[1] !== 1)) bad(`prop ${p}`);
+  for (const p of r.props) if (!(p.length >= 6 && p.length <= 8) || !(p[0] >= 0 && p[0] < PROP_COUNT) || (p[1] !== 0 && p[1] !== 1) || (p.length === 8 && !(p[7] > 0.2 && p[7] <= 2))) bad(`prop ${p}`);
+  // [x0, z0, x1, z1, height, style]
+  for (const l of r.lines || []) if (!(l.length === 6 && l.every(Number.isFinite) && l[4] > 0.2 && l[4] <= 3 && l[5] > 0 && l[5] < WALL_STYLE_COUNT)) bad(`wall line ${l}`);
   for (const h of r.hills) if (!(h[3] > 0 && h[4] > 0)) bad(`hill ${h}`);
   for (const l of r.lakes) if (!(l[2] > 0 && l[3] > 0)) bad(`lake ${l}`);
   for (const v of r.blobs) if (!(v[2] > 0 && v[3] > 0 && v[4] >= 0 && v[4] < MIX_COUNT)) bad(`blob ${v}`);

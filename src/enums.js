@@ -52,7 +52,13 @@ export const PROP_FENCE_POST = 14;
 export const PROP_ROCK = 15;
 export const PROP_PILLAR = 16; // stone pillar ending a wall
 export const PROP_DISH = 17;   // radio dish on a far hill
-export const PROP_COUNT = 18;
+export const PROP_CHURNS = 18;
+export const PROP_SHED = 19;      // the stone outbuilding in the near corner of the village
+export const PROP_JETTY = 20;
+export const PROP_BOARDS = 21;    // advertising boards on a roadside fence
+export const PROP_PLATE_POST = 22;
+export const PROP_STAY = 23;      // strut leaning against a pole
+export const PROP_COUNT = 24;
 
 // Frame of a recipe prop entry: [type, frame, a, b, yawDeg, scale].
 export const FRAME_ROAD = 0;   // a = s relative to the anchor, b = lateral (right positive)
@@ -165,7 +171,11 @@ export const MP_FLOWER_P = 62;   // willowherb
 export const MP_VEG_LUSH = 63;   // brightness of the green leaf tips
 export const MP_LEAF_GAIN = 64;  // brightness of tree crowns
 export const MP_LEAF_SAT = 65;   // and how much colour they keep
-export const MP_COUNT = 66;
+export const MP_STONE_R = 66;   // tint of walls and masonry
+export const MP_STONE_G = 67;
+export const MP_STONE_B = 68;
+export const MP_MOSS = 69;      // share of stone tops grown over
+export const MP_COUNT = 70;
 
 // Game camera modes (C cycles).
 export const CAM_CINEMATIC = 0;

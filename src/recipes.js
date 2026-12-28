@@ -19,7 +19,9 @@
 //   walls    [side, s0, s1, style]   side -1 left, 1 right; optionally followed by
 //            offset0, offset1, height: metres beyond the road edge at s0 and s1
 //   fences   [side, s0, s1, offset?]
-//   props    [type, frame, a, b, yawDeg, scale, dy?]   frame 0: (s, lateral), 1: (x, z); dy lifts it
+//   props    [type, frame, a, b, yawDeg, scale, dy?, height?]   frame 0: (s, lateral), 1: (x, z); dy lifts it,
+//            height is a factor on what stands below balance.props.stretch (a lower post or pillar)
+//   lines    [x0, z0, x1, z1, height, style]   optional: field walls away from the road
 //            A negative dy brings the top down to the measured height: under a building or the gate the
 //            ground is cut instead (balance.props.sunkRadius), other props sink (copies by 0.1 m at most).
 //   procMoods [mood, weight]    choices for procedural copies
@@ -36,6 +38,7 @@ import {
   WALL_RUBBLE, WALL_RUBBLE_TALL, WALL_RUBBLE_LOW, WALL_RUBBLE_DARK, WALL_PARAPET,
   PROP_SIGN_BUMP, PROP_SIGN_BEND, PROP_SIGN_CHIPPINGS, PROP_MARKER_POST, PROP_GATE, PROP_RUIN, PROP_TURBINE,
   PROP_HOUSE_A, PROP_HOUSE_B, PROP_POLE, PROP_POLE_LAMP, PROP_POSTBOX, PROP_VILLAGE_SIGN, PROP_BALE, PROP_ROCK, PROP_PILLAR, PROP_DISH,
+  PROP_CHURNS, PROP_SHED, PROP_JETTY, PROP_BOARDS, PROP_PLATE_POST, PROP_STAY,
   FRAME_ROAD as R, FRAME_ANCHOR as AF,
 } from './enums.js';
 
@@ -198,7 +201,7 @@ export const recipes = [
       [-93.1, 165.5, OAK, 0.79], [-102.4, 169.5, SPRUCE, 0.59], [-115.7, 177.4, SPRUCE, 0.63],
       [-22.7, 228.5, BIRCH, 1.17], [-26.9, 230.3, OAK, 1.26], [-18.9, 226.7, OAK, 1.06],
       [-66.9, 40.7, SPRUCE, 0.44], [-61.3, 40.6, OAK, 0.59], [-68.3, 48.2, BIRCH, 0.6],
-      [-74.8, 56.4, OAK, 0.69], [-10, 94.2, BIRCH, 1.3], [-29, 232, OAK, 1.2], [-7, 226, HAWTHORN, 1.1],
+      [-74.8, 56.4, OAK, 0.69], [-10, 94.2, BIRCH, 1.42], [-10.4, 94.8, BIRCH, 1.3], [-9.7, 93.8, SPRUCE, 0.82], [-29, 232, OAK, 1.2], [-7, 226, HAWTHORN, 1.1],
       [-77.2, 163.4, HAWTHORN, 0.72], [-80, 164.4, HAWTHORN, 0.6], [-83, 165, HAWTHORN, 0.5],
       [89.9, 408.2, SPRUCE, 0.69], [96.5, 400, SPRUCE, 0.61], [101.8, 394.7, SPRUCE, 0.57],
       [130.2, 382.3, SPRUCE, 0.46], [134.4, 384.2, SPRUCE, 0.52], [150.5, 364.8, SPRUCE, 0.42],
@@ -224,15 +227,24 @@ export const recipes = [
       [RT, 139, 163, WALL_PARAPET, 0.35, 0.35, 1.05], [L, 163, 185, WALL_RUBBLE, 0.2, 0.2, 1.15],
       [L, 185, 200, WALL_RUBBLE, 0.2, 1, 1.15], [L, 200, 230, WALL_RUBBLE, 1, 1.2, 1.15],
       [L, 230, 300, WALL_RUBBLE, 1.2, 1.2, 1.15], [RT, 163, 170, WALL_RUBBLE, 0.8, 0.7, 0.99],
+      // on up the far hill, where the video shows the road picked out by its walls
+      [L, 300, 470, WALL_RUBBLE, 1.2, 1.2, 1.15], [RT, 260, 470, WALL_RUBBLE, 1, 1, 1.15],
       [RT, 170, 200, WALL_RUBBLE, 0.7, 0.8, 1.4], [RT, 200, 260, WALL_RUBBLE, 0.8, 1, 1.1],
+    ],
+    lines: [
+      // the collapsing wall up the bank by the first bend, and field walls on the far hill
+      [-34.6, 24.8, -32.2, 29, 0.85, WALL_RUBBLE],
+      [-89.4, 225.3, -83, 250, 1.2, WALL_RUBBLE], [-83, 250, -97.8, 340.9, 1.2, WALL_RUBBLE],
+      [-120, 213.9, -104.7, 213, 1.1, WALL_RUBBLE], [-22.8, 202.2, -8.9, 198.8, 1.1, WALL_RUBBLE],
+      [-94.6, 217.6, -91.4, 224.7, 1.2, WALL_RUBBLE], [-91.4, 224.7, -87.2, 239.8, 1.2, WALL_RUBBLE],
     ],
     fences: [],
     props: [
-      [PROP_RUIN, AF, -145.4, 504, 10, 1], [PROP_PILLAR, AF, -9.4, 7, 30, 1, -0.7],
-      [PROP_ROCK, AF, -14.8, 6.4, 40, 1.3, -1.5], [PROP_SIGN_CHIPPINGS, AF, -64, 125.3, 0, 1, 0.29],
-      [PROP_MARKER_POST, AF, -31.7, 47.7, -37, 1], [PROP_MARKER_POST, AF, -72.1, 181.4, -40, 0.545, -0.1],
+      [PROP_RUIN, AF, -139, 504, 10, 1], [PROP_PILLAR, AF, -9.4, 7, 30, 1, 0, 0.5],
+      [PROP_ROCK, AF, -14.8, 6.5, 40, 1.3, -1.25], [PROP_SIGN_CHIPPINGS, AF, -64, 125.3, 0, 1.07, 0.29, 1.1],
+      [PROP_MARKER_POST, AF, -31.7, 47.7, -37, 1], [PROP_MARKER_POST, AF, -72.1, 181.4, -40, 1, -0.1, 0.545],
       [PROP_POLE, AF, -100, 468, 0, 1], [PROP_POLE, AF, -66, 470, 0, 1], [PROP_POLE, AF, -32, 462, 0, 1],
-      [PROP_PILLAR, AF, 30.1, 55.9, 0, 0.5],
+      [PROP_JETTY, AF, 30.1, 55.9, 0, 1],
     ],
     cam: [
       [-80, 10, 5, -4, 6, -10, 50], [0, 6.1, 10.3, -11.5, 23.9, -18.6, 50],
@@ -292,7 +304,7 @@ export const recipes = [
     ],
     fences: [[RT, -10, 34, 2.8], [RT, 42, 110, 3]],
     props: [
-      [PROP_SIGN_BEND, AF, -6.4, 9.9, 0, 1], [PROP_SIGN_BUMP, AF, -12.9, 55.5, 0, 1, -0.8],
+      [PROP_SIGN_BEND, AF, -6.4, 9.9, 0, 1], [PROP_SIGN_BUMP, AF, -12.9, 55.5, 0, 1, 0, 0.385],
       [PROP_GATE, AF, 5.7, 23.8, 90, 1, -0.8],
     ],
     cam: [
@@ -339,6 +351,7 @@ export const recipes = [
       [-28, 14, 6, 0.8, MIX_SCRUB, 0.54],
     ],
     trees: [
+      [-9, 0.6, HAWTHORN, 0.68], // the bush before the near house
       [-4.9, 310, SPRUCE, 0.5], [43.1, 323.1, SPRUCE, 0.43], [59.8, 307.7, SPRUCE, 0.48],
       [70.3, 312, SPRUCE, 0.53], [97.8, 304.7, SPRUCE, 0.47], [106.1, 299.7, SPRUCE, 0.46],
       [-173.3, 266.9, SPRUCE, 0.93], [-166.4, 275.9, SPRUCE, 0.99], [-158.2, 283, SPRUCE, 0.93],
@@ -347,7 +360,8 @@ export const recipes = [
       [-90.3, 317, SPRUCE, 0.58], [164.3, 253, SPRUCE, 0.46], [-184.7, 236.4, OAK, 1.3],
     ],
     walls: [
-      [L, 3, 6, WALL_RUBBLE_LOW, 3, 2.6, 0.75], [L, 6, 10, WALL_RUBBLE_LOW, 2.6, 2.2, 0.75],
+      // the garden wall that the camera looks over as it enters
+      [L, -5, 3, WALL_RUBBLE_LOW, 4.6, 3, 0.75], [L, 3, 6, WALL_RUBBLE_LOW, 3, 2.6, 0.75], [L, 6, 10, WALL_RUBBLE_LOW, 2.6, 2.2, 0.75],
       [L, 10, 16, WALL_RUBBLE_LOW, 2.2, 1.2, 0.75], [L, 16, 23, WALL_RUBBLE_LOW, 1.2, 0.7, 0.75],
       [RT, 62, 95, WALL_RUBBLE_LOW, 2.2, 2.2, 0.8],
     ],
@@ -355,13 +369,17 @@ export const recipes = [
     props: [
       [PROP_HOUSE_A, AF, -16, 13.5, -10, 0.72, -0.2], [PROP_HOUSE_A, AF, -22.4, 45, -41, 0.9, -2.1],
       [PROP_HOUSE_B, AF, 3.7, 51.3, -40, 1, -0.2], [PROP_POLE, AF, 3, -64.06, 0, 1.158], [PROP_POLE_LAMP, AF, -4, 17.7, 0, 1, -0.2],
-      [PROP_POLE, AF, -8.9, 39.4, -30, 0.944, -0.1], [PROP_POLE, AF, -33.5, 74.2, -50, 0.904],
+      [PROP_POLE, AF, -8.9, 39.4, -30, 1, -0.1, 0.944], [PROP_STAY, AF, -8.9, 39.4, -30, 1, -0.1],
+      [PROP_POLE, AF, -33.5, 74.2, -50, 0.904],
       [PROP_POLE, AF, -47.5, 75.75, -50, 1.05],
-      [PROP_PILLAR, AF, -5.2, 4.8, 0, 1, -0.6], [PROP_POSTBOX, AF, -5, 7, 0, 0.8],
-      [PROP_VILLAGE_SIGN, AF, -7, 50.5, -30, 1, -0.3], [PROP_MARKER_POST, AF, 5.3, 16.7, 0, 1],
-      [PROP_MARKER_POST, AF, 5.4, 22.7, 0, 1], [PROP_MARKER_POST, AF, 5.5, 30.9, 0, 1],
+      [PROP_PILLAR, AF, -5.2, 4.8, 0, 1, 0, 0.57], [PROP_POSTBOX, AF, -5, 7, 0, 0.8],
+      [PROP_VILLAGE_SIGN, AF, -7, 50.5, -30, 1, 0, 0.667], [PROP_PLATE_POST, AF, 5.3, 16.7, 0, 1],
+      [PROP_PLATE_POST, AF, 5.4, 22.7, 0, 1], [PROP_PLATE_POST, AF, 5.5, 30.9, 0, 1],
       [PROP_BALE, AF, 19.9, 49.8, 20, 1], [PROP_BALE, AF, 21.4, 50.8, -10, 1], [PROP_BALE, AF, 23, 52, 5, 1],
-      [PROP_BALE, AF, -33.9, 31, 40, 1], [PROP_DISH, AF, -199, 257, 120, 1],
+      [PROP_BALE, AF, -33.9, 31, 40, 1], [PROP_DISH, AF, -199, 257, 120, 1, -20],
+      // the shed the camera passes, the near house's annex and churns, hoardings at the far bend
+      [PROP_SHED, AF, -8.3, -9.4, -90, 0.76, 0, 0.98], [PROP_SHED, AF, -11.6, 15.4, -10, 0.66, 0, 0.95],
+      [PROP_CHURNS, AF, -9.8, 9.4, 90, 0.8], [PROP_BOARDS, AF, 0.5, 41.8, 15, 1], [PROP_BALE, AF, -21.5, 21.5, 30, 1],
     ],
     cam: [
       [-100, 10, 2.6, -3, 5, 0, 51], [0, 13.9, 2.4, -3.5, 4, 0.3, 51.5], [8.9, 14.1, 3, -4, 3.1, -0.5, 51.5],

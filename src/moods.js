@@ -65,6 +65,8 @@ function row(m) {
   r[E.MP_VEG_LUSH] = m.lush;
   r[E.MP_LEAF_GAIN] = m.leaf[0];
   r[E.MP_LEAF_SAT] = m.leaf[1];
+  set3(E.MP_STONE_R, m.stone);
+  r[E.MP_MOSS] = m.stone[3];
   return r;
 }
 
@@ -77,7 +79,7 @@ moods[E.MOOD_DAWN] = row({
   mist: [0.012, -10, 96, 1.2], rain: 0, wet: 0.75, wind: 0.35, lightning: 0,
   grade: [1.0, 1.04, 0.84, 0.0, 0.014, 0.16, 0.014, 0.07], shaft: [0, 0.2, 0], headlights: 0, tail: 0, ambient: 1.0, dry: -0.22,
   paint: [0.68, 0.70, 0.72],
-  veg: [1.05, -0.06, 0.9, 0.0], flowers: [0.25, 0.1, 0], lush: 1.0, leaf: [0.95, 0.82],
+  veg: [1.05, -0.06, 0.9, 0.0], flowers: [0.25, 0.1, 0], lush: 1.0, leaf: [0.95, 0.82], stone: [0.55, 0.55, 0.52, 0.3],
 });
 moods[E.MOOD_GREY] = row({
   sunEl: 19, sun: [1.0, 0.86, 0.64], sunInt: 9.5,
@@ -87,7 +89,7 @@ moods[E.MOOD_GREY] = row({
   mist: [0.0022, -12, 96, 1.5], rain: 0, wet: 0.2, wind: 0.4, lightning: 0,
   grade: [1.08, 1.04, 0.78, 0.0, 0.012, 0.18, 0.014, 0.05], shaft: [0, 0.2, 0], headlights: 0, tail: 0, ambient: 1.0, dry: -0.04,
   paint: [0.82, 0.87, 0.94],
-  veg: [1.0, -0.06, 0.4, 0.0], flowers: [0.9, 0.3, 0], lush: 1.05, leaf: [0.95, 0.85],
+  veg: [1.0, -0.06, 0.4, 0.0], flowers: [0.9, 0.3, 0], lush: 1.05, leaf: [0.95, 0.85], stone: [0.8, 0.78, 0.68, 0.25],
 });
 moods[E.MOOD_STORM] = row({
   sunEl: 28, sun: [1.0, 0.8, 0.5], sunInt: 13,
@@ -97,7 +99,7 @@ moods[E.MOOD_STORM] = row({
   mist: [0.002, -6, 96, 2.0], rain: 0.55, wet: 0.8, wind: 0.8, lightning: 0.12,
   grade: [1.0, 1.05, 1.0, 0.02, 0.006, 0.22, 0.016, 0.06], shaft: [0, 0.2, 0], headlights: 1, tail: 1, ambient: 1.0, dry: 0.08,
   paint: [1.18, 1.32, 1.55],
-  veg: [1.0, 0.14, 0.6, 0.35], flowers: [0.35, 0.9, 0.7], lush: 0.76, leaf: [1.45, 0.68],
+  veg: [1.0, 0.14, 0.6, 0.35], flowers: [0.35, 0.9, 0.7], lush: 0.76, leaf: [1.45, 0.68], stone: [1.12, 1.07, 0.82, 0.12],
 });
 moods[E.MOOD_RAIN] = row({
   sunEl: 20, sun: [1.0, 0.8, 0.56], sunInt: 8,
@@ -107,7 +109,7 @@ moods[E.MOOD_RAIN] = row({
   mist: [0.004, -10, 96, 2.0], rain: 0.85, wet: 0.9, wind: 0.7, lightning: 0.05,
   grade: [1.0, 1.02, 0.85, 0.01, 0.008, 0.24, 0.018, 0.08], shaft: [-27, 0.21, 0.85], headlights: 0, tail: 1, ambient: 1.75, dry: 0.02,
   paint: [0.65, 0.66, 0.68],
-  veg: [1.05, -0.12, 0.9, 0.12], flowers: [0.65, 0.1, 0], lush: 0.95, leaf: [0.74, 0.72],
+  veg: [1.05, -0.12, 0.9, 0.12], flowers: [0.65, 0.1, 0], lush: 0.95, leaf: [0.74, 0.72], stone: [0.78, 0.76, 0.66, 0.55],
 });
 moods[E.MOOD_SUNRISE] = row({
   sunEl: 10.8, sun: [1.0, 0.8, 0.52], sunInt: 4.2,
@@ -117,7 +119,7 @@ moods[E.MOOD_SUNRISE] = row({
   mist: [0.009, 0, 48, 0.6], rain: 0, wet: 0.3, wind: 0.15, lightning: 0,
   grade: [1.0, 0.98, 0.82, 0.0, 0.016, 0.1, 0.014, 0.08], shaft: [0, 0.2, 0], headlights: 0, tail: 0, ambient: 1.0, dry: -0.08,
   paint: [0.76, 0.76, 0.77],
-  veg: [0.75, -0.14, 0.5, 0.0], flowers: [0.2, 0.5, 0], lush: 0.9, leaf: [1.0, 0.82],
+  veg: [0.75, -0.14, 0.5, 0.0], flowers: [0.2, 0.5, 0], lush: 0.9, leaf: [1.0, 0.82], stone: [0.55, 0.55, 0.48, 0.35],
 });
 
 export { moods };

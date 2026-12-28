@@ -1,0 +1,25 @@
+// Surface kinds of the prop and building meshes, shared with their shader.
+export const RUBBLE = 0;   // coursed rubble stonework of houses and pillars
+export const ASHLAR = 1;   // dressed pale stone
+export const SLATE = 2;
+export const TRIM = 3;     // painted or pale stone surrounds
+export const GLASS = 4;
+export const DOOR = 5;
+export const POT = 6;      // terracotta
+export const METAL = 7;    // weathered galvanised steel
+export const WOOD = 8;     // dark creosoted timber
+export const WHITE = 9;
+export const RED = 10;
+export const DARK = 11;    // black iron, shadowed timber
+export const SIGN = 12;    // painted face from the sign atlas
+export const ROCK = 13;
+export const BALE = 14;    // wrapped bale: white or pale green by instance
+export const SHEET = 15;   // pale corrugated sheet
+export const SLAB = 16;    // pale stone slates
+export const RUIN = 17;    // weathered dark stonework
+export const HOLE = 18;    // the dark inside of an opening
+export const CHIMNEY = 19;
+export const RIDGE = 20;
+export const BLUE = 21;
+export const LEAD = 22;    // old weathered timber, grey
+export const SPIN = 32;    // added to a material: the vertex turns about the hub (turbine blades)

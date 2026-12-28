@@ -6,6 +6,7 @@
 // Errors: road edges, walls and landmarks in % of frame width, skyline and horizon in % of height.
 import fs from 'node:fs';
 import path from 'node:path';
+import { liftPart } from '../src/logic/footprint.js';
 import { balance } from '../src/balance.js';
 import { allocateGameData } from '../src/gameData.js';
 import * as E from '../src/enums.js';
@@ -198,7 +199,8 @@ function landmark(gd, cam, trees, toWorld, sel) {
   const k = gd.pendScale[found], h = gd.pendYaw[found];
   const x = gd.pendX[found] + (Math.cos(h) * part[0] + Math.sin(h) * part[2]) * k;
   const z = gd.pendZ[found] + (Math.sin(h) * part[0] - Math.cos(h) * part[2]) * k;
-  return project(cam, x, gd.pendY[found] + (part[1] + (sel.mid ? 0 : part[4] / 2)) * k, z);
+  const up = liftPart(part[1] + (sel.mid ? 0 : part[4] / 2), balance.props.stretch[type], gd.pendHScale[found]);
+  return project(cam, x, gd.pendY[found] + up * k, z);
 }
 
 // ---- measuring

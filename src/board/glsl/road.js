@@ -165,10 +165,14 @@ void main() {
     alb *= 1.0 - puddle * 0.6;
   }
   N = normalize(N);
+  // seen from far off, dust and the pale crown swallow the dark detail: the road reads as a light ribbon
+  float pale = smoothstep(70.0, 260.0, dist) * (1.0 - bridge * 0.5);
+  alb = mix(alb, vec3(0.23, 0.2, 0.155) * mix(1.0, 0.8, wet), pale * 0.8);
+  rough = mix(rough, 0.85, pale);
   float ao = mix(nt.a, ns.a, mud) * (1.0 - hole * 0.3);
   vec3 col = shadeSurface(alb, N, clamp(rough, 0.035, 1.0), 0.0, mix(ao, 1.0, puddle), 0.0, P);
   // the film of water mirrors the sky more than plain fresnel would: it is what reads as wet
-  float film = max(damp * wet * 0.11, puddle * 0.2) * (1.0 - mud * 0.6 * (1.0 - puddle));
+  float film = max(damp * wet * 0.11, puddle * 0.2) * (1.0 - mud * 0.6 * (1.0 - puddle)) * (1.0 - pale * 0.6);
   if (film > 0.0) {
     vec3 R = reflect(-normalize(uCamPos.xyz - P), N);
     R.y = max(R.y, 0.02);

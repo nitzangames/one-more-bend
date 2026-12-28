@@ -94,6 +94,7 @@ export function resetRoad(gd, balance) {
   gd.pwireHead = 0; gd.pwireTail = 0; gd.wireHead = 0; gd.wireTail = 0;
   gd.chunkId.fill(-1);
   gd.stoneCount.fill(0);
+  gd.wallLine.fill(0); gd.lineHead = 0;
   gd.carS = 0; gd.carTrackIdx = 0;
   pushNode(gd, balance, 0, 0, first[2], first[3], first[4], first[5], 0, 0);
 }

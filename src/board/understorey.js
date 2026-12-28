@@ -62,7 +62,8 @@ export function refresh(u, gd, balance, slot) {
       const ux = x + Math.cos(a) * off, uz = z + Math.sin(a) * off;
       const kind = COMPANY[type][k];
       const size = scale * (rule.size[0] + (rule.size[1] - rule.size[0]) * ((tint * 29 + k * 0.5) % 1));
-      if (roadDistance(gd, ux, uz) < balance.trees.radius[kind] * size + rule.roadClear + 2.5) continue;
+      // never so near a road that it hides it from a distance
+      if (roadDistance(gd, ux, uz) < Math.max(rule.roadGap, balance.trees.radius[kind] * size + rule.roadClear + 2.5)) continue;
       const y = sampleHeight(gd, balance, ux, uz);
       if (y < 0.7) continue; // water and wet shore
       const at = t * PER_TREE + k;

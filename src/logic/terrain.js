@@ -462,6 +462,16 @@ function evalGrid(gd, balance, x0, z0, n, step) {
       const under = gd.eBridgeY[e] - 1.5 + Math.max(0, across - gd.eHW[e] - 2);
       if (h > under) h += (under - h) * smoothstep(0, 4, d - across);
     }
+    // round a bridge a channel also takes the verges of the approaches, so that the arches stand clear
+    // and can be seen from along the valley; a hillside is left standing
+    if (gd.eBridgeD2[e] < 324) {
+      const across = Math.sqrt(gd.eBridgeD2[e]), bed = gd.eBridgeY[e] - 3.2;
+      if (h > bed) {
+        const share = smoothstep(gd.eHW[e] + 2, gd.eHW[e] + 6, d) * (1 - smoothstep(11, 18, across));
+        // never more than a few metres off, so that a hillside stays one
+        h -= share * Math.min(h - bed, 3.4);
+      }
+    }
     gd.eH[e] = h;
   }
 }

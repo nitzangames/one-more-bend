@@ -48,6 +48,7 @@ const FIELDS = [
   ['uVeg', 'vec4'],            // grass height, gold shift, seed-head share, red share
   ['uFlowers', 'vec4'],        // white, yellow, pink, lushness of green growth
   ['uLeaf', 'vec4'],           // tree crowns: brightness, saturation, unused, unused
+  ['uStone', 'vec4'],          // masonry tint, w = moss
 ];
 
 export const F = {};
@@ -214,6 +215,7 @@ export function writeFrame(fr, gd, balance, width, height, zeroToOne) {
   vec4(d, F.uVeg, env[E.MP_VEG_HEIGHT], env[E.MP_VEG_GOLD], env[E.MP_VEG_SEED], env[E.MP_VEG_RED]);
   env3(d, F.uFlowers, env, E.MP_FLOWER_W, env[E.MP_VEG_LUSH]);
   vec4(d, F.uLeaf, env[E.MP_LEAF_GAIN], env[E.MP_LEAF_SAT], 0, 0);
+  env3(d, F.uStone, env, E.MP_STONE_R, env[E.MP_MOSS]);
   if (zeroToOne) vec4(d, F.uDepth, 1, 0, r.near, r.far);
   else vec4(d, F.uDepth, 2, -1, r.near, r.far);
 }

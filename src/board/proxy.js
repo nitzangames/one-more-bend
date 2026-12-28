@@ -1,6 +1,7 @@
 // Debug layout layer (?proxy=1): boxes, cones and blobs where the trees, walls and props will stand.
 import * as E from '../enums.js';
 import { sampleHeight } from '../logic/terrain.js';
+import { liftPart } from '../logic/footprint.js';
 import { createProgram } from './gl.js';
 import { PROXY_FS, PROXY_VS } from './glsl/proxy.js';
 import { TERRAIN_SHADOW_FS } from './glsl/terrain.js';
@@ -117,10 +118,12 @@ export function update(gl, res, gd, balance) {
   for (let id = gd.propTail; id < gd.propHead; id++) {
     const i = id & pmask, list = parts[gd.propType[i]];
     const k = gd.propScale[i], yaw = gd.propYaw[i], s = Math.sin(yaw), c = Math.cos(yaw);
+    const h = gd.propHScale[i], stretch = balance.props.stretch[gd.propType[i]];
     for (let p = 0; p < list.length; p++) {
       const q = list[p];
-      push(res, 0, gd.propX[i] + (c * q[0] + s * q[2]) * k, gd.propY[i] + (q[1] - q[4] / 2) * k,
-        gd.propZ[i] + (s * q[0] - c * q[2]) * k, yaw, q[3] * k, q[4] * k, q[5] * k, q[6]);
+      const bottom = liftPart(q[1] - q[4] / 2, stretch, h), top = liftPart(q[1] + q[4] / 2, stretch, h);
+      push(res, 0, gd.propX[i] + (c * q[0] + s * q[2]) * k, gd.propY[i] + bottom * k,
+        gd.propZ[i] + (s * q[0] - c * q[2]) * k, yaw, q[3] * k, (top - bottom) * k, q[5] * k, q[6]);
     }
   }
   gl.bindBuffer(gl.ARRAY_BUFFER, res.instances);

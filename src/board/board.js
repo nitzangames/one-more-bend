@@ -12,6 +12,9 @@ import * as proxy from './proxy.js';
 import * as foliage from './foliageTex.js';
 import * as grass from './grass.js';
 import * as trees from './trees.js';
+import * as walls from './walls.js';
+import * as props from './props.js';
+import * as wires from './wires.js';
 import { beginCascade, beginShadows, endShadows, initShadows, updateShadows } from './shadows.js';
 import { drawFog, initFog, linkFog, resizeFog } from './fog.js';
 import { drawBloom, drawFinal, drawMotionBlur, drawTaa, initPost, linkPost, resizePost } from './post.js';
@@ -25,10 +28,10 @@ export async function initBoard(canvas, gd, balance, opts) {
   const hide = opts.hide;
   const res = {
     gl, canvas, rw: 0, rh: 0, color: null, depth: null, sceneFbo: null,
-    show: { grass: !hide.has('grass'), trees: !hide.has('trees'), terrain: !hide.has('terrain'), road: !hide.has('road'), car: !hide.has('car'), sky: !hide.has('sky'), shadow: !hide.has('shadow'), taa: !hide.has('taa'), blur: !hide.has('blur') },
+    show: { walls: !opts.proxy && !hide.has('walls'), props: !opts.proxy && !hide.has('props'), grass: !hide.has('grass'), trees: !hide.has('trees'), terrain: !hide.has('terrain'), road: !hide.has('road'), car: !hide.has('car'), sky: !hide.has('sky'), shadow: !hide.has('shadow'), taa: !hide.has('taa'), blur: !hide.has('blur') },
     frame: createFrame(gl),
     textures: initTextures(gl), sky: initSky(gl), terrain: terrain.init(gl, gd, balance), road: road.init(gl, gd, balance),
-    car: car.init(gl), foliage: foliage.init(gl), grass: grass.init(gl, gd, balance), trees: trees.init(gl, gd, balance), proxy: opts.proxy ? proxy.init(gl) : null, shadows: initShadows(gl, balance), fog: initFog(gl), post: initPost(gl),
+    car: car.init(gl), foliage: foliage.init(gl), grass: grass.init(gl, gd, balance), trees: trees.init(gl, gd, balance), walls: walls.init(gl, gd, balance), props: props.init(gl, gd, balance), wires: wires.init(gl, gd, balance), proxy: opts.proxy ? proxy.init(gl) : null, shadows: initShadows(gl, balance), fog: initFog(gl), post: initPost(gl),
     perf: createPerf(gl, opts.perf),
   };
   await finishPrograms(gl);
@@ -37,6 +40,7 @@ export async function initBoard(canvas, gd, balance, opts) {
   road.link(gl, res.road, balance);
   car.link(gl, res.car);
   grass.link(gl, res.grass);
+  walls.link(gl, res.walls);
   linkFog(gl, res.fog, balance);
   linkPost(gl, res.post);
   generateTextures(gl, res.textures);
@@ -83,6 +87,8 @@ function scenePass(res, gd, balance) {
   if (show.car) car.draw(gl, res.car, gd, balance, PASS_MAIN);
   if (res.proxy) proxy.draw(gl, res.proxy, PASS_MAIN);
   if (show.road) road.draw(gl, res.road, gd, balance, PASS_MAIN);
+  if (show.walls) walls.draw(gl, res.walls, gd, balance, PASS_MAIN, 0);
+  if (show.props) props.draw(gl, res.props, gd, balance, PASS_MAIN, 0);
   if (show.trees) trees.draw(gl, res.trees, gd, balance, PASS_MAIN, 0, res.foliage);
   if (show.grass) grass.draw(gl, res.grass, gd, balance, PASS_MAIN, res.foliage);
   if (show.terrain) terrain.draw(gl, res.terrain, gd, balance, PASS_MAIN);
@@ -98,6 +104,8 @@ function shadowPass(res, gd, balance) {
     if (res.show.terrain) terrain.draw(gl, res.terrain, gd, balance, PASS_SHADOW, c);
     if (res.show.trees) trees.draw(gl, res.trees, gd, balance, PASS_SHADOW, c, res.foliage);
     if (res.show.car) car.draw(gl, res.car, gd, balance, PASS_SHADOW);
+    if (res.show.walls) walls.draw(gl, res.walls, gd, balance, PASS_SHADOW, c);
+    if (res.show.props) props.draw(gl, res.props, gd, balance, PASS_SHADOW, c);
     if (res.proxy) proxy.draw(gl, res.proxy, PASS_SHADOW);
   }
   endShadows(gl, res.shadows);
@@ -116,6 +124,11 @@ export function renderBoard(res, gd, balance, dt) {
   uploadFrame(gl, fr);
   if (res.show.grass) grass.update(gl, res.grass, gd, balance, fr);
   if (res.show.trees) trees.update(gl, res.trees, gd, balance, fr);
+  if (res.show.walls) walls.update(gl, res.walls, gd, balance, fr);
+  if (res.show.props) {
+    props.update(gl, res.props, gd, balance, fr);
+    wires.update(gl, res.wires, gd, balance, fr);
+  }
   res.car.model.set(fr.car);
   bindMaterialTextures(gl, res.textures);
   terrain.bindTextures(gl, res.terrain);
@@ -137,6 +150,11 @@ export function renderBoard(res, gd, balance, dt) {
 
   beginPass(gl, perf, P.sky);
   if (res.show.sky) drawSky(gl, res.sky);
+  // over the sky, before the fog takes their depth
+  if (res.show.props) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, res.sceneFbo);
+    wires.draw(gl, res.wires);
+  }
   endPass(gl, perf);
 
   beginPass(gl, perf, P.fogAo);

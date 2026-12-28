@@ -93,6 +93,7 @@ export function resetStream(gd) {
   gd.farBlockZ.fill(NO_BLOCK);
   gd.chunkId.fill(-1);
   gd.stoneCount.fill(0);
+  gd.wallLine.fill(0); gd.lineHead = 0;
 }
 
 // Fraction of the window that is up to date.
@@ -220,9 +221,10 @@ export function rebase(gd, balance, shift) {
   shiftStride(gd.pwireData, balance.props.wireCap, 6, 5, shift);
   shiftStride(gd.wireData, balance.props.wireCap, 6, 2, shift);
   shiftStride(gd.wireData, balance.props.wireCap, 6, 5, shift);
-  shiftStride(gd.stoneData, balance.walls.chunks * balance.walls.maxStones, 8, 2, shift);
+  shiftStride(gd.stoneData, gd.stoneData.length / 8, 8, 2, shift);
+  shiftStride(gd.wallLine, gd.wallLine.length / 5, 5, 2, shift);
   shiftStride(gd.boltPts, balance.boltPoints, 3, 2, shift);
-  for (let c = 0; c < balance.walls.chunks; c++) if (gd.stoneCount[c] > 0) gd.chunkDirty[c] = 1;
+  for (let c = 0; c < gd.stoneCount.length; c++) if (gd.stoneCount[c] > 0) gd.chunkDirty[c] = 1;
 
   const blocks = shift / BLOCK;
   for (let s = 0; s < 1024; s++) if (gd.blockX[s] !== NO_BLOCK) gd.blockZ[s] += blocks;

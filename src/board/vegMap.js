@@ -9,8 +9,8 @@ const SIZE = 1024;
 export const VEG_METRES = 256;
 const SNAP = 16;          // the window moves in steps, so it is redrawn only now and then
 const REACH = 200;        // track samples either side of the car
-const WALL_HALF = 0.3;
-const MAX_VERTS = (REACH * 2) * 24 + 4096;
+const WALL_GAP = 0.02;    // grass roots this close to a wall's face, so that its blades lean over the foot
+const MAX_VERTS = (REACH * 2) * 24 + 4096 + 6144; // the last: field walls away from the road
 
 export function init(gl) {
   const tex = createTexture(gl, gl.TEXTURE_2D, gl.RG8, SIZE, SIZE, 1);
@@ -61,16 +61,33 @@ function addRoad(res, gd, balance, i, j) {
   }
 }
 
-function addWall(res, gd, i, j, side) {
+function addWall(res, gd, balance, i, j, side) {
+  const half = balance.walls.thick / 2 + WALL_GAP;
   if (gd.wallSegStyle[i * 2 + side] === WALL_NONE || gd.wallSegStyle[j * 2 + side] === WALL_NONE) return;
   const ri = Math.cos(gd.trackHeading[i]), si = Math.sin(gd.trackHeading[i]);
   const rj = Math.cos(gd.trackHeading[j]), sj = Math.sin(gd.trackHeading[j]);
   const a = gd.wallSegLat[i * 2 + side], b = gd.wallSegLat[j * 2 + side];
   quad(res,
-    gd.trackX[i] + ri * (a - WALL_HALF), gd.trackZ[i] + si * (a - WALL_HALF), 1,
-    gd.trackX[i] + ri * (a + WALL_HALF), gd.trackZ[i] + si * (a + WALL_HALF), 1,
-    gd.trackX[j] + rj * (b - WALL_HALF), gd.trackZ[j] + sj * (b - WALL_HALF), 1,
-    gd.trackX[j] + rj * (b + WALL_HALF), gd.trackZ[j] + sj * (b + WALL_HALF), 1);
+    gd.trackX[i] + ri * (a - half), gd.trackZ[i] + si * (a - half), 1,
+    gd.trackX[i] + ri * (a + half), gd.trackZ[i] + si * (a + half), 1,
+    gd.trackX[j] + rj * (b - half), gd.trackZ[j] + sj * (b - half), 1,
+    gd.trackX[j] + rj * (b + half), gd.trackZ[j] + sj * (b + half), 1);
+}
+
+// field walls away from the road, from the foot lines the wall builder writes
+function addLines(res, gd, balance) {
+  const w = balance.walls, line = gd.wallLine, stride = (w.chunkLen + 1) * 5, half = w.thick / 2 + WALL_GAP;
+  for (let slot = w.chunks; slot < w.chunks + w.lineSlots; slot++) {
+    for (let m = 0; m < w.chunkLen; m++) {
+      const a = slot * 2 * stride + m * 5, b = a + 5;
+      if (line[a + 4] === WALL_NONE || line[b + 4] === WALL_NONE) continue;
+      const dx = line[b] - line[a], dz = line[b + 2] - line[a + 2], len = Math.hypot(dx, dz);
+      if (len < 0.01) continue;
+      const nx = (-dz / len) * half, nz = (dx / len) * half;
+      quad(res, line[a] - nx, line[a + 2] - nz, 1, line[a] + nx, line[a + 2] + nz, 1,
+        line[b] - nx, line[b + 2] - nz, 1, line[b] + nx, line[b + 2] + nz, 1);
+    }
+  }
 }
 
 function addProp(res, gd, balance, i) {
@@ -101,9 +118,10 @@ export function update(gl, res, gd, balance) {
   for (let id = a; id < b; id++) addRoad(res, gd, balance, id & mask, (id + 1) & mask);
   const roadVerts = res.count;
   for (let id = a; id < b; id++) {
-    addWall(res, gd, id & mask, (id + 1) & mask, 0);
-    addWall(res, gd, id & mask, (id + 1) & mask, 1);
+    addWall(res, gd, balance, id & mask, (id + 1) & mask, 0);
+    addWall(res, gd, balance, id & mask, (id + 1) & mask, 1);
   }
+  addLines(res, gd, balance);
   const pmask = balance.props.cap - 1;
   for (let id = gd.propTail; id < gd.propHead; id++) {
     const i = id & pmask;

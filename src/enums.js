@@ -250,12 +250,13 @@ export const MI_QUALITY = 3;
 export const MI_VOLUME = 4;
 export const MI_SOUND = 5;
 export const MI_HUD = 6;
-export const MI_SEED = 7;
-export const MI_NEW_WORLD = 8;
-export const MI_FILM = 9;
-export const MI_RECORD = 10;
-export const MI_RESET = 11;
-export const MI_COUNT = 12;
+export const MI_FULLSCREEN = 7;
+export const MI_SEED = 8;
+export const MI_NEW_WORLD = 9;
+export const MI_FILM = 10;
+export const MI_RECORD = 11;
+export const MI_RESET = 12;
+export const MI_COUNT = 13;
 
 // Short messages on screen (gd.note; gd.noteSeq moves when a new one is posted).
 export const NOTE_NONE = 0;
@@ -268,3 +269,8 @@ export const NOTE_STUCK = 6;
 export const NOTE_HOW_TO_DRIVE = 7;
 export const NOTE_RECORD_FAILED = 8;
 export const NOTE_COUNT = 9;
+
+// classes of device (logic/device.js picks one, balance.tiers holds what it draws)
+export const TIER_FULL = 0;
+export const TIER_PHONE = 1;
+export const TIER_LOW = 2;

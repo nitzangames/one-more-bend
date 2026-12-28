@@ -1,14 +1,15 @@
 // The interface over the picture, as a few DOM elements made once: title, pause menu, readout,
-// messages. Reads gd every frame and touches the DOM only when something it shows has changed; clicks
+// messages. On a touch screen the words say what to touch (the thumb controls are board/touch.js). Reads gd every frame and touches the DOM only when something it shows has changed; clicks
 // are staged into the gd input fields. Never drawn into the canvas, so a recording stays clean.
 import {
-  FILM_BAKING, MI_AUTOPILOT, MI_CAMERA, MI_COUNT, MI_FILM, MI_HUD, MI_NEW_WORLD, MI_QUALITY, MI_RECORD, MI_RESET,
+  FILM_BAKING, MI_AUTOPILOT, MI_CAMERA, MI_COUNT, MI_FILM, MI_FULLSCREEN, MI_HUD, MI_NEW_WORLD, MI_QUALITY, MI_RECORD, MI_RESET,
   MI_RESUME, MI_SEED, MI_SOUND, MI_VOLUME, NOTE_AUTOPILOT_OFF, NOTE_AUTOPILOT_ON, NOTE_CAMERA,
   NOTE_HOW_TO_DRIVE, NOTE_RECORD_FAILED, NOTE_SOUND_OFF, NOTE_SOUND_ON, NOTE_STUCK,
 } from '../enums.js';
+import { isFullscreen, setFullscreen } from './fullscreen.js';
 
 const CAMERAS = ['Cinematic', 'Chase', 'Bonnet'];
-const NOTE_S = 3, FILM_HINT_S = 5, MOUSE_S = 2.5, HUD_EVERY = 0.2;
+const NOTE_S = 3, FILM_HINT_S = 5, MOUSE_S = 2.5, HUD_EVERY = 0.2, FPS_EVERY = 500;
 
 const NOTES = [];
 NOTES[NOTE_SOUND_ON] = 'Sound on';
@@ -18,6 +19,12 @@ NOTES[NOTE_AUTOPILOT_OFF] = 'Autopilot off. You have the wheel.';
 NOTES[NOTE_STUCK] = 'Stuck? Press R to put the car back on the road.';
 NOTES[NOTE_HOW_TO_DRIVE] = 'Drive with the arrow keys or W A S D.';
 NOTES[NOTE_RECORD_FAILED] = 'This browser cannot record video.';
+// what a touch screen says instead, where the words above name keys
+const TOUCH_NOTES = [...NOTES];
+TOUCH_NOTES[NOTE_SOUND_OFF] = 'Sound off. The menu turns it back on.';
+TOUCH_NOTES[NOTE_AUTOPILOT_ON] = 'Autopilot on. Touch a control to take the wheel.';
+TOUCH_NOTES[NOTE_STUCK] = 'Stuck? The menu can put the car back on the road.';
+TOUCH_NOTES[NOTE_HOW_TO_DRIVE] = 'Hold Drive to go. Steer with your left thumb.';
 
 // [label, options] for rows of choices; the other rows are built by hand below
 const CHOICES = [];
@@ -26,6 +33,7 @@ CHOICES[MI_AUTOPILOT] = ['Autopilot', ['Off', 'On']];
 CHOICES[MI_QUALITY] = ['Picture quality', ['Low', 'Medium', 'High', 'Auto']];
 CHOICES[MI_SOUND] = ['Sound', ['On', 'Off']];
 CHOICES[MI_HUD] = ['Speed readout', ['Hidden', 'Shown']];
+CHOICES[MI_FULLSCREEN] = ['Full screen', ['Off', 'On']];
 const ACTIONS = [];
 ACTIONS[MI_RESUME] = 'Back to the road';
 ACTIONS[MI_NEW_WORLD] = 'New random world';
@@ -35,8 +43,11 @@ ACTIONS[MI_RESET] = 'Put the car back on the road';
 
 const KEYS = [
   ['↑ W', 'drive'], ['↓ S', 'brake, reverse'], ['← → A D', 'steer'], ['Space', 'handbrake'], ['C', 'camera'],
-  ['P', 'autopilot'], ['R', 'reset car'], ['H', 'readout'], ['M', 'sound'], ['F', 'film'], ['V', 'record'], ['Esc', 'menu'],
+  ['P', 'autopilot'], ['R', 'reset car'], ['H', 'readout'], ['M', 'sound'], ['F', 'film'], ['V', 'record'],
+  ['U', 'full screen'], ['Esc', 'menu'],
 ];
+// keys whose menu row may be missing go with it
+const KEY_ROW = { V: MI_RECORD, U: MI_FULLSCREEN };
 
 function element(tag, id, cls, html) {
   const el = document.createElement(tag);
@@ -55,6 +66,14 @@ function button(text, onClick) {
   return b;
 }
 
+// rows between the focused one and `item`, hidden ones not counted (menuMove steps over them)
+function hops(gd, item) {
+  const dir = item > gd.menuFocus ? 1 : -1;
+  let n = 0;
+  for (let i = gd.menuFocus; i !== item; i += dir) if (!(gd.menuHidden & (1 << (i + dir)))) n += dir;
+  return n;
+}
+
 function pick(gd, item, value) {
   gd.inMenuPick = item;
   gd.inMenuValue = value;
@@ -67,7 +86,10 @@ function buildRow(ui, gd, item) {
     const [label, options] = CHOICES[item];
     row.append(element('span', '', 'label', label));
     ui.options[item] = options.map((text, k) => {
-      const b = button(text, () => pick(gd, item, k));
+      const b = button(text, () => {
+        if (item === MI_FULLSCREEN) setFullscreen(document, k === 1); // only allowed from in here
+        pick(gd, item, k);
+      });
       row.append(b);
       return b;
     });
@@ -102,42 +124,55 @@ function buildRow(ui, gd, item) {
     ui.actions[item] = b;
     row.append(b);
   }
-  row.addEventListener('pointermove', () => { if (gd.menuFocus !== item) gd.inMenuMove = item - gd.menuFocus; });
+  // the mouse moves the focus with it; a finger scrolling the list must not
+  row.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && gd.menuFocus !== item) gd.inMenuMove = hops(gd, item); });
+  row.hidden = !!(gd.menuHidden & (1 << item));
   return row;
 }
 
-export function createUi(gd, balance) {
+export function createUi(gd, balance, touch) {
   const ui = {
+    touch, notes: touch ? TOUCH_NOTES : NOTES,
     rows: [], options: [], actions: [], volume: null, volumeText: null, seedBox: null,
-    title: null, resume: null, menuButton: null, menu: null, foot: null, hud: null, note: null, rec: null, busy: null,
-    noteT: 0, noteSeq: gd.noteSeq, filmT: 0, mouseT: 0, hudT: 0, wasFilm: 0,
+    title: null, resume: null, menuButton: null, cameraButton: null, menu: null, foot: null, hud: null, note: null, rec: null, busy: null,
+    noteT: 0, noteSeq: gd.noteSeq, filmT: 0, mouseT: 0, hudT: 0, wasFilm: 0, fps: 0, frames: 0, fpsFrom: 0,
     // what the DOM shows now
-    onTitle: -1, onPause: -1, focus: -1, cam: -1, auto: -1, quality: -1, vol: -1, muted: -1, readout: -1, recording: -1, recLabel: -1, draft: -1,
-    onHud: -1, hudDist: -1, hudSpeed: -1, hudSeed: -1, hudAuto: -1, busyPct: -1, onButton: -1,
+    onTitle: -1, onPause: -1, focus: -1, cam: -1, auto: -1, quality: -1, vol: -1, muted: -1, readout: -1, full: -1, recording: -1, recLabel: -1, draft: -1,
+    onHud: -1, hudDist: -1, hudSpeed: -1, hudSeed: -1, hudAuto: -1, hudFps: -1, busyPct: -1, onButton: -1, onCamera: -1,
   };
   const body = document.body;
+  const keys = KEYS.filter(([k]) => KEY_ROW[k] === undefined || !(gd.menuHidden & (1 << KEY_ROW[k])));
+  const chips = (list) => list.map(([k, what]) => `<span><kbd>${k}</kbd>${what}</span>`).join('');
 
   ui.title = element('div', 'title', 'ui shade');
   ui.title.append(element('h1', '', '', 'ONE MORE BEND'));
-  ui.title.append(button('Press <kbd>↑</kbd> or <kbd>W</kbd> to drive', () => {
+  ui.title.append(button(touch ? 'Hold <b>Drive</b> to take the wheel' : 'Press <kbd>↑</kbd> or <kbd>W</kbd> to drive', () => {
     gd.inStart++;
-    showNote(ui, NOTES[NOTE_HOW_TO_DRIVE]);
+    showNote(ui, ui.notes[NOTE_HOW_TO_DRIVE]);
   }));
   ui.resume = element('div', '', 'resume');
   ui.title.append(ui.resume);
-  ui.title.append(element('div', '', 'keys',
-    KEYS.slice(0, 6).map(([k, what]) => `<span><kbd>${k}</kbd>${what}</span>`).join('') + '<br>'
-    + KEYS.slice(6).map(([k, what]) => `<span><kbd>${k}</kbd>${what}</span>`).join('')));
+  ui.title.append(touch
+    ? element('div', '', 'hints', 'Left thumb steers.<br>Right thumb: Drive, Brake and Hand brake.')
+    : element('div', '', 'keys', chips(keys.slice(0, 6)) + '<br>' + chips(keys.slice(6))));
 
   ui.menuButton = button('Menu <kbd>Esc</kbd>', () => gd.inPause++);
   ui.menuButton.id = 'menubtn';
   ui.menuButton.className = 'ui';
+  // shown on touch screens only (ui.css)
+  ui.cameraButton = button('Camera', () => gd.inCamera++);
+  ui.cameraButton.id = 'cambtn';
+  ui.cameraButton.className = 'ui';
 
   ui.menu = element('div', 'menu', 'ui');
   ui.menu.hidden = true;
   const panel = element('div', '', 'panel');
   panel.setAttribute('role', 'dialog');
-  panel.append(element('h2', '', '', 'PAUSED'));
+  const head = element('div', '', 'head');
+  const close = button('Close', () => gd.inPause++);
+  close.className = 'close';
+  head.append(element('h2', '', '', 'PAUSED'), close);
+  panel.append(head);
   const rows = element('div');
   for (let item = 0; item < MI_COUNT; item++) {
     const row = buildRow(ui, gd, item);
@@ -145,7 +180,7 @@ export function createUi(gd, balance) {
     rows.append(row);
   }
   const side = element('div', '', 'side',
-    '<table>' + KEYS.map(([k, what]) => `<tr><td><kbd>${k}</kbd></td><td>${what}</td></tr>`).join('') + '</table>'
+    '<table>' + keys.map(([k, what]) => `<tr><td><kbd>${k}</kbd></td><td>${what}</td></tr>`).join('') + '</table>'
     + '<p>In this menu: <kbd>↑ ↓</kbd> move, <kbd>← →</kbd> change, <kbd>Enter</kbd> choose.</p>'
     + '<p>Gamepad: right trigger drive, left trigger brake, stick steer, A handbrake, Y camera, Start menu.</p>');
   ui.foot = element('div', '', 'foot');
@@ -155,10 +190,10 @@ export function createUi(gd, balance) {
   ui.hud = element('div', 'hud', 'ui shade');
   ui.note = element('div', 'note', 'ui');
   ui.note.setAttribute('role', 'status');
-  ui.rec = element('div', 'rec', 'ui shade', '<i></i>Recording. <kbd>V</kbd> stops.');
+  ui.rec = element('div', 'rec', 'ui shade', touch ? '<i></i>Recording. The menu stops it.' : '<i></i>Recording. <kbd>V</kbd> stops.');
   ui.busy = element('div', 'busy', 'ui');
   ui.hud.hidden = ui.rec.hidden = ui.busy.hidden = true;
-  body.append(ui.title, ui.menuButton, ui.menu, ui.hud, ui.note, ui.rec, ui.busy);
+  body.append(ui.title, ui.menuButton, ui.cameraButton, ui.menu, ui.hud, ui.note, ui.rec, ui.busy);
   window.addEventListener('pointermove', () => { ui.mouseT = MOUSE_S; });
   window.addEventListener('pointerdown', () => { ui.mouseT = MOUSE_S; });
   return ui;
@@ -199,8 +234,8 @@ function updateMenu(ui, gd, balance) {
     ui.focus = gd.menuFocus;
     ui.rows[ui.focus].classList.add('focus');
     ui.rows[ui.focus].scrollIntoView({ block: 'nearest' });
-    // on the number row, typing goes straight into the box
-    if (ui.focus === MI_SEED) ui.seedBox.select();
+    // on the number row, typing goes straight into the box (not on a phone, whose keyboard would spring up)
+    if (ui.focus === MI_SEED && !ui.touch) ui.seedBox.select();
     else if (document.activeElement) document.activeElement.blur();
   }
   if (gd.camMode !== ui.cam) mark(ui.options[MI_CAMERA], ui.cam = gd.camMode);
@@ -208,6 +243,8 @@ function updateMenu(ui, gd, balance) {
   if (gd.quality !== ui.quality) mark(ui.options[MI_QUALITY], ui.quality = gd.quality);
   if (gd.muted !== ui.muted) mark(ui.options[MI_SOUND], ui.muted = gd.muted);
   if (gd.showHud !== ui.readout) mark(ui.options[MI_HUD], ui.readout = gd.showHud);
+  const full = isFullscreen(document) ? 1 : 0;
+  if (full !== ui.full) mark(ui.options[MI_FULLSCREEN], ui.full = full);
   if (gd.volume !== ui.vol) {
     ui.vol = gd.volume;
     ui.volume.value = Math.round(gd.volume * 100);
@@ -225,23 +262,37 @@ function updateHud(ui, gd, balance, dt) {
     ui.onHud = on;
     ui.hud.hidden = !on;
     ui.hudT = 0;
+    ui.fps = ui.frames = ui.fpsFrom = 0;
   }
-  if (!on || (ui.hudT -= dt) > 0) return;
+  if (!on) return;
+  // frames shown per second of real time, so that a player can say how a device does
+  const now = performance.now();
+  if (!ui.fpsFrom) ui.fpsFrom = now;
+  else {
+    ui.frames++;
+    if (now - ui.fpsFrom >= FPS_EVERY) {
+      ui.fps = Math.round((ui.frames * 1000) / (now - ui.fpsFrom));
+      ui.frames = 0;
+      ui.fpsFrom = now;
+    }
+  }
+  if ((ui.hudT -= dt) > 0) return;
   ui.hudT = HUD_EVERY;
   const dist = Math.round((gd.carS - balance.startS) / 100), speed = Math.round(Math.abs(gd.carSpeed) * 3.6);
-  if (dist === ui.hudDist && speed === ui.hudSpeed && gd.seed === ui.hudSeed && gd.autopilot === ui.hudAuto) return;
+  if (dist === ui.hudDist && speed === ui.hudSpeed && gd.seed === ui.hudSeed && gd.autopilot === ui.hudAuto && ui.fps === ui.hudFps) return;
+  ui.hudFps = ui.fps;
   ui.hudDist = dist;
   ui.hudSpeed = speed;
   ui.hudSeed = gd.seed;
   ui.hudAuto = gd.autopilot;
-  ui.hud.textContent = `${km(dist * 100)}  ·  ${speed} km/h  ·  World ${gd.seed}${gd.autopilot ? '  ·  Autopilot' : ''}`;
+  ui.hud.textContent = `${km(dist * 100)}  ·  ${speed} km/h  ·  World ${gd.seed}${gd.autopilot ? '  ·  Autopilot' : ''}${ui.fps ? `  ·  ${ui.fps} fps` : ''}`;
 }
 
 // Once per frame, after the tick.
 export function updateUi(ui, gd, balance, dt) {
   if (gd.noteSeq !== ui.noteSeq) {
     ui.noteSeq = gd.noteSeq;
-    showNote(ui, gd.note === NOTE_CAMERA ? `Camera: ${CAMERAS[gd.camMode]}` : NOTES[gd.note]);
+    showNote(ui, gd.note === NOTE_CAMERA ? `Camera: ${CAMERAS[gd.camMode]}` : ui.notes[gd.note]);
   }
   if (ui.noteT > 0 && (ui.noteT -= dt) <= 0) ui.note.classList.remove('show');
 
@@ -250,7 +301,7 @@ export function updateUi(ui, gd, balance, dt) {
     ui.wasFilm = film;
     ui.menuButton.innerHTML = film ? 'Back to the road <kbd>Esc</kbd>' : 'Menu <kbd>Esc</kbd>';
     ui.filmT = film ? FILM_HINT_S : 0;
-    if (film) showNote(ui, 'The film. Press Esc to go back to the road.');
+    if (film) showNote(ui, ui.touch ? 'The film. The button at the top goes back to the road.' : 'The film. Press Esc to go back to the road.');
     else ui.note.classList.remove('show');
   }
 
@@ -263,12 +314,18 @@ export function updateUi(ui, gd, balance, dt) {
     }
   }
 
-  // the way into the menu for the mouse: on the title, and while the mouse is being moved
+  // the way into the menu for the mouse: on the title, and while the mouse is being moved. A touch
+  // screen has no other way in, so there it stays
   if (ui.mouseT > 0) ui.mouseT -= dt;
-  const reach = !gd.paused && (title || ui.mouseT > 0) && gd.filmState !== FILM_BAKING ? 1 : 0;
+  const reach = !gd.paused && (title || ui.touch || ui.mouseT > 0) && gd.filmState !== FILM_BAKING ? 1 : 0;
   if (reach !== ui.onButton) {
     ui.onButton = reach;
     ui.menuButton.classList.toggle('show', !!reach);
+  }
+  const camera = reach && !film ? 1 : 0;
+  if (camera !== ui.onCamera) {
+    ui.onCamera = camera;
+    ui.cameraButton.classList.toggle('show', !!camera);
   }
 
   updateMenu(ui, gd, balance);

@@ -26,18 +26,18 @@ function upload(gl, data) {
   return { vao, count: data.length / STRIDE };
 }
 
-function livery(gl) {
-  const tex = createTexture(gl, gl.TEXTURE_2D, gl.SRGB8_ALPHA8, ATLAS_W, ATLAS_H, 1, { mip: true, aniso: 8 });
-  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, drawLivery(document));
+function livery(gl, scale) {
+  const tex = createTexture(gl, gl.TEXTURE_2D, gl.SRGB8_ALPHA8, ATLAS_W * scale, ATLAS_H * scale, 1, { mip: true, aniso: 8 });
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, drawLivery(document, scale));
   gl.generateMipmap(gl.TEXTURE_2D);
   gl.bindTexture(gl.TEXTURE_2D, null);
   return tex;
 }
 
-export function init(gl) {
+export function init(gl, paintScale) {
   return {
     body: upload(gl, buildBody()), wheel: upload(gl, buildWheel()), flame: upload(gl, buildFlame()),
-    livery: livery(gl),
+    livery: livery(gl, paintScale),
     main: createProgram(gl, 'car', CAR_VS, CAR_FS),
     shadow: createProgram(gl, 'carShadow', CAR_VS, TERRAIN_SHADOW_FS),
     model: new Float32Array(16), wheelModel: new Float32Array(16), part: new Float32Array(16),

@@ -1,4 +1,4 @@
-// Spray spawning and the keyboard, pad and touch staging.
+// Spray spawning and the keyboard, pad and thumb staging.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { balance } from '../src/balance.js';
@@ -29,8 +29,8 @@ test('spray is spread over the distance driven in a tick, at 30 fps as at 60', (
 
 function rig() {
   const heard = {}, win = { addEventListener: (type, fn) => { heard[type] = fn; } };
-  const canvas = { clientWidth: 800, addEventListener: (type, fn) => { heard[type] = fn; } };
-  const gd = newData(1), res = initInput(win, canvas, gd);
+  win.document = { documentElement: {} };
+  const gd = newData(1), res = initInput(win, gd);
   const key = (type, code) => heard[type]({ code, repeat: false, preventDefault() {} });
   return { heard, gd, res, down: (code) => key('keydown', code), up: (code) => key('keyup', code), poll: () => pollInput(res, gd) };
 }
@@ -51,7 +51,7 @@ test('releasing one of two keys for a control leaves the other one held', () => 
 test('losing the window lets go of everything', () => {
   const r = rig();
   r.down('KeyW'); r.down('KeyD'); r.down('Space');
-  r.heard.touchstart({ preventDefault() {}, touches: [{ identifier: 1, clientX: 700 }] });
+  r.res.touchThrottle = 1; // as board/touch.js stages a thumb
   r.poll();
   assert.deepEqual([r.gd.inThrottle, r.gd.inSteer, r.gd.inHandbrake], [1, 1, 1]);
   r.heard.blur();

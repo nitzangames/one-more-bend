@@ -263,6 +263,8 @@ export function allocateGameData(gd, balance) {
   gd.ctlThrottle = 0; gd.ctlBrake = 0; gd.ctlSteer = 0; gd.ctlHandbrake = 0; // what drives the car
   gd.autopilot = 0; gd.cruise = 0; gd.stuckT = 0; // cruise > 0 overrides the mood's speed
   gd.showHud = 0; gd.muted = 0; gd.recording = 0; gd.paused = 0;
+  gd.hold = 0;       // something outside lies over the game (a site's overlay): the world stands still
+  gd.menuHidden = 0; // bit per menu row this device or site cannot offer
   // pause menu and title: staged by the board (moves, clicks, a typed world number), used by logic
   gd.inStart = 0; gd.inMenuMove = 0; gd.inMenuAdjust = 0; gd.inMenuActivate = 0;
   gd.inMenuPick = -1; gd.inMenuValue = 0; gd.inSeed = -1; gd.inRecordFail = 0;
@@ -271,7 +273,7 @@ export function allocateGameData(gd, balance) {
   // settings (kept between visits by logic/metaData.js)
   gd.quality = QUALITY_AUTO; gd.volume = 0.8;
   // adaptive quality (logic/quality.js): the render scale in use and the controller's sums
-  gd.renderScale = 1; gd.qStep = balance.quality.steps.length - 1; gd.qSum = 0; gd.qCount = 0;
+  gd.renderScale = balance.quality.steps[balance.quality.steps.length - 1]; gd.qStep = balance.quality.steps.length - 1; gd.qSum = 0; gd.qCount = 0;
   gd.qGood = 0; gd.qHold = 0; gd.qTried = 0; gd.qFrom = 0; gd.qCapped = 0; gd.qBackoff = 0; gd.qSettle = balance.quality.settle;
   // distances driven by the player, m
   gd.bestM = 0; gd.totalM = 0;

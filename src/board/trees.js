@@ -108,8 +108,8 @@ export function init(gl, gd, balance) {
 }
 
 // once, after the programs are linked and the foliage atlas drawn
-export function prepare(gl, res, atlas) {
-  impostors.render(gl, res.impostors, { vao: res.meshes.vao, ranges: res.meshes.ranges[LOD_NEAR], size: res.meshes.size, colour: res.meshes.colour }, atlas);
+export function prepare(gl, res, atlas, cell) {
+  impostors.render(gl, res.impostors, { vao: res.meshes.vao, ranges: res.meshes.ranges[LOD_NEAR], size: res.meshes.size, colour: res.meshes.colour }, atlas, cell);
   for (const prog of [res.far, res.farShadow]) {
     gl.useProgram(prog.p);
     gl.uniform2fv(uniform(gl, prog, 'uKind'), res.meshes.size);

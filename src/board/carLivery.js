@@ -253,11 +253,13 @@ function paintDecals(g) {
 }
 
 // Returns the atlas canvas.
-export function drawLivery(doc) {
+// scale: the share of the full size to draw at (the mesh's coordinates do not change)
+export function drawLivery(doc, scale = 1) {
   const canvas = doc.createElement('canvas');
-  canvas.width = ATLAS_W;
-  canvas.height = ATLAS_H;
+  canvas.width = ATLAS_W * scale;
+  canvas.height = ATLAS_H * scale;
   const g = canvas.getContext('2d');
+  g.scale(scale, scale);
   g.fillStyle = COLOURS.white;
   g.fillRect(0, 0, ATLAS_W, ATLAS_H);
   const clip = (x, y, w, h, fn) => { g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); fn(); g.restore(); };

@@ -4,8 +4,7 @@
 import { createProgram } from './gl.js';
 import { BACKGROUND, buildShapes, CELL, CELLS, STRIDE } from './foliageShapes.js';
 
-const SIZE = CELL * CELLS;
-const LEVELS = 8;           // down to 4 px a cell
+const SIZE = CELL * CELLS; // of the drawings; the textures may be smaller by a power of two
 export const CUTOFF = 0.42; // alpha test threshold the coverage is kept for
 
 const VS = `#version 300 es
@@ -70,10 +69,10 @@ export function view(gl, res, unit) {
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 
-function texture(gl, internal, levels) {
+function texture(gl, internal, size, levels) {
   const t = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, t);
-  gl.texStorage2D(gl.TEXTURE_2D, levels, internal, SIZE, SIZE);
+  gl.texStorage2D(gl.TEXTURE_2D, levels, internal, size, size);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -110,20 +109,21 @@ function keepCoverage(px, size, x0, y0, n, target, hist) {
 }
 
 // Box filtered mips in linear light, colour weighted by alpha, coverage restored cell by cell.
-function uploadMips(gl, tex, base) {
+function uploadMips(gl, tex, base, full, levels) {
+  const across = full / CELLS; // one cell, texels
   const lut = new Float32Array(256);
   for (let i = 0; i < 256; i++) lut[i] = toLinear(i);
   const hist = new Uint32Array(256);
   const target = new Float32Array(CELLS * CELLS);
   for (let c = 0; c < target.length; c++) {
-    const x0 = (c % CELLS) * CELL, y0 = Math.floor(c / CELLS) * CELL;
+    const x0 = (c % CELLS) * across, y0 = Math.floor(c / CELLS) * across;
     let n = 0;
-    for (let y = y0; y < y0 + CELL; y++) for (let x = x0; x < x0 + CELL; x++) if (base[(y * SIZE + x) * 4 + 3] > CUTOFF * 255) n++;
-    target[c] = n / (CELL * CELL);
+    for (let y = y0; y < y0 + across; y++) for (let x = x0; x < x0 + across; x++) if (base[(y * full + x) * 4 + 3] > CUTOFF * 255) n++;
+    target[c] = n / (across * across);
   }
   gl.bindTexture(gl.TEXTURE_2D, tex);
-  let src = base, size = SIZE;
-  for (let level = 1; level < LEVELS; level++) {
+  let src = base, size = full;
+  for (let level = 1; level < levels; level++) {
     const half = size >> 1, cell = half / CELLS;
     const dst = new Uint8Array(half * half * 4);
     for (let y = 0; y < half; y++) {
@@ -150,11 +150,13 @@ function uploadMips(gl, tex, base) {
   }
 }
 
-export function generate(gl, res) {
+// size: of the two textures
+export function generate(gl, res, size) {
   const shapes = buildShapes();
+  const shrink = size / SIZE, cell = CELL * shrink, levels = Math.log2(size) - 3; // down to 4 px a cell
   gl.activeTexture(gl.TEXTURE15);
-  res.albedo = texture(gl, gl.SRGB8_ALPHA8, LEVELS);
-  res.normal = texture(gl, gl.RGBA8, LEVELS);
+  res.albedo = texture(gl, gl.SRGB8_ALPHA8, size, levels);
+  res.normal = texture(gl, gl.RGBA8, size, levels);
 
   // multisampled targets so thin needles and blades keep soft coverage
   const msaa = gl.createFramebuffer();
@@ -162,12 +164,12 @@ export function generate(gl, res) {
   const buffers = [gl.SRGB8_ALPHA8, gl.RGBA8].map((internal, i) => {
     const rb = gl.createRenderbuffer();
     gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
-    gl.renderbufferStorageMultisample(gl.RENDERBUFFER, 4, internal, SIZE, SIZE);
+    gl.renderbufferStorageMultisample(gl.RENDERBUFFER, 4, internal, size, size);
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.RENDERBUFFER, rb);
     return rb;
   });
   gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
-  gl.viewport(0, 0, SIZE, SIZE);
+  gl.viewport(0, 0, size, size);
   gl.disable(gl.DEPTH_TEST);
   gl.disable(gl.BLEND);
   gl.disable(gl.CULL_FACE);
@@ -175,7 +177,7 @@ export function generate(gl, res) {
   // background: the mean colour of each cell, fully transparent
   gl.enable(gl.SCISSOR_TEST);
   for (let c = 0; c < CELLS * CELLS; c++) {
-    gl.scissor((c % CELLS) * CELL, Math.floor(c / CELLS) * CELL, CELL, CELL);
+    gl.scissor((c % CELLS) * cell, Math.floor(c / CELLS) * cell, cell, cell);
     gl.clearBufferfv(gl.COLOR, 0, [...BACKGROUND[c], 0]);
     gl.clearBufferfv(gl.COLOR, 1, [0.5, 0.5, 0.7, 0]);
   }
@@ -192,7 +194,7 @@ export function generate(gl, res) {
   gl.useProgram(res.prog.p);
   gl.uniform1f(gl.getUniformLocation(res.prog.p, 'uAlpha'), 1);
   for (let c = 0; c < CELLS * CELLS; c++) {
-    gl.scissor((c % CELLS) * CELL + 2, Math.floor(c / CELLS) * CELL + 2, CELL - 4, CELL - 4);
+    gl.scissor((c % CELLS) * cell + 2, Math.floor(c / CELLS) * cell + 2, cell - 4, cell - 4);
     gl.drawArrays(gl.TRIANGLES, shapes.first[c], shapes.count[c]);
   }
   gl.disable(gl.SCISSOR_TEST);
@@ -205,16 +207,16 @@ export function generate(gl, res) {
     gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, msaa);
     gl.readBuffer(gl.COLOR_ATTACHMENT0 + i);
-    gl.blitFramebuffer(0, 0, SIZE, SIZE, 0, 0, SIZE, SIZE, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.blitFramebuffer(0, 0, size, size, 0, 0, size, size, gl.COLOR_BUFFER_BIT, gl.NEAREST);
   });
   gl.bindTexture(gl.TEXTURE_2D, res.normal);
   gl.generateMipmap(gl.TEXTURE_2D);
 
-  const base = new Uint8Array(SIZE * SIZE * 4);
+  const base = new Uint8Array(size * size * 4);
   gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, res.albedo, 0);
-  gl.readPixels(0, 0, SIZE, SIZE, gl.RGBA, gl.UNSIGNED_BYTE, base);
-  uploadMips(gl, res.albedo, base);
+  gl.readPixels(0, 0, size, size, gl.RGBA, gl.UNSIGNED_BYTE, base);
+  uploadMips(gl, res.albedo, base, size, levels);
 
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   gl.deleteFramebuffer(fbo);

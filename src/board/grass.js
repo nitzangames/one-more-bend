@@ -52,7 +52,7 @@ export function init(gl, gd, balance) {
   const blades = b.tuftSide * b.tuftSide * b.perTuft;
   const card = (c) => layer(gl, c.tile, c.side * c.side, 6, CARD_TRIS);
   return {
-    vegMap: vegMap.init(gl),
+    vegMap: vegMap.init(gl, balance.textures.vegMap),
     planes: new Float64Array(16),
     // one tile list per blade band
     blades: b.bands.map((share) => {

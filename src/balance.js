@@ -5,8 +5,9 @@ import { moods } from './moods.js';
 import { film } from './film.js';
 import {
   MOOD_COUNT, MIX_COUNT, TREE_COUNT, TREES_PER_BLOCK, WALL_STYLE_COUNT, PROP_COUNT, RC_COUNT, RC_LINK,
-  RC_A_DAWN, RC_B_LAKE_BRIDGE, RC_D_RIDGE, RC_E_VILLAGE, MAX_KEYS, PK_COUNT, QUALITY_AUTO,
+  RC_A_DAWN, RC_B_LAKE_BRIDGE, RC_D_RIDGE, RC_E_VILLAGE, MAX_KEYS, PK_COUNT, QUALITY_AUTO, TIER_LOW, TIER_PHONE,
 } from './enums.js';
+import { forTier } from './logic/device.js';
 
 export const balance = {
   defaultSeed: 1,
@@ -315,7 +316,8 @@ export const balance = {
   meadow: {
     // individual blades: tuftSide^2 tufts of perTuft blades on each tile; all of them out to fullDist,
     // thinned to `thin` by thinDist and gone by end. bands: blade shares a tile can be drawn with
-    blades: { tile: 4, tuftSide: 21, perTuft: 18, fullDist: 10, thinDist: 26, thin: 0.3, end: 32, bands: [1, 0.62, 0.36] },
+    // wide: how much broader than life a blade is drawn (more where there are fewer of them)
+    blades: { tile: 4, tuftSide: 21, perTuft: 18, wide: 1, fullDist: 10, thinDist: 26, thin: 0.3, end: 32, bands: [1, 0.62, 0.36] },
     // clump cards: side^2 per tile, `width` m each; range [in from, in to, out from, out to]
     mid: { tile: 8, side: 21, width: 0.6, range: [15, 27, 78, 100] },
     far: { tile: 32, side: 28, width: 1.8, range: [72, 96, 210, 260] },
@@ -325,7 +327,7 @@ export const balance = {
 
   // Render-only smaller crowns round trees that stand in a group, so woods close up into one canopy
   // while the authored trees keep their places and the skyline its shape (board/understorey.js).
-  understorey: { roadGap: 12, neighbourReach: 16, neighbours: 2, birchNeighbours: 4, spread: [2.6, 8.5], size: [0.6, 0.95], roadClear: 2.5 },
+  understorey: { count: 4, roadGap: 12, neighbourReach: 16, neighbours: 2, birchNeighbours: 4, spread: [2.6, 8.5], size: [0.6, 0.95], roadClear: 2.5 },
 
   // Tree drawing distances in metres (board/trees.js). Each level cross-fades into the next over
   // +-fade; bushes use them times bushReach.
@@ -350,6 +352,54 @@ export const balance = {
     // drawn as streaks as long as the shutter is open. rainWind is the sideways drift in m/s
     rainDrops: 9000, rainBox: [32, 18, 32], rainFall: 7.5, rainWind: 10, rainShutter: 0.021,
     reflectReach: 1800,  // m, water further off than this is not mirrored (board/water.js)
+    reflect: true, ssao: true, motionBlur: true,
+    maxDpr: 2,           // canvas pixels per CSS pixel at most (only the last pass is drawn at them)
+    portraitFov: 92,     // deg, the widest the view gets along the long side of an upright screen
+  },
+
+  // sizes of what is drawn once at load: material layers, the foliage atlas (square), one impostor
+  // view, the car's paint (a share of its full size) and the map of where plants may not stand
+  textures: { material: 1024, foliage: 2048, impostor: 256, livery: 1, vegMap: 1024 },
+
+  // What weaker devices get instead (logic/device.js chooses): what is named here replaces the value
+  // above. TIER_PHONE keeps GPU memory near 170 MB; TIER_LOW is for a device that has already failed.
+  tiers: {
+    [TIER_PHONE]: {
+      textures: { material: 512, foliage: 1024, impostor: 128, livery: 0.5, vegMap: 512 },
+      render: {
+        shadowSize: 1024, fogSteps: 14, rainDrops: 2500, reflect: false, motionBlur: false,
+        maxDpr: 1.5, blocksPerFrame: 3, farBlocksPerFrame: 2,
+      },
+      meadow: {
+        blades: { tuftSide: 14, perTuft: 10, wide: 1.7, fullDist: 8, thinDist: 20, thin: 0.35, end: 24, bands: [1, 0.5] },
+        mid: { side: 14, width: 0.9, range: [11, 20, 55, 75] },
+        far: { side: 18, width: 2.7, range: [52, 72, 150, 190] },
+        flowers: { side: 8, range: [0, 0.5, 40, 60] },
+        ferns: { side: 5, range: 45 },
+      },
+      understorey: { count: 2 },
+      treeLod: { near: 40, nearFade: 6, mid: 110, midFade: 12, far: 1500, shadowNear: 16, shadowMid: 60, shadowFar: 220 },
+      particles: 1200,
+      quality: { preset: [0.4, 0.6, 0.8], steps: [0.4, 0.5, 0.6, 0.7, 0.8] },
+    },
+    [TIER_LOW]: {
+      textures: { material: 512, foliage: 1024, impostor: 128, livery: 0.5, vegMap: 512 },
+      render: {
+        shadowSize: 512, fogSteps: 10, rainDrops: 1200, reflect: false, motionBlur: false, ssao: false,
+        maxDpr: 1, blocksPerFrame: 2, farBlocksPerFrame: 1,
+      },
+      meadow: {
+        blades: { tuftSide: 11, perTuft: 7, wide: 2.3, fullDist: 6, thinDist: 14, thin: 0.35, end: 18, bands: [1, 0.5] },
+        mid: { side: 11, width: 1.1, range: [8, 15, 40, 55] },
+        far: { side: 14, width: 3.2, range: [38, 54, 110, 140] },
+        flowers: { side: 6, range: [0, 0.5, 26, 40] },
+        ferns: { side: 4, range: 30 },
+      },
+      understorey: { count: 1 },
+      treeLod: { near: 26, nearFade: 4, mid: 70, midFade: 8, far: 1100, shadowNear: 12, shadowMid: 40, shadowFar: 140 },
+      particles: 800,
+      quality: { preset: [0.4, 0.4, 0.4], steps: [0.4] },
+    },
   },
 };
 
@@ -522,8 +572,14 @@ export function validate(b) {
   if (b.particleKinds.length !== PK_COUNT || b.particleKinds.some((k) => k.length !== 6)) errs.push('particleKinds shape');
   if (b.flock.count > b.birds) errs.push('flock larger than the bird arrays');
   if (b.render.rainBox.length !== 3 || !(b.render.rainDrops >= 0 && b.render.rainShutter > 0)) errs.push('rain settings');
+  // every class of device is held to the rules of the full one
+  for (const tier of [0, TIER_PHONE, TIER_LOW]) {
+    const d = forTier(b, tier), q = d.quality, x = d.textures;
+    if (q.preset.length !== QUALITY_AUTO || !q.steps.length || q.steps.some((v, i) => !(v > 0 && v <= 1) || (i && v <= q.steps[i - 1]))) errs.push(`quality scales, tier ${tier}`);
+    if (![x.material, x.foliage, x.impostor, x.vegMap, d.render.shadowSize].every((n) => isPow2(n) && n <= 4096)) errs.push(`texture sizes, tier ${tier}`);
+    if (!(d.understorey.count >= 0 && d.understorey.count <= 4)) errs.push(`understorey.count, tier ${tier}`);
+  }
   const q = b.quality;
-  if (q.preset.length !== QUALITY_AUTO || !q.steps.length || q.steps.some((v, i) => !(v > 0 && v <= 1) || (i && v <= q.steps[i - 1]))) errs.push('quality scales');
   if (!(q.downAbove > q.upBelow && q.window > 0 && q.holdMax >= q.holdMin)) errs.push('quality thresholds');
   for (const table of [b.sound.filmGear, b.sound.filmThunder, b.sound.filmRain, b.sound.filmEngine, b.sound.filmWind]) {
     if (table.length !== b.film.shots.length || table.some((v) => !(v >= 0))) errs.push('sound film tables');

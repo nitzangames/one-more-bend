@@ -275,7 +275,7 @@ uniform sampler2DArray uMatAlbedo;
 uniform int uMat;
 uniform vec2 uShape; // height strength, base roughness
 out vec4 outColor;
-float h(ivec2 o) { return texelFetch(uMatAlbedo, ivec3((ivec2(gl_FragCoord.xy) + o) & 1023, uMat), 0).a; }
+float h(ivec2 o) { return texelFetch(uMatAlbedo, ivec3((ivec2(gl_FragCoord.xy) + o) & (textureSize(uMatAlbedo, 0).x - 1), uMat), 0).a; }
 void main() {
   float h0 = h(ivec2(0));
   float dx = h(ivec2(2, 0)) - h(ivec2(-2, 0)) + 0.5 * (h(ivec2(1, 0)) - h(ivec2(-1, 0)));

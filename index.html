@@ -2,13 +2,16 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>One More Bend</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="src/board/ui.css">
 <style>
-  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #0d1114; }
-  canvas { display: block; width: 100vw; height: 100vh; }
+  /* no scrolling, selecting or long press menu: a finger on the picture only drives */
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #0d1114; overscroll-behavior: none;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  input { -webkit-user-select: text; user-select: text; }
+  canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; touch-action: none; }
   #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
     color: #aab4bb; font: 300 15px/1.6 system-ui, sans-serif; letter-spacing: 0.2em; text-transform: uppercase; }
 </style>
@@ -16,6 +19,7 @@
 <body>
 <canvas id="view"></canvas>
 <div id="loading">Loading</div>
-<script type="module" src="src/main.js"></script>
+<script type="module" src="src/main.js"
+  onerror="document.getElementById('loading').textContent = 'The game did not load. Check the connection and reload.'"></script>
 </body>
 </html>

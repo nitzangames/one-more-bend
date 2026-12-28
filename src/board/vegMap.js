@@ -5,15 +5,14 @@ import { WALL_NONE } from '../enums.js';
 import { createFramebuffer, createProgram, createTexture, uniform } from './gl.js';
 import { VEGMAP_FS, VEGMAP_VS } from './glsl/grass.js';
 
-const SIZE = 1024;
 export const VEG_METRES = 256;
 const SNAP = 16;          // the window moves in steps, so it is redrawn only now and then
 const REACH = 200;        // track samples either side of the car
 const WALL_GAP = 0.02;    // grass roots this close to a wall's face, so that its blades lean over the foot
 const MAX_VERTS = (REACH * 2) * 24 + 4096 + 6144; // the last: field walls away from the road
 
-export function init(gl) {
-  const tex = createTexture(gl, gl.TEXTURE_2D, gl.RG8, SIZE, SIZE, 1);
+export function init(gl, size) {
+  const tex = createTexture(gl, gl.TEXTURE_2D, gl.RG8, size, size, 1);
   const vao = gl.createVertexArray();
   const buf = gl.createBuffer();
   const data = new Float32Array(MAX_VERTS * 3);
@@ -24,7 +23,7 @@ export function init(gl) {
   gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
   gl.bindVertexArray(null);
   return {
-    tex, fbo: createFramebuffer(gl, [tex], null), vao, buf, data, count: 0,
+    tex, size, fbo: createFramebuffer(gl, [tex], null), vao, buf, data, count: 0,
     prog: createProgram(gl, 'vegMap', VEGMAP_VS, VEGMAP_FS), uWin: null,
     x0: NaN, z0: NaN, head: -1, propHead: -1, epoch: -1, rebase: -1,
   };
@@ -130,7 +129,7 @@ export function update(gl, res, gd, balance) {
   }
 
   gl.bindFramebuffer(gl.FRAMEBUFFER, res.fbo);
-  gl.viewport(0, 0, SIZE, SIZE);
+  gl.viewport(0, 0, res.size, res.size);
   gl.disable(gl.DEPTH_TEST);
   gl.disable(gl.CULL_FACE);
   gl.clearColor(1, 0, 0, 0);

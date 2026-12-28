@@ -100,7 +100,7 @@ float mistSheets(vec3 o, vec3 d, float far, out float lit) {
     float centre = h + ((wide - 0.5) * 2.4 + (fine - 0.5)) * uSheets.z;
     float dens = uMist.x * smoothstep(0.3, 0.72, wide * 0.6 + fine * 0.4) * 2.0;
     // over open water the sheets thin out, so the lake shows as a pale mirror between them
-    if (t < 1400.0) dens *= mix(0.15, 1.0, smoothstep(0.0, 16.0, textureLod(uHeightNear, p.xz / 3072.0, 0.0).r));
+    if (t < 1400.0) dens *= mix(0.15, 1.0, smoothstep(0.0, 16.0, heightAt(uHeightNear, p.xz / 3072.0)));
     float u0 = (o.y + d.y * t0 - centre) / uSheets.x, u1 = (o.y + d.y * far - centre) / uSheets.x;
     float mean = abs(u1 - u0) < 0.02 ? exp(-u0 * u0) : 0.886227 * (erfFast(u1) - erfFast(u0)) / (u1 - u0);
     float od = dens * mean * span;
@@ -114,7 +114,7 @@ float mistSheets(vec3 o, vec3 d, float far, out float lit) {
 // fog that hugs the ground, patchy, from a little way out
 float groundFog(vec3 p, float t) {
   if (uGroundFog.x <= 0.0 || t > 420.0) return 0.0;
-  float ground = max(textureLod(uHeightNear, p.xz / 3072.0, 0.0).r, 0.0);
+  float ground = max(heightAt(uHeightNear, p.xz / 3072.0), 0.0);
   float n = textureLod(uNoise3D, vec3(p.x / 48.0 + uCamPos.w * 0.02, p.z / 48.0, p.y / 24.0).xzy, 0.0).g;
   return uGroundFog.x * exp(-max(p.y - ground, 0.0) / uGroundFog.y) * smoothstep(0.5, 1.5, t / uGroundFog.z)
     * smoothstep(0.25, 0.75, n) * 2.0 * (1.0 - smoothstep(300.0, 420.0, t));

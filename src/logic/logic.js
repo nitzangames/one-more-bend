@@ -1,7 +1,7 @@
 // Top level of the simulation. tick runs the game in a fixed order: presses, film or driver, car,
 // world, weather, camera.
 import {
-  CAM_COUNT, FILM_BAKING, FILM_OFF, MI_RESUME, MP_RAIN, NOTE_AUTOPILOT_OFF, NOTE_AUTOPILOT_ON, NOTE_CAMERA,
+  CAM_COUNT, FILM_BAKING, FILM_OFF, MI_RECORD, MI_RESUME, MP_RAIN, NOTE_AUTOPILOT_OFF, NOTE_AUTOPILOT_ON, NOTE_CAMERA,
   NOTE_RECORD_FAILED, NOTE_SOUND_OFF, NOTE_SOUND_ON, NOTE_STUCK,
 } from '../enums.js';
 import { initNoise } from './rng.js';
@@ -197,7 +197,7 @@ function presses(gd, balance) {
     gd.muted ^= gd.inMute & 1;
     note(gd, gd.muted ? NOTE_SOUND_OFF : NOTE_SOUND_ON);
   }
-  if (gd.inRecord) gd.recording ^= 1;
+  if (gd.inRecord && !(gd.menuHidden & (1 << MI_RECORD))) gd.recording ^= 1;
   if (gd.inRecordFail) {
     gd.recording = 0;
     note(gd, NOTE_RECORD_FAILED);
@@ -245,7 +245,7 @@ function progress(gd, balance, dt) {
 export function tick(gd, balance, dt) {
   presses(gd, balance);
   if (gd.filmActive) {
-    if (!gd.paused) tickFilm(gd, balance, dt);
+    if (!gd.paused && !gd.hold) tickFilm(gd, balance, dt);
     // started from the game it plays once and hands the road back
     if (gd.filmOnce && gd.filmLoops > 0) stopFilm(gd, balance);
     return;
@@ -260,7 +260,7 @@ export function tick(gd, balance, dt) {
     }
     return;
   }
-  if (gd.paused) return;
+  if (gd.paused || gd.hold) return;
   gd.time += dt;
   if (dt > 0) driver(gd, balance, dt);
   tickCar(gd, balance, dt);

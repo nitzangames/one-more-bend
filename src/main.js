@@ -1,15 +1,21 @@
 // The game loop: owns balance and gameData, and each frame runs input, Logic.tick, Board.render.
 // Query parameters: ?film=<1..419>|play  ?shot=A1  ?s=800&v=15  ?tex=3  plus seed, rs, frames,
 // cam=cine|chase|hood, hide=a,b, perf=1, bench=n, debug=1, proxy=1 (layout stand-ins), nosave=1,
-// export=1 (tools/film.mjs drives the page)
-import { balance, validate } from './balance.js';
+// export=1 (tools/film.mjs drives the page), tier=0|1|2 (force a class of device, logic/device.js)
+import { balance as full, validate } from './balance.js';
 import { allocateGameData } from './gameData.js';
-import { CAM_CHASE, CAM_CINEMATIC, CAM_HOOD, FILM_BAKING } from './enums.js';
+import { CAM_CHASE, CAM_CINEMATIC, CAM_HOOD, FILM_BAKING, TIER_FULL } from './enums.js';
+import { forTier, pickTier } from './logic/device.js';
 import { bakeSome, beginWorld, filmSeek, openTitle, startAt, startFilm, startGame, tick } from './logic/logic.js';
 import { settleQuality, tickQuality } from './logic/quality.js';
 import { SHOT_FRAMES } from './film.js';
 import { orbitCamera } from './logic/camera.js';
 import { initBoard, renderBoard, resizeBoard, showTexture } from './board/board.js';
+import { createContext } from './board/gl.js';
+import { createGuard, isTouch, readDevice } from './board/device.js';
+import { showNotice } from './board/notice.js';
+import { suspendAudio } from './board/audio.js';
+import { platformOf } from './platform.js';
 import { pollInput } from './board/input.js';
 import { collect, perfReport } from './board/perf.js';
 import { createShell, frameShell } from './shell.js';
@@ -36,11 +42,13 @@ const canvas = document.getElementById('view');
 let loading = document.getElementById('loading');
 
 const gd = {};
+let balance = full; // the device's own once it is known (logic/device.js)
+let guard = null, lost = false;
 let board = null, shell = null, last = 0, n = 0, settle = 6, cpuSum = 0, cpuCount = 0, scale = 1;
 
 function resize() {
   scale = fixedScale || (capture ? 1 : gd.renderScale);
-  resizeBoard(board, window.innerWidth, window.innerHeight, capture ? 1 : Math.min(window.devicePixelRatio || 1, 2), scale);
+  resizeBoard(board, window.innerWidth, window.innerHeight, capture ? 1 : Math.min(window.devicePixelRatio || 1, balance.render.maxDpr), scale);
 }
 
 function loaded() {
@@ -84,6 +92,7 @@ function orbit() {
 
 // A fixed number of fixed steps, so the same query always draws the same picture.
 function captureFrame() {
+  if (lost) return;
   const start = performance.now();
   const dt = n === 0 ? 0 : STEP;
   tick(gd, balance, dt);
@@ -95,6 +104,7 @@ function captureFrame() {
 }
 
 function playFrame(now) {
+  if (lost) return;
   const elapsed = (now - last) / 1000, dt = Math.min(elapsed, MAX_DT);
   last = now;
   pollInput(shell.input, gd, dt);
@@ -115,12 +125,14 @@ function playFrame(now) {
 }
 
 function play() {
+  guard.running();
   settleQuality(gd, balance);
   last = performance.now();
   requestAnimationFrame(playFrame);
 }
 
 function bakeFrame() {
+  if (lost) return;
   const done = bakeSome(gd, balance, 40, () => performance.now());
   loading.textContent = `Loading ${Math.round(done * 100)}%`;
   if (done < 1) {
@@ -160,11 +172,28 @@ function start() {
   }
 }
 
+function contextLost(e) {
+  e.preventDefault();
+  lost = true;
+  guard.fail();
+  if (shell) suspendAudio(shell.audio, true);
+  showNotice(document, 'The graphics were reset, often because the device ran short of memory. Reload to carry on; the game then starts with its lowest settings.', true);
+}
+
 async function main() {
-  validate(balance);
+  const platform = platformOf(document);
+  // a window a player signed in through only finishes signing in
+  if (platform.harmony && window.__MANTICORE_AUTH_RETURN__) return;
+  validate(full);
+  const live = !capture && !exporting && !params.has('tex');
+  guard = createGuard(window, live && !params.has('nosave'));
+  canvas.addEventListener('webglcontextlost', contextLost);
+  const gl = createContext(canvas, !isTouch(window));
+  // the tools' pictures are always the full ones
+  balance = forTier(full, num('tier', live ? pickTier({ ...readDevice(window, gl), failed: guard.failed }) : TIER_FULL));
   allocateGameData(gd, balance);
   const hide = new Set((params.get('hide') ?? '').split(','));
-  board = await initBoard(canvas, gd, balance, { perf: params.has('perf'), hide, proxy: params.has('proxy') });
+  board = await initBoard(canvas, gd, balance, { gl, perf: params.has('perf'), hide, proxy: params.has('proxy') });
   if (params.has('debug')) window.__gd = gd;
   if (exporting) {
     loaded();
@@ -172,8 +201,7 @@ async function main() {
     window.__ready = true;
     return;
   }
-  const live = !capture && !params.has('tex');
-  if (live) shell = createShell(canvas, gd, balance, !params.has('nosave'));
+  if (live) shell = createShell(canvas, gd, balance, !params.has('nosave'), platform);
   // ?seed= picks a world; a saved drive only carries on in its own
   const seed = num('seed', gd.seed);
   if (seed !== gd.seed) gd.resumeS = balance.startS;
@@ -191,7 +219,12 @@ async function main() {
 }
 
 main().catch((e) => {
-  if (loading) loading.textContent = e.message;
   window.__failed = e.message;
-  console.error(e);
+  // e.plain: the device cannot run the game, and the message says so to the player
+  if (e.plain) console.info(e.message);
+  else {
+    guard?.fail();
+    console.error(e);
+  }
+  showNotice(document, e.plain ? e.message : 'The game could not start on this device. Reload to try again with the lowest settings.', !e.plain);
 });

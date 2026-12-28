@@ -42,7 +42,7 @@ export function resizePost(gl, res, w, h) {
   for (let i = 0; i < MIPS; i++) {
     res.mipW[i] = Math.max(1, w >> (i + 1));
     res.mipH[i] = Math.max(1, h >> (i + 1));
-    res.mips[i] = createTarget(gl, gl.R11F_G11F_B10F, res.mipW[i], res.mipH[i]);
+    res.mips[i] = createTarget(gl, gl.fullFloat ? gl.R11F_G11F_B10F : gl.RGBA16F, res.mipW[i], res.mipH[i]);
     res.mipFbo[i] = createFramebuffer(gl, [res.mips[i]], null);
   }
 }

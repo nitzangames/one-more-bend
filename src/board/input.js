@@ -1,6 +1,10 @@
 // Keyboard, gamepad and touch staged into the gd input fields. Held controls are written every
 // frame by pollInput; presses are counted into gd.in* and consumed by logic. While the pause menu is
-// open the same keys and pad move about in it.
+// open the same keys and pad move about in it. The thumb controls (board/touch.js) write the touch*
+// values here.
+import { MI_FULLSCREEN } from '../enums.js';
+import { canFullscreen, isFullscreen, setFullscreen } from './fullscreen.js';
+
 // one slot per physical key, two keys to a control, so releasing one of a pair leaves the other held
 const HELD = {
   KeyW: 0, ArrowUp: 1, KeyS: 2, ArrowDown: 3, KeyA: 4, ArrowLeft: 5, KeyD: 6, ArrowRight: 7, Space: 8,
@@ -10,6 +14,9 @@ const PRESS = {
   KeyC: 'inCamera', KeyP: 'inAutopilot', KeyR: 'inReset', KeyF: 'inFilm', KeyH: 'inHide', KeyM: 'inMute',
   KeyV: 'inRecord', Escape: 'inPause',
 };
+const FULLSCREEN_KEY = 'KeyU';
+// on the menu's full screen row
+const CHOOSE = { Enter: 0, NumpadEnter: 0, Space: 0, ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1 };
 const DEADZONE = 0.12;
 // standard mapping
 const PAD_A = 0, PAD_B = 1, PAD_Y = 3, PAD_BRAKE = 6, PAD_THROTTLE = 7, PAD_START = 9,
@@ -32,14 +39,30 @@ function menuKey(gd, e, typing) {
   return true;
 }
 
-export function initInput(win, canvas, gd) {
+// Full screen is asked for here and not in the logic: a browser only grants it during the press.
+function fullscreenKey(doc, gd, e) {
+  if (!canFullscreen(doc)) return false;
+  if (e.code === FULLSCREEN_KEY) {
+    if (!e.repeat) setFullscreen(doc, !isFullscreen(doc));
+    return true;
+  }
+  if (!gd.paused || gd.menuFocus !== MI_FULLSCREEN || CHOOSE[e.code] === undefined) return false;
+  if (!e.repeat) setFullscreen(doc, CHOOSE[e.code] ? CHOOSE[e.code] > 0 : !isFullscreen(doc));
+  return true;
+}
+
+export function initInput(win, gd) {
   const res = {
     held: new Uint8Array(9), pads: 0, prev: new Uint8Array(PAD_BUTTONS), navX: 0, navY: 0, navWait: 0,
-    steerId: -1, steerFrom: 0, touchSteer: 0, touchThrottle: 0, touchBrake: 0,
+    touchSteer: 0, touchThrottle: 0, touchBrake: 0, touchHand: 0,
   };
   win.addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const typing = !!e.target && e.target.tagName === 'INPUT' && e.target.type !== 'range';
+    if (!typing && fullscreenKey(win.document, gd, e)) {
+      e.preventDefault();
+      return;
+    }
     if (gd.paused) {
       if (menuKey(gd, e, typing)) {
         e.preventDefault();
@@ -67,32 +90,10 @@ export function initInput(win, canvas, gd) {
   // a window that loses focus never hears the release: let go of everything
   win.addEventListener('blur', () => {
     res.held.fill(0);
-    res.steerId = -1;
-    res.touchSteer = res.touchThrottle = res.touchBrake = 0;
+    res.touchSteer = res.touchThrottle = res.touchBrake = res.touchHand = 0;
   });
   win.addEventListener('gamepadconnected', () => { res.pads++; });
   win.addEventListener('gamepaddisconnected', () => { res.pads = Math.max(0, res.pads - 1); });
-
-  // left half steers by dragging sideways; one finger on the right half is throttle, two brake
-  const touch = (e) => {
-    e.preventDefault();
-    const half = canvas.clientWidth / 2;
-    let right = 0, left = 0, steering = false;
-    for (let i = 0; i < e.touches.length; i++) {
-      const t = e.touches[i];
-      if (t.clientX >= half) { right++; continue; }
-      left++;
-      if (res.steerId < 0) { res.steerId = t.identifier; res.steerFrom = t.clientX; }
-      if (t.identifier === res.steerId) {
-        res.touchSteer = Math.max(-1, Math.min(1, (t.clientX - res.steerFrom) / (canvas.clientWidth * 0.1)));
-        steering = true;
-      }
-    }
-    if (!steering) { res.steerId = -1; res.touchSteer = 0; }
-    res.touchThrottle = right === 1 && left < 2 ? 1 : 0;
-    res.touchBrake = right >= 2 || left >= 2 ? 1 : 0;
-  };
-  for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) canvas.addEventListener(type, touch, { passive: false });
   return res;
 }
 
@@ -126,7 +127,7 @@ function padNavigate(res, pad, gd, dt) {
 export function pollInput(res, gd, dt) {
   const h = res.held;
   let throttle = Math.max(h[UP], h[UP + 1], res.touchThrottle), brake = Math.max(h[DOWN], h[DOWN + 1], res.touchBrake);
-  let hand = h[HAND];
+  let hand = Math.max(h[HAND], res.touchHand);
   let steer = (h[RIGHT] | h[RIGHT + 1]) - (h[LEFT] | h[LEFT + 1]) || res.touchSteer;
   if (res.pads > 0) {
     // the Gamepad API hands out a fresh list each call; only asked for when a pad is plugged in
@@ -139,6 +140,8 @@ export function pollInput(res, gd, dt) {
       if (gd.paused) {
         padNavigate(res, p, gd, dt);
         if (a) gd.inMenuActivate++;
+        // a pad press may or may not count for the browser: ask, and take no for an answer
+        if (a && gd.menuFocus === MI_FULLSCREEN) setFullscreen(document, !isFullscreen(document));
         if (back) gd.inPause++;
       } else {
         res.navX = res.navY = 0;

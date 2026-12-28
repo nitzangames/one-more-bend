@@ -3,17 +3,15 @@
 import { createProgram, uniform, UNITS } from './gl.js';
 import { BAKE_FS, BAKE_VS, IMPOSTOR_VIEWS } from './glsl/trees.js';
 
-const CELL = 256, W = CELL * 4, H = CELL * 2, LEVELS = 5;
-
 export function init(gl) {
   return { bake: createProgram(gl, 'impostorBake', BAKE_VS, BAKE_FS), albedo: null, normal: null };
 }
 
-function array(gl, internal, layers) {
+function array(gl, internal, levels, w, h, layers) {
   const t = gl.createTexture();
   gl.activeTexture(gl.TEXTURE15);
   gl.bindTexture(gl.TEXTURE_2D_ARRAY, t);
-  gl.texStorage3D(gl.TEXTURE_2D_ARRAY, LEVELS, internal, W, H, layers);
+  gl.texStorage3D(gl.TEXTURE_2D_ARRAY, levels, internal, w, h, layers);
   gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -23,10 +21,12 @@ function array(gl, internal, layers) {
 
 // meshes: { vao, ranges: [{ first, count }], size: Float32Array of (height, half width) per kind,
 // colour: mean leaf colour per kind }
-export function render(gl, res, meshes, atlas) {
+// cell: one view's size in texels
+export function render(gl, res, meshes, atlas, CELL) {
   const kinds = meshes.ranges.length;
-  res.albedo = array(gl, gl.SRGB8_ALPHA8, kinds);
-  res.normal = array(gl, gl.RGBA8, kinds);
+  const W = CELL * 4, H = CELL * 2, LEVELS = Math.log2(CELL) - 3;
+  res.albedo = array(gl, gl.SRGB8_ALPHA8, LEVELS, W, H, kinds);
+  res.normal = array(gl, gl.RGBA8, LEVELS, W, H, kinds);
 
   const msaa = gl.createFramebuffer();
   gl.bindFramebuffer(gl.FRAMEBUFFER, msaa);

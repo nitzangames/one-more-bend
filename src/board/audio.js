@@ -54,7 +54,8 @@ export function createAudio() {
 // Call from a key or pointer press. Safe to call again: it only resumes.
 export async function startAudio(audio) {
   if (audio.ctx) {
-    if (audio.ctx.state === 'suspended' && !document.hidden) audio.ctx.resume();
+    // 'suspended', or 'interrupted' on a phone after a call or another app
+    if (audio.ctx.state !== 'running' && !document.hidden) audio.ctx.resume().catch(() => {});
     return;
   }
   const Ctx = window.AudioContext;
@@ -75,7 +76,7 @@ export async function startAudio(audio) {
   audio.ready = true;
 }
 
-// Once per frame. Silent while paused or muted.
+// Once per frame. Silent while paused, muted or covered by a site's overlay.
 export function updateAudio(audio, gd, balance) {
   if (!audio.ready) return;
   soundParams(gd, balance, audio.values);
@@ -84,7 +85,7 @@ export function updateAudio(audio, gd, balance) {
     audio.sent[i] = audio.values[i];
     audio.params[i].value = audio.values[i];
   }
-  const level = gd.muted || gd.paused ? 0 : gd.volume * gd.volume * 1.5625; // 0.8 plays at full level
+  const level = gd.muted || gd.paused || gd.hold ? 0 : gd.volume * gd.volume * 1.5625; // 0.8 plays at full level
   if (level !== audio.level) {
     audio.level = level;
     audio.master.gain.setTargetAtTime(level, audio.ctx.currentTime, 0.08);
@@ -93,8 +94,8 @@ export function updateAudio(audio, gd, balance) {
 
 export function suspendAudio(audio, hidden) {
   if (!audio.ctx) return;
-  if (hidden) audio.ctx.suspend();
-  else audio.ctx.resume();
+  if (hidden) audio.ctx.suspend().catch(() => {});
+  else audio.ctx.resume().catch(() => {}); // a phone may want a touch first; the next one wakes it
 }
 
 // The film's soundtrack from its parameter track (rate vectors per second): a stereo AudioBuffer.

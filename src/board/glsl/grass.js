@@ -76,7 +76,7 @@ uniform sampler2D uMaskNear;
 uniform sampler2D uTex0;   // veg map
 uniform vec4 uVegWin;      // window origin x, z, 1 / size
 
-float gridH(vec2 xz) { return textureLod(uHeightNear, xz / 3072.0, 0.0).r; }
+float gridH(vec2 xz) { return heightAt(uHeightNear, xz / 3072.0); }
 
 // the triangle of a mesh with cells of size c under xz: its height and normal
 float cellHeight(vec2 xz, float c, out vec3 n) {
@@ -211,7 +211,7 @@ void main() {
   vec3 across = vec3(-outward.y, 0.0, outward.x);
   // turn part of the way to the camera, so no blade is drawn edge on
   across = normalize(across + uCamRight.xyz * (dot(across, uCamRight.xyz) >= 0.0 ? 0.9 : -0.9));
-  float width = (0.0032 + 0.0042 * fract(r.x * 5.3)) * (1.0 + 0.045 * d) / sqrt(max(dens, 0.25));
+  float width = (0.0032 + 0.0042 * fract(r.x * 5.3)) * (1.0 + 0.045 * d) / sqrt(max(dens, 0.25)) * ${b.wide.toFixed(2)};
   width *= seed ? WIDTHS_SEED[row] : WIDTHS[row];
   vec3 P = vec3(root.x, y - 0.025, root.y) + vec3(flat2.x, up, flat2.y) + across * (side * width);
 

@@ -1,4 +1,5 @@
 // Three cascaded shadow maps, each fitted to a slice of the view and snapped to its texels.
+import { viewFov } from '../logic/camera.js';
 import { F } from './frame.js';
 import { mat4, multiply, ortho, view } from './mat.js';
 import { bindTexture, UNITS } from './gl.js';
@@ -47,7 +48,7 @@ export function updateShadows(res, fr, gd, balance, aspect, zeroToOne) {
   b[6] = -sx; b[7] = -sy; b[8] = -sz;
   b[3] = rz * sy; b[4] = rx * sz - rz * sx; b[5] = -rx * sy; // right x forward
 
-  const ty = Math.tan(gd.camFov / 2), tx = ty * aspect, k = tx * tx + ty * ty;
+  const ty = Math.tan(viewFov(gd.camFov, aspect, balance.render.portraitFov) / 2), tx = ty * aspect, k = tx * tx + ty * ty;
   const fx = d[F.uCamFwd], fy = d[F.uCamFwd + 1], fz = d[F.uCamFwd + 2];
   for (let c = 0; c < CASCADES; c++) {
     const n = c === 0 ? near : splits[c - 1], f = splits[c];

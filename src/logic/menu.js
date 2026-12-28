@@ -7,7 +7,11 @@ import {
 } from '../enums.js';
 
 export function menuMove(gd, dir) {
-  gd.menuFocus = (gd.menuFocus + (dir % MI_COUNT) + MI_COUNT) % MI_COUNT;
+  const step = dir < 0 ? -1 : 1;
+  for (let n = Math.abs(dir) % MI_COUNT; n > 0; n--) {
+    do gd.menuFocus = (gd.menuFocus + step + MI_COUNT) % MI_COUNT;
+    while (gd.menuHidden & (1 << gd.menuFocus)); // rows that are not offered are stepped over
+  }
 }
 
 function clamp01(v) {
@@ -59,6 +63,8 @@ export function menuActivate(gd) {
   else if (item === MI_VOLUME) menuSet(gd, item, gd.volume >= 1 ? 0 : gd.volume + 0.1);
   else if (item === MI_SOUND) menuSet(gd, item, gd.muted ^ 1);
   else if (item === MI_HUD) menuSet(gd, item, gd.showHud ^ 1);
+  // MI_FULLSCREEN has no entry: a browser only allows it from inside the click or key press itself,
+  // so board/input.js and board/ui.js do it there
   else if (item === MI_SEED) gd.inSeed = gd.seedDraft;
   else if (item === MI_NEW_WORLD) gd.inSeed = -2;
   else if (item === MI_FILM) { gd.paused = 0; gd.inFilm++; }

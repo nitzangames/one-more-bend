@@ -14,6 +14,21 @@ export const COMMON = `
 #define PI 3.14159265359
 #define TAU 6.28318530718
 
+// A height window (textures that wrap) at uv. Without float filtering the four texels round the
+// point are blended here.
+#ifdef SOFT_HEIGHT
+float heightAt(highp sampler2D s, vec2 uv) {
+  ivec2 size = textureSize(s, 0), wrap = size - 1;
+  vec2 p = uv * vec2(size) - 0.5, f = fract(p);
+  ivec2 i = ivec2(floor(p));
+  float a = texelFetch(s, i & wrap, 0).r, b = texelFetch(s, (i + ivec2(1, 0)) & wrap, 0).r;
+  float c = texelFetch(s, (i + ivec2(0, 1)) & wrap, 0).r, d = texelFetch(s, (i + 1) & wrap, 0).r;
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+#else
+#define heightAt(s, uv) textureLod(s, uv, 0.0).r
+#endif
+
 float sat(float x) { return clamp(x, 0.0, 1.0); }
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }

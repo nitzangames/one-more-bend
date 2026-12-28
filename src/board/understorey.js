@@ -58,7 +58,7 @@ export function refresh(u, gd, balance, slot) {
     }
     if (near < need) continue;
     const tint = gd.treeTint[t], scale = gd.treeScale[t];
-    for (let k = 0; k < PER_TREE; k++) {
+    for (let k = 0; k < rule.count; k++) {
       const a = tint * 40 + k * 1.73;
       const off = (rule.spread[0] + (rule.spread[1] - rule.spread[0]) * ((tint * 13 + k * 0.37) % 1)) * Math.max(scale, 0.6);
       const ux = x + Math.cos(a) * off, uz = z + Math.sin(a) * off;

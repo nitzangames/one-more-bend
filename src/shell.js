@@ -1,33 +1,68 @@
-// The game round the simulation: what was saved last time, the interface, sound, recording and
-// autosave. main.js owns the loop and calls frameShell after each tick.
+// The game round the simulation: what was saved last time, the interface and thumb controls, sound,
+// recording, autosave and the site it runs on. main.js owns the loop and calls frameShell after each
+// tick.
+import { FILM_OFF, MI_FULLSCREEN, MI_RECORD } from './enums.js';
 import { applyMeta, captureMeta, readMeta, writeMeta } from './logic/metaData.js';
 import { createAudio, startAudio, suspendAudio, updateAudio } from './board/audio.js';
+import { isTouch } from './board/device.js';
+import { canFullscreen } from './board/fullscreen.js';
 import { initInput } from './board/input.js';
 import { createRecorder, syncRecorder } from './board/recorder.js';
 import { loadText, saveText } from './board/storage.js';
+import { createTouch } from './board/touch.js';
 import { createUi, showNote, updateUi } from './board/ui.js';
+import { attachHarmony } from './platform.js';
 
-// save: false leaves localStorage alone (?nosave).
-export function createShell(canvas, gd, balance, save) {
+// save: false leaves localStorage alone (?nosave). platform: platformOf(document).
+export function createShell(canvas, gd, balance, save, platform) {
   const meta = readMeta(save ? loadText(balance.save.key) : null, balance);
   applyMeta(gd, meta);
+  // before the interface, which leaves these rows and keys out
+  gd.menuHidden = (platform.record ? 0 : 1 << MI_RECORD) | (canFullscreen(document) ? 0 : 1 << MI_FULLSCREEN);
+  const touch = isTouch(window);
+  document.body.classList.toggle('touch', touch);
+  document.body.classList.toggle('harmony', platform.harmony);
   const audio = createAudio();
-  const ui = createUi(gd, balance);
+  const ui = createUi(gd, balance, touch);
+  const input = initInput(window, gd);
+  const thumbs = createTouch(window, input);
   const shell = {
-    meta, audio, ui, save, saveT: balance.save.every, wasPaused: 0,
-    input: initInput(window, canvas, gd),
+    meta, audio, ui, save, input, thumbs, saveT: balance.save.every, wasPaused: 0,
     recorder: createRecorder(canvas, audio, (name) => showNote(ui, `Saved ${name} to your downloads.`)),
   };
-  // browsers only let sound start from a key, click or touch
+  // a finger on a screen whose main pointer is something else (a laptop's) brings the controls too
+  window.addEventListener('touchstart', () => document.body.classList.add('touch'), { once: true, passive: true });
+  // inside a frame the keys only arrive once the frame has the focus
+  window.addEventListener('pointerdown', () => window.focus(), { passive: true });
+  // browsers only let sound start from a key, click or touch; some only once the finger has lifted
   const wake = () => {
+    if (gd.hold) return; // the key or touch is the overlay's
     startAudio(audio).catch((e) => console.info('no sound:', e.message));
   };
-  for (const type of ['keydown', 'pointerdown', 'touchstart']) window.addEventListener(type, wake, { capture: true, passive: true });
+  for (const type of ['keydown', 'pointerdown', 'pointerup', 'touchstart', 'touchend', 'click']) {
+    window.addEventListener(type, wake, { capture: true, passive: true });
+  }
   document.addEventListener('visibilitychange', () => {
     suspendAudio(audio, document.hidden);
-    if (document.hidden) saveShell(shell, gd, balance);
+    if (!document.hidden) return;
+    saveShell(shell, gd, balance);
+    thumbs.release();
+    // coming back to a phone should not find the car already rolling: it waits in the menu
+    if (touch && !gd.titleOn && !gd.paused && !gd.filmActive && gd.filmState === FILM_OFF) gd.inPause++;
   });
   window.addEventListener('pagehide', () => saveShell(shell, gd, balance));
+  // iOS zooms on a two finger pinch whatever the page says
+  document.addEventListener('gesturestart', (e) => e.preventDefault());
+  if (platform.harmony) {
+    attachHarmony(window, () => {
+      gd.hold = 1;
+      thumbs.release();
+      input.held.fill(0);
+    }, () => {
+      gd.hold = 0;
+      window.focus();
+    });
+  }
   return shell;
 }
 
@@ -40,6 +75,7 @@ export function saveShell(shell, gd, balance) {
 export function frameShell(shell, gd, balance, dt) {
   syncRecorder(shell.recorder, gd);
   updateUi(shell.ui, gd, balance, dt);
+  shell.thumbs.update(gd);
   updateAudio(shell.audio, gd, balance);
   // every few seconds, and at once when the menu has just been opened or closed
   if ((shell.saveT -= dt) <= 0 || gd.paused !== shell.wasPaused) {

@@ -13,6 +13,13 @@ function wrap(a) {
   return a - TAU * Math.round(a / TAU);
 }
 
+// The fields of view here are authored for a wide picture, across its smaller side. On a picture
+// taller than it is wide (a phone held upright) they still go across the smaller side, or most of
+// the road ahead would be cut off; `max` keeps the long side from turning into a fish eye.
+export function viewFov(fov, aspect, max) {
+  return aspect >= 1 ? fov : Math.max(fov, Math.min(max * DEG, 2 * Math.atan(Math.tan(fov / 2) / aspect)));
+}
+
 export function resetCamera(gd) {
   gd.camSnap = 1;
 }

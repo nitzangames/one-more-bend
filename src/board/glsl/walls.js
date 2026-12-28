@@ -90,7 +90,7 @@ void main() {
   float yaw = iSize.z;
   vec3 fwd = vec3(sin(yaw), 0.0, -cos(yaw)), right = vec3(cos(yaw), 0.0, sin(yaw));
   vec3 world = iPos.xyz + fwd * p.x + vec3(0.0, p.y, 0.0) + right * p.z;
-  float ground = textureLod(uHeightNear, iPos.xz / 3072.0, 0.0).r;
+  float ground = heightAt(uHeightNear, iPos.xz / 3072.0);
   float ao = mix(0.35, 1.0, smoothstep(-0.05, 0.45, world.y - ground));
   ao *= 0.66 + 0.34 * smoothstep(-1.0, 0.5, aCore.y);
   float gain = 0.5 + 0.95 * r.z * r.z + 0.35 * r.y * r.y;

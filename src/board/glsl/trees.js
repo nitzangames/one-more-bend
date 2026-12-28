@@ -230,7 +230,7 @@ vec3 cellUv() {
 }
 // alpha, lifted on small mips so distant crowns do not thin away
 float coverage(float a) {
-  vec2 d = fwidth(vCell) * 256.0;
+  vec2 d = fwidth(vCell) * float(textureSize(uImpostorAlbedo, 0).y / 2); // texels of one view
   return a * (1.0 + 0.1 * clamp(log2(max(d.x, d.y)), 0.0, 4.0));
 }
 `;

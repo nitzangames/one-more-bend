@@ -9,7 +9,6 @@ const SHAPE = [
   [2.2, 0.9], [2.2, 0.88], [3.2, 0.85], [2.6, 0.72], [3.5, 0.82], [4.0, 0.8],
   [3.0, 0.86], [1.0, 0.9], [2.4, 0.55], [4.0, 0.92], [1.6, 0.8], [2.4, 0.93],
 ];
-const SIZE = 1024;
 
 export function initTextures(gl) {
   return {
@@ -27,12 +26,12 @@ function pass(gl, w, h) {
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 
-export function generateTextures(gl, res) {
+export function generateTextures(gl, res, size) {
   const repeat = { wrap: gl.REPEAT, mip: true, aniso: 8 };
   res.noise2D = createTexture(gl, gl.TEXTURE_2D, gl.RGBA8, 512, 512, 1, repeat);
   res.noise3D = createTexture(gl, gl.TEXTURE_3D, gl.RGBA8, 64, 64, 64, { wrap: gl.REPEAT, mip: true });
-  res.albedo = createTexture(gl, gl.TEXTURE_2D_ARRAY, gl.SRGB8_ALPHA8, SIZE, SIZE, MAT_COUNT, repeat);
-  res.normalArr = createTexture(gl, gl.TEXTURE_2D_ARRAY, gl.RGBA8, SIZE, SIZE, MAT_COUNT, repeat);
+  res.albedo = createTexture(gl, gl.TEXTURE_2D_ARRAY, gl.SRGB8_ALPHA8, size, size, MAT_COUNT, repeat);
+  res.normalArr = createTexture(gl, gl.TEXTURE_2D_ARRAY, gl.RGBA8, size, size, MAT_COUNT, repeat);
   gl.disable(gl.DEPTH_TEST);
   gl.disable(gl.BLEND);
   gl.disable(gl.CULL_FACE);
@@ -57,7 +56,7 @@ export function generateTextures(gl, res) {
   for (let m = 0; m < MAT_COUNT; m++) {
     gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, res.albedo, 0, m);
     gl.uniform1i(mat, m);
-    pass(gl, SIZE, SIZE);
+    pass(gl, size, size);
   }
 
   // the normal pass reads the albedo array, so the array being written must not be bound with it
@@ -69,8 +68,8 @@ export function generateTextures(gl, res) {
   for (let m = 0; m < MAT_COUNT; m++) {
     gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, res.normalArr, 0, m);
     gl.uniform1i(nmat, m);
-    gl.uniform2f(shape, SHAPE[m][0], SHAPE[m][1]);
-    pass(gl, SIZE, SIZE);
+    gl.uniform2f(shape, SHAPE[m][0] * (size / 1024), SHAPE[m][1]);
+    pass(gl, size, size);
   }
   gl.deleteFramebuffer(fbo);
   gl.deleteFramebuffer(fbo2);

@@ -11,14 +11,27 @@ export const UNITS = {
 };
 export const BLOCKS = { Frame: 0, Pass: 1 };
 
-export function createContext(canvas) {
+// An error whose message is meant for the player: the device cannot run the game.
+function unsupported(message) {
+  const error = new Error(message);
+  error.plain = true;
+  return error;
+}
+
+// preserve: keep the drawn picture readable after it is shown (the tools need it; a phone pays for it)
+export function createContext(canvas, preserve = true) {
   const gl = canvas.getContext('webgl2', {
     antialias: false, alpha: false, depth: false, stencil: false,
-    powerPreference: 'high-performance', preserveDrawingBuffer: true,
+    powerPreference: 'high-performance', preserveDrawingBuffer: preserve,
   });
-  if (!gl) throw new Error('WebGL2 is not available');
-  if (!gl.getExtension('EXT_color_buffer_float')) throw new Error('EXT_color_buffer_float is not available');
-  gl.getExtension('OES_texture_float_linear');
+  if (!gl) throw unsupported('This game needs WebGL 2, which this browser does not offer here. An up-to-date browser usually does.');
+  // the game draws into floating point pictures: full floats where it can, else half floats
+  gl.fullFloat = !!gl.getExtension('EXT_color_buffer_float');
+  if (!gl.fullFloat && !gl.getExtension('EXT_color_buffer_half_float')) {
+    throw unsupported('This graphics chip cannot draw the game: it has no floating point pictures.');
+  }
+  // the ground heights are full float textures; many phones cannot filter those (see SOFT_HEIGHT)
+  gl.floatLinear = !!gl.getExtension('OES_texture_float_linear');
   const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
   gl.aniso = aniso ? aniso.TEXTURE_MAX_ANISOTROPY_EXT : 0;
   gl.parallel = gl.getExtension('KHR_parallel_shader_compile');
@@ -40,7 +53,10 @@ function shader(gl, type, src) {
 }
 
 // Starts compiling and linking; finishPrograms waits for all of them and reports errors.
-export function createProgram(gl, name, vs, fs) {
+export function createProgram(gl, name, vsSource, fsSource) {
+  // without float filtering the shaders blend the height texels themselves (glsl/common.js)
+  const soft = (src) => (gl.floatLinear ? src : src.replace('\n', '\n#define SOFT_HEIGHT\n'));
+  const vs = soft(vsSource), fs = soft(fsSource);
   const p = gl.createProgram();
   const v = shader(gl, gl.VERTEX_SHADER, vs);
   const f = shader(gl, gl.FRAGMENT_SHADER, fs);

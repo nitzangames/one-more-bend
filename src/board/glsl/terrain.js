@@ -14,8 +14,8 @@ float farBlend(vec2 xz) {
 }
 float terrainHeight(vec2 xz) {
   float k = farBlend(xz);
-  float n = k < 1.0 ? textureLod(uHeightNear, xz / 3072.0, 0.0).r : 0.0;
-  float f = k > 0.0 ? textureLod(uHeightFar, xz / 24576.0, 0.0).r : 0.0;
+  float n = k < 1.0 ? heightAt(uHeightNear, xz / 3072.0) : 0.0;
+  float f = k > 0.0 ? heightAt(uHeightFar, xz / 24576.0) : 0.0;
   return mix(n, f, k);
 }
 `;

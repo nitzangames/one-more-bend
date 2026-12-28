@@ -1,5 +1,6 @@
 // The Frame uniform block: its layout (JS offsets and GLSL text come from the one list below), the
 // camera matrices, the sun and the mood values. Written once per frame from preallocated arrays.
+import { viewFov } from '../logic/camera.js';
 import * as E from '../enums.js';
 import { basis, invert, mat4, model, multiply, perspective, view } from './mat.js';
 
@@ -186,7 +187,8 @@ export function writeFrame(fr, gd, balance, width, height, zeroToOne) {
 
   const b = basis(fr.camBasis, gd.camYaw, gd.camPitch, gd.camRoll);
   view(fr.view, b, gd.camX, gd.camY, gd.camZ);
-  perspective(fr.proj, gd.camFov, width / height, r.near, r.far, zeroToOne);
+  const fov = viewFov(gd.camFov, width / height, r.portraitFov);
+  perspective(fr.proj, fov, width / height, r.near, r.far, zeroToOne);
   multiply(fr.viewProjNJ, fr.proj, fr.view);
   const j = (fr.index & 7) * 2;
   const px = JITTER[j], py = JITTER[j + 1];
@@ -220,7 +222,7 @@ export function writeFrame(fr, gd, balance, width, height, zeroToOne) {
   fr.prevViewProj.set(fr.viewProjNJ);
   fr.prevCar.set(fr.car);
 
-  const ty = Math.tan(gd.camFov / 2), tx = ty * (width / height);
+  const ty = Math.tan(fov / 2), tx = ty * (width / height);
   vec4(d, F.uCamPos, gd.camX, gd.camY, gd.camZ, gd.time);
   vec4(d, F.uCamFwd, b[6], b[7], b[8], 0);
   vec4(d, F.uCamRight, b[0], b[1], b[2], tx);

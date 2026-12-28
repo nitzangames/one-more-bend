@@ -47,11 +47,13 @@ export function init(gl, gd, balance) {
   gl.bindVertexArray(null);
 
   const opts = { wrap: gl.REPEAT };
+  // a float texture asked to filter where it cannot reads as zero: flat ground
+  const heights = { wrap: gl.REPEAT, filter: gl.floatLinear ? gl.LINEAR : gl.NEAREST };
   return {
     vao, starts: idx.starts, counts: idx.counts,
-    heightNear: createTexture(gl, gl.TEXTURE_2D, gl.R32F, t.nearSize, t.nearSize, 1, opts),
+    heightNear: createTexture(gl, gl.TEXTURE_2D, gl.R32F, t.nearSize, t.nearSize, 1, heights),
     maskNear: createTexture(gl, gl.TEXTURE_2D, gl.RGBA8, t.nearSize, t.nearSize, 1, opts),
-    heightFar: createTexture(gl, gl.TEXTURE_2D, gl.R32F, t.farSize, t.farSize, 1, opts),
+    heightFar: createTexture(gl, gl.TEXTURE_2D, gl.R32F, t.farSize, t.farSize, 1, heights),
     main: createProgram(gl, 'terrain', TERRAIN_VS, TERRAIN_FS),
     shadow: createProgram(gl, 'terrainShadow', TERRAIN_VS, TERRAIN_SHADOW_FS),
     mirror: createProgram(gl, 'terrainReflect', TERRAIN_VS, TERRAIN_REFLECT_FS),

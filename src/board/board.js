@@ -24,16 +24,17 @@ import { beginPass, collect, createPerf, endPass, PASSES } from './perf.js';
 
 const P = Object.fromEntries(PASSES.map((n, i) => [n, i]));
 
-// opts: perf (bool), hide (set of module names), proxy (bool, draw the layout stand-ins)
+// opts: perf (bool), hide (set of module names), proxy (bool, draw the layout stand-ins),
+// gl (a context already made, so the device could be judged by it)
 export async function initBoard(canvas, gd, balance, opts) {
-  const gl = createContext(canvas);
+  const gl = opts.gl ?? createContext(canvas);
   const hide = opts.hide;
   const res = {
-    gl, canvas, rw: 0, rh: 0, color: null, depth: null, sceneFbo: null,
+    gl, canvas, reflect: balance.render.reflect, motionBlur: balance.render.motionBlur, rw: 0, rh: 0, color: null, depth: null, sceneFbo: null,
     show: { water: !hide.has('water'), walls: !opts.proxy && !hide.has('walls'), props: !opts.proxy && !hide.has('props'), grass: !hide.has('grass'), trees: !hide.has('trees'), terrain: !hide.has('terrain'), road: !hide.has('road'), car: !hide.has('car'), sky: !hide.has('sky'), shadow: !hide.has('shadow'), taa: !hide.has('taa'), blur: !hide.has('blur'), fx: !hide.has('fx') },
     frame: createFrame(gl),
     water: initWater(), textures: initTextures(gl), sky: initSky(gl), terrain: terrain.init(gl, gd, balance), road: road.init(gl, gd, balance),
-    car: car.init(gl), foliage: foliage.init(gl), grass: grass.init(gl, gd, balance), trees: trees.init(gl, gd, balance), walls: walls.init(gl, gd, balance), props: props.init(gl, gd, balance), wires: wires.init(gl, gd, balance), fx: fx.init(gl, balance), proxy: opts.proxy ? proxy.init(gl) : null, shadows: initShadows(gl, balance), fog: initFog(gl), post: initPost(gl),
+    car: car.init(gl, balance.textures.livery), foliage: foliage.init(gl), grass: grass.init(gl, gd, balance), trees: trees.init(gl, gd, balance), walls: walls.init(gl, gd, balance), props: props.init(gl, gd, balance), wires: wires.init(gl, gd, balance), fx: fx.init(gl, balance), proxy: opts.proxy ? proxy.init(gl) : null, shadows: initShadows(gl, balance), fog: initFog(gl), post: initPost(gl),
     perf: createPerf(gl, opts.perf),
   };
   await finishPrograms(gl);
@@ -46,9 +47,10 @@ export async function initBoard(canvas, gd, balance, opts) {
   linkFog(gl, res.fog, balance);
   linkPost(gl, res.post);
   fx.link(gl, res.fx, balance);
-  generateTextures(gl, res.textures);
-  foliage.generate(gl, res.foliage);
-  trees.prepare(gl, res.trees, res.foliage);
+  const sizes = balance.textures;
+  generateTextures(gl, res.textures, sizes.material);
+  foliage.generate(gl, res.foliage, sizes.foliage);
+  trees.prepare(gl, res.trees, res.foliage, sizes.impostor);
   return res;
 }
 
@@ -73,7 +75,8 @@ export function resizeBoard(res, cssW, cssH, dpr, renderScale) {
   resizeFog(gl, res.fog, w, h);
   resizePost(gl, res.post, w, h);
   fx.resize(gl, res.fx, res.post.blurred);
-  resizeWater(gl, res.water, w, h);
+  // without reflections the mirror is kept tiny and empty, and the lakes read the sky
+  resizeWater(gl, res.water, res.reflect ? w : 4, res.reflect ? h : 4);
   res.frame.reset = true;
 }
 
@@ -107,7 +110,7 @@ function scenePass(res, gd, balance) {
 function reflectPass(res, gd, balance) {
   const gl = res.gl;
   beginReflection(gl, res.water, res.frame);
-  if (res.show.water && waterInView(res.water, gd, balance, res.frame.viewProjNJ)) {
+  if (res.reflect && res.show.water && waterInView(res.water, gd, balance, res.frame.viewProjNJ)) {
     if (res.show.car) car.draw(gl, res.car, gd, balance, PASS_REFLECT);
     if (res.show.trees) trees.draw(gl, res.trees, gd, balance, PASS_REFLECT, 0, res.foliage);
     if (res.show.terrain) terrain.draw(gl, res.terrain, gd, balance, PASS_REFLECT);
@@ -195,7 +198,7 @@ export function renderBoard(res, gd, balance, dt) {
   // the effects draw over the blurred image, never into the history: with the blur off (or nothing
   // moving) it is a plain copy
   beginPass(gl, perf, P.motion);
-  img = drawMotionBlur(gl, res.post, img, res.depth, balance, fr.reset || !res.show.blur ? 0 : dt);
+  img = drawMotionBlur(gl, res.post, img, res.depth, balance, fr.reset || !res.show.blur || !res.motionBlur ? 0 : dt);
   endPass(gl, perf);
 
   beginPass(gl, perf, P.fx);

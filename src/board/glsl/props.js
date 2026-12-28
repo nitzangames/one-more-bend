@@ -36,7 +36,7 @@ void main() {
   vLocal = aPos + iShape.w * 3.0;
   vLocalN = n;
   vUv = aUv;
-  float ground = textureLod(uHeightNear, world.xz / 3072.0, 0.0).r;
+  float ground = heightAt(uHeightNear, world.xz / 3072.0);
   float contact = mix(0.45, 1.0, smoothstep(-0.1, 0.7, world.y - ground));
   vData = vec3(mat, aMat.y * contact, iShape.w);
   gl_Position = uPassViewProj * vec4(world, 1.0);

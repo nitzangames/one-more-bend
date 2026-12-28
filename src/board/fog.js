@@ -10,7 +10,7 @@ export function initFog(gl) {
     blur: createProgram(gl, 'aoBlur', FULLSCREEN_VS, AOBLUR_FS),
     fog: createProgram(gl, 'fog', FULLSCREEN_VS, FOG_FS),
     composite: createProgram(gl, 'composite', FULLSCREEN_VS, COMPOSITE_FS),
-    uSteps: null, uReach: null,
+    uSteps: null, uReach: null, occlusion: true,
     w: 0, h: 0,
     zTex: null, aoTex: null, aoBlurTex: null, fogTex: null, hdr: null,
     zFbo: null, aoFbo: null, aoBlurFbo: null, fogFbo: null, hdrFbo: null,
@@ -23,6 +23,7 @@ export function linkFog(gl, res, balance) {
   gl.useProgram(res.fog.p);
   gl.uniform2i(res.uSteps, balance.render.fogSteps, 0);
   gl.uniform1f(res.uReach, balance.render.fogReach);
+  res.occlusion = balance.render.ssao;
 }
 
 export function resizeFog(gl, res, w, h) {
@@ -30,7 +31,7 @@ export function resizeFog(gl, res, w, h) {
   for (const k of ['zFbo', 'aoFbo', 'aoBlurFbo', 'fogFbo', 'hdrFbo']) if (res[k]) gl.deleteFramebuffer(res[k]);
   const hw = Math.ceil(w / 2), hh = Math.ceil(h / 2), near = { filter: gl.NEAREST };
   res.w = w; res.h = h;
-  res.zTex = createTarget(gl, gl.R32F, hw, hh, near);
+  res.zTex = createTarget(gl, gl.fullFloat ? gl.R32F : gl.R16F, hw, hh, near);
   res.aoTex = createTarget(gl, gl.R8, hw, hh);
   res.aoBlurTex = createTarget(gl, gl.R8, hw, hh);
   res.fogTex = createTarget(gl, gl.RGBA16F, hw, hh);
@@ -56,11 +57,17 @@ export function drawFog(gl, res, color, depth) {
   bindTexture(gl, UNITS.uTex0, gl.TEXTURE_2D, depth);
   full(gl, res.halfZ, res.zFbo, hw, hh);
   bindTexture(gl, UNITS.uTex0, gl.TEXTURE_2D, res.zTex);
-  full(gl, res.ssao, res.aoFbo, hw, hh);
+  if (res.occlusion) full(gl, res.ssao, res.aoFbo, hw, hh);
   full(gl, res.fog, res.fogFbo, hw, hh);
-  bindTexture(gl, UNITS.uTex0, gl.TEXTURE_2D, res.aoTex);
-  bindTexture(gl, UNITS.uTex1, gl.TEXTURE_2D, res.zTex);
-  full(gl, res.blur, res.aoBlurFbo, hw, hh);
+  if (res.occlusion) {
+    bindTexture(gl, UNITS.uTex0, gl.TEXTURE_2D, res.aoTex);
+    bindTexture(gl, UNITS.uTex1, gl.TEXTURE_2D, res.zTex);
+    full(gl, res.blur, res.aoBlurFbo, hw, hh);
+  } else {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, res.aoBlurFbo);
+    gl.clearColor(1, 1, 1, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+  }
   bindTexture(gl, UNITS.uTex0, gl.TEXTURE_2D, color);
   bindTexture(gl, UNITS.uTex1, gl.TEXTURE_2D, depth);
   bindTexture(gl, UNITS.uTex2, gl.TEXTURE_2D, res.aoBlurTex);

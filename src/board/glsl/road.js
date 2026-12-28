@@ -98,7 +98,7 @@ void main() {
     + centre * dirt * 1.1 * smoothstep(0.38, 0.62, n2.r)
     + smoothstep(0.6, 0.72, n2.r * 0.6 + n3.g * 0.4 + (dirt - 0.5) * 0.36) * dirt * 1.4;
   mud = sat(mud);
-  vec3 alb = mix(tar.rgb * 1.15, soil.rgb * 0.9, mud);
+  vec3 alb = mix(tar.rgb * 1.45, soil.rgb * 0.9, mud);
   alb = mix(alb, grav * 0.7, verge * 0.75);
   // long streaks in the direction of travel
   float streak = texture(uNoise2D, vec2(lat / 2.2, s / 96.0)).g;
@@ -106,9 +106,17 @@ void main() {
   alb *= 0.55 + 0.6 * streak + 0.3 * fine;
   float wander = (n3.r - 0.5) * 0.35;
   float rx = (al - 0.82 - wander) / 0.2;
-  float rut = exp(-rx * rx);
+  float rut = exp(-rx * rx) * (0.45 + 0.75 * smoothstep(0.3, 0.7, texture(uNoise2D, vec2(lat / 5.0 + 0.63, s / 24.0)).r));
   float groove = exp(-pow((lat - 0.72 - wander) / 0.055, 2.0));
-  alb *= 1.0 - rut * 0.25 - groove * dirt * 0.35;
+  alb *= 1.0 - rut * 0.4 - groove * dirt * 0.4;
+  // the loose crown between the wheels is paler than the polished tracks
+  alb *= 1.0 + exp(-lat * lat / 0.18) * 0.22 * (1.0 - mud);
+  // long wandering cracks, mostly along the road, and a few across it
+  float cr = texture(uNoise2D, vec2(lat / 7.0 + (n2.g - 0.5) * 0.25, s / 48.0)).g;
+  float cr2 = texture(uNoise2D, vec2(lat / 40.0 + 0.3, s / 9.0 + (n1.r - 0.5) * 0.08)).r;
+  float crack = max(1.0 - smoothstep(0.004, 0.014, abs(cr - 0.5)), (1.0 - smoothstep(0.003, 0.009, abs(cr2 - 0.56))) * step(0.55, n3.g));
+  crack *= 1.0 - mud * 0.7;
+  alb *= 1.0 - crack * 0.6;
   float patched = smoothstep(0.66, 0.675, n3.r) * (1.0 - mud);
   alb *= 1.0 - patched * 0.3;
 
@@ -118,15 +126,16 @@ void main() {
 
   // water collects in the low noise, the wheel tracks and the holes
   float low = texture(uNoise2D, vec2(lat / 9.0, s / 32.0)).r;
-  float level = low + rut * 0.11 + hole * 0.2 + (n1.g - 0.5) * 0.16 - verge * 0.15;
-  float thr = 0.9 - vSurf.y * wet * 0.4;
+  float level = low + rut * 0.17 + hole * 0.2 + crack * 0.06 + (n1.g - 0.5) * 0.16 - verge * 0.15;
+  float thr = 0.94 - vSurf.y * wet * 0.42;
   float puddle = smoothstep(thr, thr + 0.02, level) * (1.0 - smoothstep(edge - 0.3, edge, al));
-  float damp = smoothstep(thr - 0.17, thr, level);
+  // the tracks stay dark and glossy long after the rest has drained
+  float damp = max(smoothstep(thr - 0.17, thr, level), sat(rut * 1.3) * smoothstep(0.3, 0.62, n2.r + (n1.g - 0.5) * 0.3));
 
-  float rough = mix(0.82, 0.48, wet) - rut * wet * 0.14 - patched * 0.05 + mud * 0.05 + (tar.a - 0.5) * 0.25;
-  rough = mix(rough, 0.26, damp * wet);
+  float rough = mix(0.82, 0.5, wet) - rut * wet * 0.24 - patched * 0.05 + mud * 0.05 + (tar.a - 0.5) * 0.25;
+  rough = mix(rough, 0.2, damp * wet);
   alb *= mix(1.0, 0.56, wet * (1.0 - verge * 0.5));
-  alb *= mix(1.0, 0.7, damp * wet);
+  alb *= mix(1.0, 0.55, damp * wet);
 
   float dist = distance(P, uCamPos.xyz);
   float aa = max(fwidth(lat), 0.004);
@@ -144,7 +153,7 @@ void main() {
   vec3 right = normalize(cross(vT, up));
   float rutSlope = rut * rx * 0.13 * sign(lat) * (0.4 + dirt);
   vec3 N = up + vec3(tn.x, 0.0, tn.y) * 0.8 + right * rutSlope;
-  N += right * (n1.r - 0.5) * 0.12 * dirt;
+  N += right * ((n1.r - 0.5) * 0.14 * dirt + crack * (cr - 0.5) * 6.0);
   if (puddle > 0.0) {
     vec3 flatN = up;
     if (uWeather.x > 0.01 && dist < 60.0) {
@@ -157,6 +166,14 @@ void main() {
   }
   N = normalize(N);
   float ao = mix(nt.a, ns.a, mud) * (1.0 - hole * 0.3);
-  outColor = vec4(shadeSurface(alb, N, clamp(rough, 0.035, 1.0), 0.0, mix(ao, 1.0, puddle), 0.0, P), 1.0);
+  vec3 col = shadeSurface(alb, N, clamp(rough, 0.035, 1.0), 0.0, mix(ao, 1.0, puddle), 0.0, P);
+  // the film of water mirrors the sky more than plain fresnel would: it is what reads as wet
+  float film = max(damp * wet * 0.11, puddle * 0.2) * (1.0 - mud * 0.6 * (1.0 - puddle));
+  if (film > 0.0) {
+    vec3 R = reflect(-normalize(uCamPos.xyz - P), N);
+    R.y = max(R.y, 0.02);
+    col += textureLod(uSkyEnv, equirectUV(normalize(R)), rough * 7.0).rgb * film;
+  }
+  outColor = vec4(col, 1.0);
 }
 `);

@@ -68,10 +68,12 @@ void main() {
   vec4 n1 = texture(uNoise2D, P.zx / 48.0 + 0.21);
   vec4 n2 = texture(uNoise2D, P.xz / 384.0);
   vec4 n3 = texture(uNoise2D, P.zx / 1536.0 + 0.61);
-  float farWood = smoothstep(0.51, 0.59, n3.r * 0.55 + n2.g * 0.45);
+  float farWood = smoothstep(0.48, 0.56, n3.r * 0.55 + n2.g * 0.45);
   float road = mix(mk.r * 40.0, 40.0, fk);
   float dry = mix(mk.g, 0.5, fk);
   float wood = smoothstep(0.08, 0.65, mix(mk.b, farWood, fk) + (n1.g - 0.5) * 0.4 + (n0.r - 0.5) * 0.35);
+  // distant hillsides carry dark plantations even where no tree will ever be placed
+  wood = max(wood, smoothstep(0.52, 0.58, n3.g * 0.5 + n2.r * 0.35 + n1.g * 0.15) * smoothstep(350.0, 750.0, dist) * 0.85);
   float meadow = mix(mk.a, 1.0, fk);
 
   // turf and dry grass, each at two scales so the tiling never shows
@@ -90,19 +92,23 @@ void main() {
   // rush clumps and heather
   float rush = smoothstep(0.58, 0.72, n0.r * 0.45 + n1.g * 0.55);
   alb = mix(alb, alb * vec3(0.52, 0.64, 0.55), rush);
-  float heather = smoothstep(0.6, 0.72, n3.g * 0.5 + n2.r * 0.5);
+  // tussocks: pale crowns, dark gaps between them
+  float tuft = sat(1.0 - texture(uNoise2D, P.xz / 14.0 + (n0.rg - 0.5) * 0.04).b * 1.3);
+  float tuftK = 1.0 - smoothstep(60.0, 260.0, dist);
+  alb *= mix(1.0, 0.66 + 0.75 * tuft, tuftK * (1.0 - wood));
+  float heather = smoothstep(0.56, 0.82, n3.g * 0.45 + n2.r * 0.35 + n1.r * 0.2);
   alb = mix(alb, vec3(0.085, 0.062, 0.042) * (0.6 + 0.8 * n0.r), heather * 0.3);
 
   // the patchwork of enclosed fields that far hillsides read as
-  vec2 wp = P.xz + (texture(uNoise2D, P.xz / 768.0).rg - 0.5) * 300.0;
+  vec2 wp = P.xz + (texture(uNoise2D, P.xz / 768.0).rg - 0.5) * 300.0 + (n1.rg - 0.5) * 34.0;
   vec2 cell = floor(wp / 128.0);
   float h = hash12(mod(cell, 96.0) + 3.1);
-  vec3 field = h < 0.3 ? vec3(0.235, 0.18, 0.066) : h < 0.6 ? vec3(0.068, 0.11, 0.026) : h < 0.83 ? vec3(0.125, 0.13, 0.04) : vec3(0.098, 0.068, 0.036);
-  field *= 0.75 + 0.5 * n1.r;
+  vec3 field = h < 0.3 ? vec3(0.2, 0.17, 0.064) : h < 0.6 ? vec3(0.07, 0.11, 0.028) : h < 0.85 ? vec3(0.125, 0.14, 0.042) : vec3(0.096, 0.082, 0.038);
+  field *= (0.62 + 0.76 * n1.r) * (0.8 + 0.4 * n0.g);
   vec2 f = fract(wp / 128.0);
   float edge = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)) * 128.0;
   float farK = smoothstep(60.0, 420.0, dist);
-  float fieldK = mix(0.12, 0.8, farK) * smoothstep(9.0, 34.0, road) * (1.0 - wood);
+  float fieldK = mix(0.12, 0.66, farK) * smoothstep(9.0, 34.0, road) * (1.0 - wood);
   alb = mix(alb, field, fieldK);
   alb *= 1.0 - (1.0 - smoothstep(1.2, 4.0 + dist * 0.002, edge)) * 0.55 * fieldK * farK;
 

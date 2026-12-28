@@ -61,17 +61,17 @@ function row(m) {
 
 const moods = [];
 moods[E.MOOD_DAWN] = row({
-  sunEl: 12, sun: [1.0, 0.84, 0.58], sunInt: 5.5,
-  zenith: lin(0x4a70a0), horizon: lin(0x84a0b4), glow: [3.6, 3.0, 1.7],
+  sunEl: 12, sun: [1.0, 0.85, 0.62], sunInt: 5.2,
+  zenith: lin(0x4a70a0), horizon: lin(0x84a0b4), glow: [4.6, 3.6, 1.8],
   cloud: [0.3, 0.15, 1.0, 0.004], cloudColor: lin(0xb6bab6), cloudShadow: 0.25,
-  fog: [0.0045, 0.024, -36, 0.7], fogColor: lin(0x5f7889), fogSun: 0.45,
+  fog: [0.0033, 0.024, -36, 0.7], fogColor: lin(0x536a7a), fogSun: 0.62,
   mist: [0.012, -10, 96, 1.2], rain: 0, wet: 0.75, wind: 0.35, lightning: 0,
-  grade: [1.0, 1.04, 0.84, 0.0, 0.014, 0.16, 0.014, 0.07], shaft: [0, 0.2, 0], headlights: 0, tail: 0, ambient: 1.0, dry: -0.1,
+  grade: [1.0, 1.04, 0.84, 0.0, 0.014, 0.16, 0.014, 0.07], shaft: [0, 0.2, 0], headlights: 0, tail: 0, ambient: 1.0, dry: -0.22,
 });
 moods[E.MOOD_GREY] = row({
-  sunEl: 19, sun: [1.0, 0.86, 0.64], sunInt: 7.5,
+  sunEl: 19, sun: [1.0, 0.86, 0.64], sunInt: 9.5,
   zenith: lin(0x5f6c7b), horizon: lin(0x808d9b), glow: [0.1, 0.11, 0.12],
-  cloud: [0.86, 0.35, 1.0, 0.006], cloudColor: lin(0x86929f), cloudShadow: 0.46,
+  cloud: [0.86, 0.35, 1.0, 0.006], cloudColor: lin(0x86929f), cloudShadow: 0.56,
   fog: [0.0009, 0.016, -30, 0.6], fogColor: lin(0x6c7a85), fogSun: 0.05,
   mist: [0.0022, -12, 96, 1.5], rain: 0, wet: 0.2, wind: 0.4, lightning: 0,
   grade: [1.08, 1.04, 0.78, 0.0, 0.012, 0.18, 0.014, 0.05], shaft: [0, 0.2, 0], headlights: 0, tail: 0, ambient: 1.0, dry: -0.04,
@@ -90,7 +90,7 @@ moods[E.MOOD_RAIN] = row({
   cloud: [1.0, 0.5, 1.3, 0.01], cloudColor: lin(0x696e76), cloudShadow: 0.64,
   fog: [0.0024, 0.018, -40, 0.66], fogColor: lin(0x6e7478), fogSun: 0.25,
   mist: [0.004, -10, 96, 2.0], rain: 0.85, wet: 0.9, wind: 0.7, lightning: 0.05,
-  grade: [1.0, 1.02, 0.85, 0.01, 0.008, 0.24, 0.018, 0.08], shaft: [-27, 0.21, 1.05], headlights: 0, tail: 1, ambient: 1.75, dry: 0.02,
+  grade: [1.0, 1.02, 0.85, 0.01, 0.008, 0.24, 0.018, 0.08], shaft: [-27, 0.21, 0.85], headlights: 0, tail: 1, ambient: 1.75, dry: 0.02,
 });
 moods[E.MOOD_SUNRISE] = row({
   sunEl: 10.8, sun: [1.0, 0.8, 0.52], sunInt: 4.2,

@@ -177,7 +177,8 @@ vec4 sandstone(vec2 uv) {
   vec2 warp = vec2(fbm(uv, vec2(11.0), 4, 31.0), fbm(uv, vec2(11.0), 4, 32.0)) * 0.05;
   vec3 l = worley(uv + warp, 9.0, 7.0);
   float pale = 1.0 - smoothstep(0.12 + 0.3 * l.z, 0.2 + 0.35 * l.z, l.x);
-  col = mix(col, vec3(0.38, 0.39, 0.31) * (0.85 + grain), pale * step(0.45, fract(l.z * 3.7)) * 0.85);
+  float crust = smoothstep(-0.12, 0.2, fbm(uv, vec2(34.0), 4, 51.0));
+  col = mix(col, vec3(0.31, 0.32, 0.26) * (0.85 + grain), pale * crust * step(0.55, fract(l.z * 3.7)) * 0.7);
   vec3 o = worley(uv + warp * 1.6, 17.0, 13.0);
   float orange = (1.0 - smoothstep(0.1, 0.24, o.x)) * step(0.82, o.z);
   col = mix(col, vec3(0.34, 0.2, 0.035), orange * 0.8);

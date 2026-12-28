@@ -49,7 +49,7 @@ vec3 skyColor(vec3 d, float disc) {
   col = mix(col, uCloudColor.rgb * 1.18 + glow * 0.8, veil * (0.1 + 0.36 * uCloud.x));
 
   float sunCover = 1.0 - sat(alpha + veil * 0.5);
-  col += disc * uSunColor.rgb * (uSunDir.w * 1.2) * smoothstep(0.99985, 0.99999, mu) * sunCover;
+  col += disc * uSunColor.rgb * (uSunDir.w * 0.7) * smoothstep(0.99978, 0.99999, mu) * sunCover;
 
   // the horizon dissolves into the same haze the hills do
   float top = 0.035 + min(uFog.x * 26.0, 0.13);

@@ -73,7 +73,7 @@ vec3 headLamp(vec4 lamp, vec3 P, vec3 N, vec3 V, vec3 diffuse, float rough, vec3
   vec3 dir = to * inversesqrt(d2);
   float spot = smoothstep(0.84, 0.985, dot(dir, normalize(uCarFwd.xyz + vec3(0.0, -0.1, 0.0))));
   if (spot <= 0.0) return vec3(0.0);
-  vec3 rad = vec3(1.0, 0.86, 0.62) * (lamp.w * 320.0 * spot / (d2 + 25.0));
+  vec3 rad = vec3(1.0, 0.86, 0.62) * (lamp.w * 220.0 * spot / (d2 + 25.0));
   // grazing light on a rough road still scatters back: never let it fall to nothing
   float nl = max(dot(N, -dir), 0.22);
   return (diffuse + ggx(N, V, -dir, rough, f0) * 0.4) * rad * nl;
@@ -105,7 +105,8 @@ vec3 shadeSurface(vec3 albedo, vec3 N, float rough, float metal, float ao, float
   if (translucency > 0.0) {
     float back = pow(sat(dot(-L, V)), 4.0);
     float wrap = sat((dot(N, L) + 0.6) / 1.6);
-    col += translucency * diffuse * sun * (back * 1.8 + wrap * 0.45);
+    // light coming through a blade is yellower than light bouncing off it
+    col += translucency * diffuse * vec3(1.4, 1.12, 0.62) * sun * (back * 2.0 + wrap * 0.45);
   }
 
   col += albedo * (1.0 - metal) * skyAmbient(N) * ao;

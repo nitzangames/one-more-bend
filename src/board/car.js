@@ -35,7 +35,7 @@ function buildBoxes() {
   return new Float32Array(out);
 }
 
-export function initCar(gl) {
+export function init(gl) {
   const data = buildBoxes();
   const vao = gl.createVertexArray();
   gl.bindVertexArray(vao);
@@ -56,12 +56,12 @@ export function initCar(gl) {
   };
 }
 
-export function linkCar(gl, res) {
+export function link(gl, res) {
   res.uModel = uniform(gl, res.main, 'uModel');
   res.uModelShadow = uniform(gl, res.shadow, 'uModel');
 }
 
-export function drawCar(gl, res, gd, balance, pass) {
+export function draw(gl, res, gd, balance, pass) {
   const shadow = pass === PASS_SHADOW;
   gl.useProgram(shadow ? res.shadow.p : res.main.p);
   gl.uniformMatrix4fv(shadow ? res.uModelShadow : res.uModel, false, res.model);

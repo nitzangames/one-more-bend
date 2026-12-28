@@ -26,7 +26,7 @@ function buildIndices(n) {
   return { data: new Uint16Array(list), starts, counts };
 }
 
-export function initTerrain(gl, gd, balance) {
+export function init(gl, gd, balance) {
   const n = balance.render.clipCells, t = balance.terrain;
   const verts = new Float32Array((n + 1) * (n + 1) * 2);
   for (let j = 0; j <= n; j++) {
@@ -59,7 +59,7 @@ export function initTerrain(gl, gd, balance) {
   };
 }
 
-export function linkTerrain(gl, res) {
+export function link(gl, res) {
   res.uLevel = uniform(gl, res.main, 'uLevel');
   res.uWindow = uniform(gl, res.main, 'uWindow');
   res.uLevelShadow = uniform(gl, res.shadow, 'uLevel');
@@ -75,7 +75,7 @@ function uploadBlock(gl, tex, size, texels, x, y, format, type, data) {
 }
 
 // Sends freshly baked blocks to the GPU, a few per frame.
-export function updateTerrain(gl, res, gd, balance) {
+export function update(gl, res, gd, balance) {
   const t = balance.terrain, r = balance.render;
   gl.activeTexture(gl.TEXTURE15);
   if (res.full) {
@@ -112,13 +112,13 @@ export function updateTerrain(gl, res, gd, balance) {
   gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
 }
 
-export function bindTerrainTextures(gl, res) {
+export function bindTextures(gl, res) {
   bindTexture(gl, UNITS.uHeightNear, gl.TEXTURE_2D, res.heightNear);
   bindTexture(gl, UNITS.uHeightFar, gl.TEXTURE_2D, res.heightFar);
   bindTexture(gl, UNITS.uMaskNear, gl.TEXTURE_2D, res.maskNear);
 }
 
-export function drawTerrain(gl, res, gd, balance, pass, cascade = 0) {
+export function draw(gl, res, gd, balance, pass, cascade = 0) {
   const r = balance.render, shadow = pass === PASS_SHADOW;
   gl.useProgram(shadow ? res.shadow.p : res.main.p);
   gl.uniform4f(shadow ? res.uWindowShadow : res.uWindow, gd.carX, gd.carZ, r.nearFadeStart, r.nearFadeEnd);

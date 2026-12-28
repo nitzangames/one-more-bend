@@ -5,9 +5,9 @@ import { createContext, createFramebuffer, createTarget, finishPrograms, bindTex
 import { createFrame, uploadFrame, uploadPass, writeFrame } from './frame.js';
 import { generateTextures, initTextures, bindMaterialTextures, viewTexture } from './textures.js';
 import { drawSky, drawSkyEnv, initSky, linkSky } from './sky.js';
-import { bindTerrainTextures, drawTerrain, initTerrain, linkTerrain, updateTerrain } from './terrain.js';
-import { drawRoad, initRoad, linkRoad, updateRoad } from './road.js';
-import { drawCar, initCar, linkCar } from './car.js';
+import * as terrain from './terrain.js';
+import * as road from './road.js';
+import * as car from './car.js';
 import { beginCascade, beginShadows, endShadows, initShadows, updateShadows } from './shadows.js';
 import { drawFog, initFog, linkFog, resizeFog } from './fog.js';
 import { drawBloom, drawFinal, drawMotionBlur, drawTaa, initPost, linkPost, resizePost } from './post.js';
@@ -23,15 +23,15 @@ export async function initBoard(canvas, gd, balance, opts) {
     gl, canvas, rw: 0, rh: 0, color: null, depth: null, sceneFbo: null,
     show: { terrain: !hide.has('terrain'), road: !hide.has('road'), car: !hide.has('car'), sky: !hide.has('sky'), shadow: !hide.has('shadow'), taa: !hide.has('taa'), blur: !hide.has('blur') },
     frame: createFrame(gl),
-    textures: initTextures(gl), sky: initSky(gl), terrain: initTerrain(gl, gd, balance), road: initRoad(gl, gd, balance),
-    car: initCar(gl), shadows: initShadows(gl, balance), fog: initFog(gl), post: initPost(gl),
+    textures: initTextures(gl), sky: initSky(gl), terrain: terrain.init(gl, gd, balance), road: road.init(gl, gd, balance),
+    car: car.init(gl), shadows: initShadows(gl, balance), fog: initFog(gl), post: initPost(gl),
     perf: createPerf(gl, opts.perf),
   };
   await finishPrograms(gl);
   linkSky(gl, res.sky);
-  linkTerrain(gl, res.terrain);
-  linkRoad(gl, res.road, balance);
-  linkCar(gl, res.car);
+  terrain.link(gl, res.terrain);
+  road.link(gl, res.road, balance);
+  car.link(gl, res.car);
   linkFog(gl, res.fog, balance);
   linkPost(gl, res.post);
   generateTextures(gl, res.textures);
@@ -73,9 +73,9 @@ function scenePass(res, gd, balance) {
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   gl.enable(gl.CULL_FACE);
   uploadPass(gl, res.frame, res.frame.viewProj, PASS_MAIN, 0);
-  if (show.car) drawCar(gl, res.car, gd, balance, PASS_MAIN);
-  if (show.road) drawRoad(gl, res.road, gd, balance, PASS_MAIN);
-  if (show.terrain) drawTerrain(gl, res.terrain, gd, balance, PASS_MAIN);
+  if (show.car) car.draw(gl, res.car, gd, balance, PASS_MAIN);
+  if (show.road) road.draw(gl, res.road, gd, balance, PASS_MAIN);
+  if (show.terrain) terrain.draw(gl, res.terrain, gd, balance, PASS_MAIN);
 }
 
 function shadowPass(res, gd, balance) {
@@ -85,8 +85,8 @@ function shadowPass(res, gd, balance) {
     beginCascade(gl, res.shadows, c);
     if (!res.show.shadow) continue;
     uploadPass(gl, res.frame, res.shadows.render[c], PASS_SHADOW, c);
-    if (res.show.terrain) drawTerrain(gl, res.terrain, gd, balance, PASS_SHADOW, c);
-    if (res.show.car) drawCar(gl, res.car, gd, balance, PASS_SHADOW);
+    if (res.show.terrain) terrain.draw(gl, res.terrain, gd, balance, PASS_SHADOW, c);
+    if (res.show.car) car.draw(gl, res.car, gd, balance, PASS_SHADOW);
   }
   endShadows(gl, res.shadows);
 }
@@ -96,14 +96,14 @@ export function renderBoard(res, gd, balance, dt) {
   const gl = res.gl, fr = res.frame, perf = res.perf;
 
   beginPass(gl, perf, P.upload);
-  updateTerrain(gl, res.terrain, gd, balance);
-  updateRoad(gl, res.road, gd, balance);
+  terrain.update(gl, res.terrain, gd, balance);
+  road.update(gl, res.road, gd, balance);
   writeFrame(fr, gd, balance, res.rw, res.rh, gl.zeroToOne);
   updateShadows(res.shadows, fr, gd, balance, res.rw / res.rh, gl.zeroToOne);
   uploadFrame(gl, fr);
   res.car.model.set(fr.car);
   bindMaterialTextures(gl, res.textures);
-  bindTerrainTextures(gl, res.terrain);
+  terrain.bindTextures(gl, res.terrain);
   endPass(gl, perf);
 
   beginPass(gl, perf, P.skyEnv);

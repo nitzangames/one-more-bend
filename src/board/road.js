@@ -37,7 +37,7 @@ function grid(gl, along) {
   return { vao, count: idx.length };
 }
 
-export function initRoad(gl, gd, balance) {
+export function init(gl, gd, balance) {
   const rows = balance.road.cap / ROW;
   return {
     near: grid(gl, 4), far: grid(gl, 1),
@@ -50,13 +50,13 @@ export function initRoad(gl, gd, balance) {
   };
 }
 
-export function linkRoad(gl, res, balance) {
+export function link(gl, res, balance) {
   res.uRange = uniform(gl, res.main, 'uRange');
   gl.useProgram(res.main.p);
   gl.uniform1f(uniform(gl, res.main, 'uCrown'), balance.road.crown);
 }
 
-export function updateRoad(gl, res, gd, balance) {
+export function update(gl, res, gd, balance) {
   const mask = balance.road.cap - 1;
   let from = res.head;
   if (res.full || res.rebase !== gd.rebaseCount || gd.trackHead < res.head || from < gd.trackTail) from = gd.trackTail;
@@ -88,7 +88,7 @@ function segments(gl, res, gd, mesh, from, to) {
   gl.drawElementsInstanced(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0, to - from);
 }
 
-export function drawRoad(gl, res, gd, balance, pass) {
+export function draw(gl, res, gd, balance, pass) {
   if (pass === PASS_SHADOW) return; // the ground under it casts the same shadow
   gl.useProgram(res.main.p);
   bindTexture(gl, UNITS.uTex0, gl.TEXTURE_2D, res.data);

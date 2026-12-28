@@ -3,6 +3,16 @@
 A rally drive over wet highland gravel that never ends, in plain WebGL2. No libraries, no build
 step and no asset files: the landscape, the car, the weather and every sound are made by the code.
 
+![A rally car on a wet road into a misty village at sunrise](docs/images/village-sunrise.jpg)
+
+| | |
+| --- | --- |
+| ![A bend above a lake at dawn](docs/images/lakeside-dawn.jpg) | ![The road winding down to a bridge and up the far hill](docs/images/valley-bridge.jpg) |
+| ![Lightning over a stone bridge](docs/images/storm-bridge.jpg) | ![Rain and lightning on the ridge road](docs/images/rain-ridge.jpg) |
+| ![A lakeside bend on the endless road](docs/images/endless-lake.jpg) | ![Storm light on the endless road](docs/images/endless-storm.jpg) |
+
+Every picture is a frame drawn by the game.
+
 ## Run
 
     npm start
@@ -50,6 +60,10 @@ Google Chrome, and Puppeteer installed globally.
 With `--frames <folder>` (or the `MOCKUP_FRAMES` variable) pointing at the reference video's frames
 (`f_0001.jpg` and so on), it also writes `shots/film_compare.mp4` (reference on the left) and prints
 the mean colour difference of each shot.
+
+## Pictures
+
+    node tools/screens.mjs                  takes the pictures above again (needs Chrome and Puppeteer)
 
 ## Tests
 

@@ -130,21 +130,41 @@ export function initStream(gd, balance) {
   bakeSome(gd, balance, Infinity, noClock);
 }
 
-export function tickStream(gd, balance) {
+// The road half of a tick: rebase, extend ahead, retire behind, move props. Enough to drive on.
+export function tickRoad(gd, balance) {
   const limit = balance.terrain.rebaseDist;
   if (gd.carZ < -limit) rebase(gd, balance, limit);
   else if (gd.carZ > limit) rebase(gd, balance, -limit);
   ensureRoad(gd, balance, gd.carZ - balance.road.ahead);
   retireRoad(gd, balance);
+  emitProps(gd, balance);
+}
+
+export function tickStream(gd, balance) {
+  tickRoad(gd, balance);
   bakeNearest(gd, balance);
   buildNearestChunk(gd, balance);
-  emitProps(gd, balance);
   bakeNearestFar(gd, balance);
+}
+
+// Bakes up to n blocks or wall chunks and returns progress 0..1 (film cuts, no clock needed).
+export function bakeItems(gd, balance, n) {
+  for (let k = 0; k < n; k++) {
+    if (!bakeNearest(gd, balance) && !bakeNearestFar(gd, balance) && !buildNearestChunk(gd, balance)) break;
+  }
+  emitProps(gd, balance);
+  return progress(gd, balance);
 }
 
 // Puts the car at arc length s. The road is regenerated from the start with a virtual drive, so the
 // result is the same world a player would have reached by driving there.
 export function warp(gd, balance, s) {
+  placeRoad(gd, balance, s);
+  bakeSome(gd, balance, Infinity, noClock);
+}
+
+// The same without the baking: road generated, car placed, window empty.
+export function placeRoad(gd, balance, s) {
   const target = Math.max(0, s);
   resetRoad(gd, balance);
   resetStream(gd);
@@ -158,7 +178,6 @@ export function warp(gd, balance, s) {
     retireRoad(gd, balance);
     emitProps(gd, balance);
   } while (at < target);
-  bakeSome(gd, balance, Infinity, noClock);
 }
 
 function shiftArray(a, shift) {
@@ -185,6 +204,7 @@ export function rebase(gd, balance, shift) {
   gd.finalZ += shift;
   gd.carZ += shift;
   gd.camZ += shift;
+  gd.flockZ += shift;
   shiftArray(gd.nodeZ, shift);
   shiftArray(gd.instAnchorZ, shift);
   shiftArray(gd.trackZ, shift);

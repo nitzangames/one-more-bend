@@ -237,6 +237,22 @@ function placeMoods(gd, balance, slot, rec) {
   pushMood(gd, balance, worldS(gd, balance, slot, 0), gd.instMood[slot], gd.qHeading + rec.keys[0][2] * DEG * sign);
 }
 
+// The cinematic camera keys of an instance, at world s. Copies keep them, mirrored with the road.
+function placeCameraKeys(gd, balance, slot, rec) {
+  const anchor = gd.instRecipe[slot] === RC_LINK ? 0 : gd.rcAnchorS[gd.instRecipe[slot]];
+  const sign = gd.instMirror[slot] ? -1 : 1, mask = balance.camera.keyCap - 1;
+  for (let k = 0; k < rec.cam.length; k++) {
+    const key = rec.cam[k];
+    const s = worldS(gd, balance, slot, anchor + key[0]);
+    // keys clamped to the instance's ends would pile up: keep the list strictly increasing
+    if (gd.camKeyHead > 0 && s <= gd.camKeyS[(gd.camKeyHead - 1) & mask]) continue;
+    const i = gd.camKeyHead & mask;
+    gd.camKeyS[i] = s;
+    for (let c = 0; c < 6; c++) gd.camKey[i * 6 + c] = key[1 + c] * (c === 2 || c === 3 ? sign : 1);
+    gd.camKeyHead++;
+  }
+}
+
 // Queues a prop, keeping the pending queue ordered by s.
 function pushPending(gd, balance, type, x, y, z, yaw, scale, s) {
   const cap = balance.props.pendingCap, mask = cap - 1;
@@ -432,6 +448,7 @@ export function finalizeInstance(gd, balance, inst) {
   }
   markNear(gd, x0 - reach, z0 - reach, x1 + reach, z1 + reach);
 
+  placeCameraKeys(gd, balance, slot, rec);
   if (rc === RC_LINK) {
     placeLinkProps(gd, balance, slot, s0, s1);
   } else {

@@ -1,0 +1,88 @@
+// Keyboard, gamepad and touch staged into the gd input fields. Held controls are written every
+// frame by pollInput; presses are counted into gd.in* and consumed by logic.
+const UP = 0, DOWN = 1, LEFT = 2, RIGHT = 3, HAND = 4;
+const HELD = {
+  KeyW: UP, ArrowUp: UP, KeyS: DOWN, ArrowDown: DOWN, KeyA: LEFT, ArrowLeft: LEFT, KeyD: RIGHT, ArrowRight: RIGHT,
+  Space: HAND,
+};
+const PRESS = {
+  KeyC: 'inCamera', KeyP: 'inAutopilot', KeyR: 'inReset', KeyF: 'inFilm', KeyH: 'inHide', KeyM: 'inMute',
+  KeyV: 'inRecord', Escape: 'inPause',
+};
+const DEADZONE = 0.12;
+const PAD_CAMERA = 3, PAD_HANDBRAKE = 0, PAD_BRAKE = 6, PAD_THROTTLE = 7;
+
+export function initInput(win, canvas, gd) {
+  const res = {
+    held: new Uint8Array(5), pads: 0, padCamera: false,
+    steerId: -1, steerFrom: 0, touchSteer: 0, touchThrottle: 0, touchBrake: 0,
+  };
+  win.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const h = HELD[e.code];
+    if (h !== undefined) res.held[h] = 1;
+    else if (PRESS[e.code] !== undefined) { if (!e.repeat) gd[PRESS[e.code]]++; }
+    else return;
+    e.preventDefault();
+  });
+  win.addEventListener('keyup', (e) => {
+    const h = HELD[e.code];
+    if (h !== undefined) res.held[h] = 0;
+  });
+  win.addEventListener('blur', () => res.held.fill(0));
+  win.addEventListener('gamepadconnected', () => { res.pads++; });
+  win.addEventListener('gamepaddisconnected', () => { res.pads = Math.max(0, res.pads - 1); });
+
+  // left half steers by dragging sideways; one finger on the right half is throttle, two brake
+  const touch = (e) => {
+    e.preventDefault();
+    const half = canvas.clientWidth / 2;
+    let right = 0, left = 0, steering = false;
+    for (let i = 0; i < e.touches.length; i++) {
+      const t = e.touches[i];
+      if (t.clientX >= half) { right++; continue; }
+      left++;
+      if (res.steerId < 0) { res.steerId = t.identifier; res.steerFrom = t.clientX; }
+      if (t.identifier === res.steerId) {
+        res.touchSteer = Math.max(-1, Math.min(1, (t.clientX - res.steerFrom) / (canvas.clientWidth * 0.1)));
+        steering = true;
+      }
+    }
+    if (!steering) { res.steerId = -1; res.touchSteer = 0; }
+    res.touchThrottle = right === 1 && left < 2 ? 1 : 0;
+    res.touchBrake = right >= 2 || left >= 2 ? 1 : 0;
+  };
+  for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) canvas.addEventListener(type, touch, { passive: false });
+  return res;
+}
+
+function dead(v) {
+  return Math.abs(v) < DEADZONE ? 0 : (v - Math.sign(v) * DEADZONE) / (1 - DEADZONE);
+}
+
+export function pollInput(res, gd) {
+  const h = res.held;
+  let throttle = Math.max(h[UP], res.touchThrottle), brake = Math.max(h[DOWN], res.touchBrake), hand = h[HAND];
+  let steer = h[RIGHT] - h[LEFT] || res.touchSteer;
+  if (res.pads > 0) {
+    // the Gamepad API hands out a fresh list each call; only asked for when a pad is plugged in
+    const pads = navigator.getGamepads();
+    for (let i = 0; i < pads.length; i++) {
+      const p = pads[i];
+      if (!p || !p.connected || p.buttons.length <= PAD_THROTTLE) continue;
+      throttle = Math.max(throttle, p.buttons[PAD_THROTTLE].value);
+      brake = Math.max(brake, p.buttons[PAD_BRAKE].value);
+      hand = Math.max(hand, p.buttons[PAD_HANDBRAKE].pressed ? 1 : 0);
+      const stick = dead(p.axes[0]);
+      if (stick !== 0) steer = stick;
+      const camera = p.buttons[PAD_CAMERA].pressed;
+      if (camera && !res.padCamera) gd.inCamera++;
+      res.padCamera = camera;
+      break;
+    }
+  }
+  gd.inThrottle = throttle;
+  gd.inBrake = brake;
+  gd.inSteer = steer;
+  gd.inHandbrake = hand;
+}

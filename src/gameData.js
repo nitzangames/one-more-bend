@@ -1,5 +1,5 @@
 // Every TypedArray the game will ever use, created once. No methods; logic/ is the only writer.
-import { MOOD_COUNT, MP_COUNT, RC_COUNT, SURF_STRIDE } from './enums.js';
+import { FEV_COUNT, MOOD_COUNT, MP_COUNT, RC_COUNT, SURF_STRIDE } from './enums.js';
 
 const NO_BLOCK = -2147483648;
 
@@ -217,30 +217,64 @@ export function allocateGameData(gd, balance) {
   gd.moodKeyId = new Uint8Array(f.moodCap);
   gd.moodKeySunAz = new Float32Array(f.moodCap);
 
-  // car and input (driven by the driving task)
+  // car (logic/car.js). carSpeed is along the nose (negative in reverse), carLatV to the right.
   gd.carX = 0; gd.carY = 0; gd.carZ = 0; gd.carHeading = 0; gd.carPitch = 0; gd.carRoll = 0;
   gd.carSpeed = 0; gd.carLatV = 0; gd.carYawRate = 0; gd.carSteer = 0; gd.carThrottle = 0; gd.carBrake = 0;
   gd.carRpm = 0; gd.carGear = 1; gd.carS = 0; gd.carLat = 0; gd.carTrackIdx = 0; gd.carSlip = 0;
+  gd.carShift = 0; gd.carScrape = 0; gd.carOdo = 0; gd.carHandbrake = 0;
+  gd.carAccLong = 0; gd.carAccLat = 0; gd.carOffroad = 0; gd.carWet = 0; gd.carDirt = 0;
+  gd.susHeave = 0; gd.susHeaveV = 0; gd.susPitch = 0; gd.susPitchV = 0; gd.susRoll = 0; gd.susRollV = 0;
+  gd.groundPitch = 0; gd.groundRoll = 0;
   gd.wheelSpin = new Float32Array(balance.car.wheels);
   gd.wheelSteer = new Float32Array(balance.car.wheels);
   gd.wheelY = new Float32Array(balance.car.wheels);
   gd.wheelSlip = new Float32Array(balance.car.wheels);
   gd.wheelWater = new Float32Array(balance.car.wheels);
-  gd.inThrottle = 0; gd.inBrake = 0; gd.inSteer = 0; gd.inHandbrake = 0; gd.autopilot = 0;
+  gd.wheelGround = new Float64Array(balance.car.wheels);
+
+  // input: held controls and counted key presses are staged by the board, the rest belongs to logic
+  gd.inThrottle = 0; gd.inBrake = 0; gd.inSteer = 0; gd.inHandbrake = 0;
+  gd.inCamera = 0; gd.inAutopilot = 0; gd.inReset = 0; gd.inFilm = 0;
+  gd.inHide = 0; gd.inMute = 0; gd.inRecord = 0; gd.inPause = 0;
+  gd.ctlThrottle = 0; gd.ctlBrake = 0; gd.ctlSteer = 0; gd.ctlHandbrake = 0; // what drives the car
+  gd.autopilot = 0; gd.cruise = 0; gd.stuckT = 0; // cruise > 0 overrides the mood's speed
+  gd.hideText = 0; gd.muted = 0; gd.recording = 0; gd.paused = 0;
 
   gd.mood = new Float32Array(MOOD_COUNT);
   gd.env = new Float32Array(MP_COUNT); // mood parameters blended at the car (logic/mood.js)
-  gd.sunAz = 0; gd.sunDim = 1; gd.sunAzBias = 0; gd.envRefY = 0;
+  gd.sunAz = 0; gd.sunDim = 1; gd.envRefY = 0; gd.wetness = 0;
   // extra pool of sunlight through the clouds, for scenes that light one particular hill
   gd.sunPatchX = 0; gd.sunPatchZ = 0; gd.sunPatchR = 1; gd.sunPatchK = 0;
-  // anchor frame of the recipe a debug shot is posed in (logic/shotCam.js)
-  gd.anchorX = 0; gd.anchorY = 0; gd.anchorZ = 0; gd.anchorH = 0; gd.anchorS = 0;
+
+  // lightning. boltPts is a list of segments: points 2i and 2i+1; boltW is each point's width 0..1
   gd.boltPts = new Float32Array(balance.boltPoints * 3);
-  gd.boltCount = 0; gd.flash = 0; gd.thunderT = 0;
+  gd.boltW = new Float32Array(balance.boltPoints);
+  gd.boltCount = 0; gd.boltAlpha = 0; gd.boltAge = 1e9; gd.boltSlot = -1;
+  gd.flash = 0; gd.thunderT = 0; gd.strikeCount = 0; // audio: a new strike when strikeCount moves
+
+  // camera (logic/camera.js)
   gd.camX = 0; gd.camY = 0; gd.camZ = 0; gd.camYaw = 0; gd.camPitch = 0; gd.camRoll = 0; gd.camFov = 1; gd.camMode = 0;
+  gd.cutCount = 0; // renderer: drop the temporal history when this changes
+  gd.camSnap = 1; gd.camFrame = 0; gd.camFrameV = 0; gd.camSlope = 0; gd.camPlain = 0; gd.camFloor = 0;
+  gd.camOff = new Float64Array(6);  // behind, up, lateral, yaw, pitch, vfov after smoothing
+  gd.camOffV = new Float64Array(6);
+  gd.camGoal = new Float64Array(6);
+  gd.camKeyHead = 0;
+  gd.camKeyS = new Float64Array(balance.camera.keyCap);
+  gd.camKey = new Float32Array(balance.camera.keyCap * 6);
+
+  // film (logic/film.js)
+  gd.filmActive = 0; gd.filmState = 0; gd.filmFrame = 1; gd.filmShot = 0; gd.filmTime = 0;
+  gd.filmExact = 0; // 1 = hold the video's repeated frames instead of moving smoothly
+  gd.filmLoops = 0; gd.gameSeed = balance.defaultSeed;
+  gd.filmAnchorX = 0; gd.filmAnchorY = 0; gd.filmAnchorZ = 0; gd.filmAnchorH = 0;
+  gd.filmPose = new Float64Array(13);
+  gd.filmCh = new Float32Array(FEV_COUNT);
+  gd.flame = 0; // exhaust flame 0..1
 
   const n = balance.particles;
-  gd.partCount = 0;
+  gd.partCount = 0; gd.partSpawn = 0;
+  gd.partAccum = new Float64Array(12);
   gd.partX = new Float32Array(n);
   gd.partY = new Float32Array(n);
   gd.partZ = new Float32Array(n);
@@ -257,4 +291,5 @@ export function allocateGameData(gd, balance) {
   gd.birdY = new Float32Array(balance.birds);
   gd.birdZ = new Float32Array(balance.birds);
   gd.birdPhase = new Float32Array(balance.birds);
+  gd.flockSlot = -1; gd.flockX = 0; gd.flockY = 0; gd.flockZ = 0; gd.flockH = 0;
 }

@@ -90,7 +90,7 @@ export function createFrame(gl) {
     camBasis: new Float64Array(9), carBasis: new Float64Array(9),
     view: mat4(), proj: mat4(), viewProjNJ: mat4(), viewProj: mat4(), invViewProj: mat4(),
     prevViewProj: mat4(), car: mat4(), prevCar: mat4(), invCar: mat4(), carDelta: mat4(), shift: mat4(), tmp: mat4(),
-    index: 0, reset: true, camX: 0, camY: 0, camZ: 0, rebase: 0, originZ: 0,
+    index: 0, reset: true, cut: -1, camX: 0, camY: 0, camZ: 0, rebase: 0, originZ: 0,
   };
 }
 
@@ -136,6 +136,8 @@ export function writeFrame(fr, gd, balance, width, height, zeroToOne) {
     fr.rebase = gd.rebaseCount;
   }
   fr.originZ = gd.originZ;
+  // a cut in the film, a reset car or a new camera: nothing to reproject
+  if (fr.cut !== gd.cutCount) { fr.cut = gd.cutCount; fr.reset = true; }
   const jx = gd.camX - fr.camX, jy = gd.camY - fr.camY, jz = gd.camZ - fr.camZ;
   if (jx * jx + jy * jy + jz * jz > r.warpDistance * r.warpDistance) fr.reset = true;
   fr.camX = gd.camX; fr.camY = gd.camY; fr.camZ = gd.camZ;
@@ -179,7 +181,7 @@ export function writeFrame(fr, gd, balance, width, height, zeroToOne) {
   vec4(d, F.uCamUp, b[3], b[4], b[5], ty);
   vec4(d, F.uScreen, width, height, 1 / width, 1 / height);
 
-  const el = env[E.MP_SUN_EL] * DEG, az = gd.sunAz + gd.sunAzBias;
+  const el = env[E.MP_SUN_EL] * DEG, az = gd.sunAz;
   vec4(d, F.uSunDir, Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el), env[E.MP_SUN_INT] * gd.sunDim);
   env3(d, F.uSunColor, env, E.MP_SUN_R, env[E.MP_CLOUD_SHADOW]);
   env3(d, F.uSkyZenith, env, E.MP_ZEN_R, 0);

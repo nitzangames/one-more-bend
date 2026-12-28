@@ -1,0 +1,318 @@
+// Film mode: the mockup replayed shot for shot from the solved tracks in balance.film. No physics:
+// the tracks drive the car and camera directly, events by frame drive lights, lightning and splashes,
+// and particles and birds simulate on top. Everything is a function of the film time, so a seek and a
+// straight playback show the same picture.
+import {
+  FEV_BOLT, FEV_BRAKE, FEV_FLAME, FEV_FLASH, FEV_HEAD, FILM_BAKING, FILM_PLAY, MP_FOG_BASE, MP_HEADLIGHTS,
+  MP_MIST_TOP, MP_WET,
+} from '../enums.js';
+import { initNoise } from './rng.js';
+import { ensureRoad, resetRoad } from './roadgen.js';
+import { sampleAtS } from './samples.js';
+import { trackQueryFull } from './road.js';
+import { bakeItems, bakeSome, placeRoad, tickStream } from './stream.js';
+import { locateCar, spinWheels } from './car.js';
+import { setSunPatch } from './mood.js';
+import { resetParticles, tickParticles } from './particles.js';
+import { flapBirds } from './birds.js';
+
+const DEG = Math.PI / 180;
+export const KEY_STRIDE = 13; // cam x y z yaw pitch roll vfov, car x y z yaw pitch roll
+const EVENT_STRIDE = 5;
+
+function noClock() {
+  return 0;
+}
+
+export function filmShotOf(film, frame) {
+  let i = film.shots.length - 1;
+  while (i > 0 && film.shots[i].first > frame) i--;
+  return i;
+}
+
+// Index of the source (24 fps) key shown on a film frame; a repeated frame shows the one before.
+export function sourceIndex(shot, frame) {
+  let k = frame - shot.first;
+  const d = shot.duplicates;
+  for (let i = 0; i < d.length; i++) if (d[i] <= frame) k--;
+  return k;
+}
+
+// The first film frame showing source key k.
+export function frameOfSource(shot, k) {
+  let f = shot.first + k;
+  const d = shot.duplicates;
+  for (let i = 0; i < d.length; i++) if (d[i] <= f) f++;
+  return Math.min(f, shot.first + shot.frames - 1);
+}
+
+// The 13 track values at source time u (keys), extrapolating positions beyond either end. Angles
+// hold at the ends. Writes into out.
+export function samplePose(shot, u, out) {
+  const keys = shot.keys, n = keys.length / KEY_STRIDE;
+  let i = Math.floor(u);
+  i = i < 0 ? 0 : i > n - 2 ? n - 2 : i;
+  const t = u - i, held = t < 0 ? 0 : t > 1 ? 1 : t;
+  const a = i * KEY_STRIDE, b = a + KEY_STRIDE;
+  for (let c = 0; c < KEY_STRIDE; c++) {
+    const linear = c < 3 || (c >= 7 && c < 10);
+    out[c] = keys[a + c] + (keys[b + c] - keys[a + c]) * (linear ? t : held);
+  }
+  if (u < 0) {
+    // run backwards at the speed of the first few keys, which is steadier than the first pair
+    const m = Math.min(6, n - 1);
+    for (let c = 0; c < KEY_STRIDE; c++) {
+      if (c < 3 || (c >= 7 && c < 10)) out[c] = keys[c] + ((keys[m * KEY_STRIDE + c] - keys[c]) / m) * u;
+    }
+  }
+}
+
+// Road and anchor frame of a shot, mood and bolt; the terrain window is left to be baked.
+export function setupShot(gd, balance, index) {
+  const shot = balance.film.shots[index], mask = balance.road.instCap - 1;
+  initNoise(gd, balance.terrainSeed);
+  resetRoad(gd, balance);
+  let slot = -1;
+  while (slot < 0) {
+    for (let id = Math.max(0, gd.instHead - balance.road.instCap); id < gd.finalInst && slot < 0; id++) {
+      if (gd.instRecipe[id & mask] === shot.recipe) slot = id & mask;
+    }
+    if (slot < 0) ensureRoad(gd, balance, gd.finalZ - 200);
+  }
+  const x = gd.instAnchorX[slot], z = gd.instAnchorZ[slot], frame = gd.instHeading[slot];
+  trackQueryFull(gd, balance, x, z);
+  const s = gd.qS + shot.anchorS;
+  placeRoad(gd, balance, s);
+  sampleAtS(gd, balance, s);
+  // at a recipe's anchor the shot frame is the recipe frame itself; further on, the road's
+  gd.filmAnchorX = shot.anchorS === 0 ? x : gd.qX;
+  gd.filmAnchorZ = shot.anchorS === 0 ? z : gd.qZ;
+  gd.filmAnchorH = shot.anchorS === 0 ? frame : gd.qHeading;
+  gd.filmAnchorY = gd.qY + balance.road.crown;
+  gd.filmShot = index;
+  gd.cutCount++;
+  setMood(gd, balance, shot);
+  setBolt(gd, shot);
+  gd.filmState = FILM_BAKING;
+}
+
+function setMood(gd, balance, shot) {
+  const env = gd.env;
+  env.set(balance.moods[shot.mood]);
+  gd.envRefY = gd.filmAnchorY + shot.keys[8];
+  env[MP_FOG_BASE] += gd.envRefY;
+  env[MP_MIST_TOP] += gd.envRefY;
+  gd.wetness = env[MP_WET];
+  gd.mood.fill(0);
+  gd.mood[shot.mood] = 1;
+  gd.sunAz = gd.filmAnchorH + shot.sunAz * DEG;
+  gd.sunDim = 1;
+}
+
+// Shot-local point to world.
+function toWorld(gd, out, at, x, y, z) {
+  const s = Math.sin(gd.filmAnchorH), c = Math.cos(gd.filmAnchorH);
+  out[at] = gd.filmAnchorX + c * x + s * z;
+  out[at + 1] = gd.filmAnchorY + y;
+  out[at + 2] = gd.filmAnchorZ + s * x - c * z;
+}
+
+function setBolt(gd, shot) {
+  const b = shot.bolt, n = b.length / 3;
+  let at = 0;
+  for (let i = 0; i + 1 < n; i++) {
+    for (let e = 0; e < 2; e++) {
+      const k = (i + e) * 3;
+      toWorld(gd, gd.boltPts, at * 3, b[k], b[k + 1], b[k + 2]);
+      gd.boltW[at] = 1;
+      at++;
+    }
+  }
+  gd.boltCount = 0;
+  gd.boltAlpha = 0;
+}
+
+function events(gd, shot, frame) {
+  const ev = shot.events, ch = gd.filmCh;
+  ch.fill(0);
+  for (let i = 0; i < ev.length; i += EVENT_STRIDE) {
+    if (frame < ev[i + 1] || frame > ev[i + 2]) continue;
+    const span = ev[i + 2] - ev[i + 1];
+    const value = ev[i + 3] + (ev[i + 4] - ev[i + 3]) * (span > 0 ? (frame - ev[i + 1]) / span : 0);
+    if (value > ch[ev[i]]) ch[ev[i]] = value;
+  }
+}
+
+function placeBirds(gd, shot, at) {
+  const b = shot.birds;
+  if (!b || at < b.from) { gd.birdCount = 0; return; }
+  const keys = b.frames;
+  let j = 0;
+  while (j < keys.length - 2 && at >= keys[j + 1]) j++;
+  const t = (at - keys[j]) / (keys[j + 1] - keys[j]);
+  gd.birdCount = at < b.lateFrom ? b.early : b.n;
+  const s = Math.sin(gd.filmAnchorH), c = Math.cos(gd.filmAnchorH);
+  for (let i = 0; i < gd.birdCount; i++) {
+    const p = (j * b.n + i) * 3, q = p + b.n * 3;
+    const x = b.pos[p] + (b.pos[q] - b.pos[p]) * t;
+    const z = b.pos[p + 2] + (b.pos[q + 2] - b.pos[p + 2]) * t;
+    gd.birdX[i] = gd.filmAnchorX + c * x + s * z;
+    gd.birdY[i] = gd.filmAnchorY + b.pos[p + 1] + (b.pos[q + 1] - b.pos[p + 1]) * t;
+    gd.birdZ[i] = gd.filmAnchorZ + s * x - c * z;
+  }
+}
+
+function patch(gd, shot, frame) {
+  const p = shot.patch;
+  if (!p.length) { setSunPatch(gd, 0, 0, 1, 0); return; }
+  let i = 0;
+  while (i < p.length - 2 && frame >= p[i + 1][0]) i++;
+  const a = p[i], b = p[Math.min(i + 1, p.length - 1)];
+  const t = b[0] > a[0] ? Math.max(0, Math.min(1, (frame - a[0]) / (b[0] - a[0]))) : 0;
+  const x = a[1] + (b[1] - a[1]) * t, z = a[2] + (b[2] - a[2]) * t;
+  const s = Math.sin(gd.filmAnchorH), c = Math.cos(gd.filmAnchorH);
+  setSunPatch(gd, gd.filmAnchorX + c * x + s * z, gd.filmAnchorZ + s * x - c * z, a[3], a[4]);
+}
+
+// Sets everything for `local` seconds into the current shot and simulates dt of weather.
+function advance(gd, balance, dt, local) {
+  const film = balance.film, shot = film.shots[gd.filmShot];
+  const n = shot.keys.length / KEY_STRIDE;
+  let u = local * film.sourceFps;
+  if (gd.filmExact) u = Math.floor(u + 1e-6);
+  const k = Math.max(0, Math.min(n - 1, Math.floor(u + 1e-6)));
+  const frame = frameOfSource(shot, k);
+  gd.filmFrame = frame;
+  gd.time = balance.filmMode.timeBase + (shot.first - 1) / film.fps + local;
+  events(gd, shot, frame);
+
+  const pose = gd.filmPose;
+  samplePose(shot, u, pose);
+  const H = gd.filmAnchorH, sh = Math.sin(H), ch = Math.cos(H);
+  gd.camX = gd.filmAnchorX + ch * pose[0] + sh * pose[2];
+  gd.camY = gd.filmAnchorY + pose[1];
+  gd.camZ = gd.filmAnchorZ + sh * pose[0] - ch * pose[2];
+  gd.camYaw = H + pose[3] * DEG;
+  gd.camPitch = pose[4] * DEG;
+  gd.camRoll = pose[5] * DEG;
+  gd.camFov = pose[6] * DEG;
+  gd.carX = gd.filmAnchorX + ch * pose[7] + sh * pose[9];
+  gd.carY = gd.filmAnchorY + pose[8];
+  gd.carZ = gd.filmAnchorZ + sh * pose[7] - ch * pose[9];
+  gd.carHeading = H + pose[10] * DEG;
+  gd.carPitch = pose[11] * DEG;
+  gd.carRoll = pose[12] * DEG;
+
+  // motion, from the pair of keys around u
+  const i = Math.max(0, Math.min(n - 2, Math.floor(u))), a = i * KEY_STRIDE, b = a + KEY_STRIDE, keys = shot.keys;
+  const vx = (keys[b + 7] - keys[a + 7]) * film.sourceFps, vz = (keys[b + 9] - keys[a + 9]) * film.sourceFps;
+  const yaw = pose[10] * DEG;
+  gd.carSpeed = vx * Math.sin(yaw) + vz * Math.cos(yaw);
+  gd.carLatV = vx * Math.cos(yaw) - vz * Math.sin(yaw);
+  gd.carYawRate = (keys[b + 10] - keys[a + 10]) * DEG * film.sourceFps;
+  gd.carSteer = Math.atan(((balance.car.cgFront + balance.car.cgRear) * gd.carYawRate) / Math.max(3, gd.carSpeed));
+  gd.carBrake = gd.filmCh[FEV_BRAKE];
+  gd.carThrottle = gd.carBrake > 0.3 ? 0 : 0.7;
+  gd.carRpm = 2500 + Math.max(0, gd.carSpeed) * 160;
+  gd.carOdo += Math.abs(gd.carSpeed) * dt;
+  gd.flame = gd.filmCh[FEV_FLAME];
+
+  const lit = gd.flash;
+  gd.flash = gd.filmCh[FEV_FLASH];
+  gd.boltAlpha = gd.filmCh[FEV_BOLT];
+  gd.boltCount = gd.boltAlpha > 0 ? Math.max(0, (shot.bolt.length / 3 - 1) * 2) : 0;
+  if (lit === 0 && gd.flash > 0.5 && dt > 0) {
+    gd.strikeCount++;
+    gd.thunderT = 2;
+  }
+  gd.env[MP_HEADLIGHTS] = gd.filmCh[FEV_HEAD];
+  patch(gd, shot, frame);
+
+  // the road under the car, for the renderer's near window; the film car need not be on it
+  locateCar(gd, balance);
+  gd.carOffroad = 0;
+  gd.carScrape = 0;
+  gd.wheelWater.fill(balance.filmMode.wetSpray);
+  gd.wheelY.fill(0);
+  spinWheels(gd, balance, dt);
+  placeBirds(gd, shot, shot.first + local * film.fps);
+  flapBirds(gd, balance);
+  tickParticles(gd, balance, dt);
+}
+
+function resetSim(gd) {
+  resetParticles(gd);
+  gd.wheelSpin.fill(0);
+  gd.wheelSlip.fill(0);
+  gd.carOdo = 0;
+  gd.carHandbrake = 0;
+  gd.flash = 0;
+  gd.birdCount = 0;
+}
+
+// Runs the weather up to `local` seconds into the shot, so the spray trail already exists there.
+function preroll(gd, balance, local) {
+  const m = balance.filmMode, steps = Math.round(m.preroll / m.step);
+  resetSim(gd);
+  for (let k = 0; k <= steps; k++) advance(gd, balance, k === 0 ? 0 : m.step, local - (steps - k) * m.step);
+}
+
+function shotStart(film, index) {
+  return (film.shots[index].first - 1) / film.fps;
+}
+
+function enter(gd, balance) {
+  if (!gd.filmActive) gd.gameSeed = gd.seed;
+  gd.filmActive = 1;
+  gd.seed = balance.defaultSeed; // the film is the same whatever world the player drives
+  gd.autopilot = 0;
+}
+
+// Starts playback at the top of a shot's first frame (or anywhere); ticks bake the world first.
+export function startFilm(gd, balance, frame = 1) {
+  enter(gd, balance);
+  const film = balance.film, index = filmShotOf(film, frame);
+  setupShot(gd, balance, index);
+  gd.filmTime = (frame - 1) / film.fps;
+  gd.filmFrame = frame;
+}
+
+export function tickFilm(gd, balance, dt) {
+  const film = balance.film;
+  let index = gd.filmShot;
+  if (gd.filmState === FILM_BAKING) {
+    // the frame counter waits for the world
+    if (bakeItems(gd, balance, balance.filmMode.bakePerTick) >= 1) {
+      preroll(gd, balance, gd.filmTime - shotStart(film, index));
+      gd.filmState = FILM_PLAY;
+    }
+    return;
+  }
+  gd.filmTime += dt;
+  const local = gd.filmTime - shotStart(film, index);
+  if (local >= film.shots[index].frames / film.fps - 1e-9) {
+    index = (index + 1) % film.shots.length;
+    if (index === 0) gd.filmLoops++;
+    setupShot(gd, balance, index);
+    gd.filmTime = shotStart(film, index);
+    return;
+  }
+  advance(gd, balance, dt, local);
+  tickStream(gd, balance);
+}
+
+// Shows film frame `frame` (1-based), or `lead` seconds before it, with the world baked and the
+// weather run in. Heavy (load time).
+export function filmSeek(gd, balance, frame, lead = 0) {
+  enter(gd, balance);
+  const film = balance.film;
+  const f = Math.max(1, Math.min(film.frames, Math.round(frame)));
+  const index = filmShotOf(film, f), shot = film.shots[index];
+  setupShot(gd, balance, index);
+  bakeSome(gd, balance, Infinity, noClock);
+  const local = sourceIndex(shot, f) / film.sourceFps - lead;
+  preroll(gd, balance, local);
+  gd.filmTime = shotStart(film, index) + local;
+  if (lead === 0) gd.filmFrame = f;
+  gd.filmState = FILM_PLAY;
+}

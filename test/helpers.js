@@ -5,7 +5,11 @@ import { initNoise } from '../src/logic/rng.js';
 import { ensureRoad, resetRoad } from '../src/logic/road.js';
 import { bakeBlock, idAtZ, sampleHeight } from '../src/logic/terrain.js';
 import { emitProps } from '../src/logic/place.js';
-import { buildWorld } from '../src/logic/logic.js';
+import { beginWorld, buildWorld } from '../src/logic/logic.js';
+import { tickRoad } from '../src/logic/stream.js';
+import { placeOnRoad, tickCar } from '../src/logic/car.js';
+import { tickAutopilot } from '../src/logic/autopilot.js';
+import { tickMood } from '../src/logic/mood.js';
 
 export const MASK = balance.road.cap - 1;
 
@@ -64,4 +68,22 @@ export function bruteRoad(gd, x, z, reach = 60) {
     if (d < best) { best = d; halfW = gd.trackHalfW[a]; bestId = id; }
   }
   return { d: best, halfW, id: bestId };
+}
+
+// A car on the road of a world with no terrain baked: enough to drive, and much faster.
+export function carOnRoad(seed) {
+  const gd = newData(seed);
+  beginWorld(gd, balance);
+  placeOnRoad(gd, balance, balance.startS);
+  tickMood(gd, balance, 0);
+  return gd;
+}
+
+// One simulation step of the driving half of logic.tick.
+export function drive(gd, dt) {
+  gd.time += dt;
+  if (gd.autopilot) tickAutopilot(gd, balance, dt);
+  tickCar(gd, balance, dt);
+  tickRoad(gd, balance);
+  tickMood(gd, balance, dt);
 }

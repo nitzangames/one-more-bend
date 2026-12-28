@@ -1,10 +1,12 @@
-// Which look the car is driving through: blends the mood presets along the road's mood keys and
-// works out where the sun stands.
-import { MOOD_COUNT, MP_COUNT, MP_FOG_BASE, MP_MIST_TOP } from '../enums.js';
-import { smoothstep } from './rng.js';
+// Which look the car is driving through: blends the mood presets along the road's mood keys, works
+// out where the sun stands, and throws the lightning of stormy ones.
+import { MOOD_COUNT, MP_COUNT, MP_FOG_BASE, MP_LIGHTNING, MP_MIST_TOP, MP_WET } from '../enums.js';
+import { rand3, smoothstep } from './rng.js';
 import { lerpAngle } from './samples.js';
+import { sampleHeight } from './terrain.js';
 
 const TAU = Math.PI * 2;
+const WET_RISE = 0.25, WET_DRY = 0.08; // 1/s: the road wets after the rain starts and dries later
 
 // Call after the car has moved. Writes gd.mood, gd.env, gd.sunAz, gd.sunDim and gd.envRefY.
 export function tickMood(gd, balance, dt) {
@@ -49,6 +51,86 @@ export function tickMood(gd, balance, dt) {
   else gd.envRefY += (gd.carY - gd.envRefY) * Math.min(1, dt * 0.15);
   env[MP_FOG_BASE] += gd.envRefY;
   env[MP_MIST_TOP] += gd.envRefY;
+  if (dt <= 0) gd.wetness = env[MP_WET];
+  else gd.wetness += (env[MP_WET] - gd.wetness) * Math.min(1, dt * (env[MP_WET] > gd.wetness ? WET_RISE : WET_DRY));
+  env[MP_WET] = gd.wetness;
+}
+
+function boltPoint(gd, i, x, y, z, width) {
+  gd.boltPts[i * 3] = x;
+  gd.boltPts[i * 3 + 1] = y;
+  gd.boltPts[i * 3 + 2] = z;
+  gd.boltW[i] = width;
+}
+
+// A jagged polyline from (x0,y0,z0) to (x1,y1,z1) written as segment pairs from point `at`.
+function jagged(gd, balance, at, segments, x0, y0, z0, x1, y1, z1, key, width, pin) {
+  const len = Math.hypot(x1 - x0, y1 - y0, z1 - z0);
+  const amp = len * balance.lightning.jitter * 2;
+  let px = x0, py = y0, pz = z0, ox = 0, oz = 0;
+  for (let k = 1; k <= segments; k++) {
+    const f = k / segments;
+    ox += (rand3(key, k, 1) - 0.5) * amp * 2;
+    oz += (rand3(key, k, 2) - 0.5) * amp * 2;
+    const hold = pin ? Math.min(1, (segments - k) / 6) : 1; // the trunk ends exactly on its target
+    const x = x0 + (x1 - x0) * f + ox * hold, z = z0 + (z1 - z0) * f + oz * hold;
+    const y = y0 + (y1 - y0) * f + (k < segments ? (rand3(key, k, 3) - 0.5) * amp : 0);
+    boltPoint(gd, at, px, py, pz, width);
+    boltPoint(gd, at + 1, x, y, z, width * (pin ? 1 : 1 - f * 0.7));
+    at += 2;
+    px = x; py = y; pz = z;
+  }
+  return at;
+}
+
+// Builds a branching bolt into gd.boltPts from the cloud to the ground somewhere in view.
+export function strike(gd, balance, key) {
+  const L = balance.lightning;
+  const half = Math.atan(Math.tan(gd.camFov / 2) * (16 / 9));
+  const az = gd.camYaw + (rand3(key, 0, 11) - 0.5) * 2 * L.cone * half;
+  const dist = L.near + (L.far - L.near) * rand3(key, 0, 12);
+  const x = gd.camX + Math.sin(az) * dist, z = gd.camZ - Math.cos(az) * dist;
+  const ground = sampleHeight(gd, balance, x, z);
+  const top = Math.max(ground + 250, gd.carY + L.cloud);
+  const tx = x + (rand3(key, 0, 13) - 0.5) * 220, tz = z + (rand3(key, 0, 14) - 0.5) * 220;
+  let at = jagged(gd, balance, 0, L.mainSegments, tx, top, tz, x, ground, z, key, 1, true);
+  const branches = 3 + Math.floor(rand3(key, 0, 15) * 3);
+  for (let b = 0; b < branches; b++) {
+    const node = 3 + Math.floor(rand3(key, b, 16) * (L.mainSegments - 10));
+    const i = node * 2 * 3;
+    const bx = gd.boltPts[i], by = gd.boltPts[i + 1], bz = gd.boltPts[i + 2];
+    const reach = 50 + 110 * rand3(key, b, 17), a = TAU * rand3(key, b, 18);
+    at = jagged(gd, balance, at, L.branchSegments, bx, by, bz, bx + Math.cos(a) * reach, by - reach * 0.8,
+      bz + Math.sin(a) * reach, key + 977 * (b + 1), 0.45, false);
+  }
+  gd.boltCount = at;
+  gd.boltAge = 0;
+  gd.thunderT = Math.hypot(dist, (top - gd.camY) / 3) / 340;
+  gd.strikeCount++;
+}
+
+function pulse(t, at, level) {
+  return t < at ? 0 : level * Math.exp(-(t - at) / 0.055);
+}
+
+// Strikes arrive at the mood's rate, decided per time slot so that a run replays identically.
+export function tickLightning(gd, balance, dt) {
+  const L = balance.lightning;
+  gd.boltAge += dt;
+  const slot = Math.floor(gd.time / L.slot);
+  if (slot !== gd.boltSlot) {
+    gd.boltSlot = slot;
+    if (rand3(gd.seed, slot, 311) < gd.env[MP_LIGHTNING] * L.slot) strike(gd, balance, gd.seed + slot * 131);
+  }
+  const t = gd.boltAge;
+  if (t < L.duration) {
+    gd.flash = Math.max(pulse(t, 0, 1), pulse(t, 0.14, 0.75), pulse(t, 0.28, 0.55));
+    gd.boltAlpha = Math.min(1, gd.flash * 1.5);
+  } else {
+    gd.flash = 0;
+    gd.boltAlpha = 0;
+    gd.boltCount = 0;
+  }
 }
 
 export function setSunPatch(gd, x, z, radius, strength) {

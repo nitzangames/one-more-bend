@@ -1,9 +1,10 @@
 // Static configuration. Never mutated after load.
 import { recipes } from './recipes.js';
 import { moods } from './moods.js';
+import { film } from './film.js';
 import {
   MOOD_COUNT, MIX_COUNT, TREE_COUNT, TREES_PER_BLOCK, WALL_STYLE_COUNT, PROP_COUNT, RC_COUNT, RC_LINK,
-  RC_A_DAWN, RC_B_LAKE_BRIDGE, RC_D_RIDGE, RC_E_VILLAGE, MAX_KEYS,
+  RC_A_DAWN, RC_B_LAKE_BRIDGE, RC_D_RIDGE, RC_E_VILLAGE, MAX_KEYS, PK_COUNT,
 } from './enums.js';
 
 export const balance = {
@@ -97,10 +98,93 @@ export const balance = {
 
   features: { cap: 256, vegCap: 512, moodCap: 256 },
 
-  car: { wheels: 4 },
-  particles: 4096,
+  // a Group-A style 4WD hatchback; accelerations are mass-normalised (m/s2)
+  car: {
+    wheels: 4,
+    substep: 1 / 120,
+    cgFront: 1.2, cgRear: 1.28,   // centre of gravity to each axle, m
+    halfTrack: 0.75, wheelRadius: 0.3,
+    inertia: 1.45,                // yaw radius of gyration squared, m2
+    enginePeak: 7.5, enginePower: 150, // accel = min(peak, power / speed)
+    drag: 0.00168, rolling: 0.15, // drag * u^2 + rolling: top speed about 44 m/s
+    engineBrake: 1.2, brake: 11, handbrakeDecel: 4,
+    reverseAccel: 4, reverseMax: 8,
+    grip: 9.5, wetGrip: 0.78, grassGrip: 0.6, dirtLoss: 0.06,
+    peakSlip: 0.12,               // rad of slip angle at full grip
+    frontBias: 0.96, rearBias: 1.05, // grip multipliers: rear slightly stronger, so it understeers at the limit
+    handbrakeGrip: 0.35,          // rear lateral grip left with the handbrake on
+    powerSlideRear: 0.9, powerSlideFront: 0.35, // how much drive force eats lateral grip
+    frontDrive: 0.45,
+    steerMax: 32, steerSpeed: 21, // max angle = steerMax / (1 + (u / steerSpeed)^2) deg
+    steerIn: 6, steerBack: 10,    // smoothing rates, 1/s
+    counterSteer: 0.6, frontReach: 1, yawHeadroom: 1.1, yawPower: 1.5, yawHold: 12, slipDead: 0.06, slipLimit: 0.6,
+    gearTop: [12, 18, 24, 30, 37, 47], // m/s at redline in each gear
+    idleRpm: 900, redRpm: 7500, upRpm: 7000, downRpm: 3400, shiftTime: 0.18, shiftCut: 0.2,
+    halfWidth: 0.85,
+    scrapeBounce: 0.2, scrapeFriction: 0.45, offroadDrag: 0.8,
+    spring: 128, damper: 13.6,    // body heave / pitch / roll springs
+    dive: 0.006, lean: 0.007,     // rad per m/s2
+    roughness: 0.7, roughDirt: 1.8, roughOff: 5, // random heave, m/s2
+    wheelTravel: 0.12,
+  },
+
+  autopilot: {
+    lookTime: 0.55, lookBase: 5,
+    latAccel: 5, brakeAccel: 3, horizon: 96, probe: 6,
+    cruise: [12.9, 12.4, 22, 17.5, 11.9], // m/s per mood, the mockup's car speeds
+    lane: -0.25, wander: 0.3, wanderLength: 140, // lateral position on the road, m
+    stuckTime: 3,
+  },
+
+  camera: {
+    frameTrack: 0.7,          // share of road heading in the camera frame, the rest is car heading
+    frameRate: 2.6,           // critically damped spring, rad/s
+    keyRate: 2.2,
+    slopeRate: 2,
+    fovWiden: 4, widenFrom: 18, widenTo: 40,
+    shake: 0.0022, shakePos: 0.018, // rad and m at full speed
+    clearance: 0.8, wallClear: 0.6,
+    lookAhead: 24,            // the road this far ahead stays in sight
+    plainRate: 0.9, slowSpeed: 2.5,
+    // [behind, up, lateral, yawDeg, pitchDeg, vfovDeg]
+    plain: [8.5, 2.7, 0, 0, -8, 52],
+    chase: [6.8, 2.3, 0, 0, -7, 58],
+    hood: { forward: 0.95, up: 1.32, fov: 64 },
+    keyCap: 256,
+  },
+
+  particles: 1500,
+  // per kind (PK_*): gravity, drag towards the wind, growth m/s, life min, life max, size m
+  particleKinds: [
+    [1.8, 2.2, 0.75, 0.55, 1.5, 0.16],
+    [0.15, 1.5, 1.1, 0.8, 1.9, 0.22],
+    [9.8, 0.5, 0, 0.35, 0.8, 0.045],
+    [-0.5, 2, 0.6, 0.45, 0.9, 0.09],
+    [9.8, 0.3, 0, 0.15, 0.35, 0.02],
+    [0, 1, 0.6, 0.05, 0.09, 0.11],
+  ],
+  emit: {
+    sprayRear: 260, sprayFront: 90, // particles per second per wheel at 20 m/s on a wet road
+    dust: 90, grass: 70, smoke: 7, spark: 260, mud: 45, splash: 90,
+    windSpeed: 7,                   // m/s at mood wind 1
+  },
+
   birds: 32,
+  flock: { count: 13, period: 48, stay: 34, chance: 0.6, ahead: 58, side: -16, height: 15, radius: 14, turn: 0.22, spacing: 1.7, flap: 19, maxDist: 260 },
   boltPoints: 128,
+  lightning: {
+    slot: 0.5, cloud: 420, near: 500, far: 1400, cone: 0.7, // cone: share of the view's half angle
+    mainSegments: 28, branchSegments: 6, jitter: 0.035, duration: 0.45,
+  },
+
+  film,
+  filmMode: {
+    bakePerTick: 48,   // blocks baked per tick while a cut is being prepared
+    preroll: 2,        // s of particles simulated before a seek
+    step: 1 / 60,
+    timeBase: 20,      // gd.time at film frame 1
+    wetSpray: 0.6,     // film wheels are not on our road yet: how much water they pick up
+  },
 
   recipes,
 
@@ -175,6 +259,13 @@ function checkRecipe(b, r, i, errs) {
   for (const t of r.trees) if (!(t[2] >= 0 && t[2] < TREE_COUNT && t[3] > 0)) bad(`tree ${t}`);
   for (const [mood, weight] of r.procMoods) if (!(mood >= 0 && mood < MOOD_COUNT && weight > 0)) bad('procMoods');
   if (i !== RC_LINK && !r.procMoods.length) bad('needs procMoods');
+  if (!r.cam || !r.cam.length) bad('needs camera keys');
+  for (let k = 0; k < (r.cam ? r.cam.length : 0); k++) {
+    const c = r.cam[k];
+    if (c.length !== 7 || !c.every(Number.isFinite)) { bad(`camera key ${k} needs 7 numbers`); break; }
+    if (!(c[1] > 2 && c[2] >= 0.8 && c[6] > 20 && c[6] < 90)) bad(`camera key ${k} out of range`);
+    if (k > 0 && c[0] <= r.cam[k - 1][0]) bad('camera keys not sorted by s');
+  }
 }
 
 // Prologue recipes are placed by their exact anchor transform, while the road clamps its heading: if
@@ -201,7 +292,7 @@ export function validate(b) {
   for (const [name, n] of [['road.cap', b.road.cap], ['road.nodeCap', b.road.nodeCap], ['road.instCap', b.road.instCap],
     ['walls.chunks', b.walls.chunks], ['props.cap', b.props.cap], ['props.pendingCap', b.props.pendingCap],
     ['props.wireCap', b.props.wireCap], ['props.padCap', b.props.padCap], ['features.cap', b.features.cap],
-    ['features.vegCap', b.features.vegCap], ['features.moodCap', b.features.moodCap],
+    ['features.vegCap', b.features.vegCap], ['features.moodCap', b.features.moodCap], ['camera.keyCap', b.camera.keyCap],
     ['terrain.nearSize', t.nearSize], ['terrain.farSize', t.farSize]]) {
     if (!isPow2(n)) errs.push(`${name} must be a power of two`);
   }
@@ -227,6 +318,16 @@ export function validate(b) {
   if (b.prologueHeadingDeg.length !== b.prologue.length) errs.push('prologueHeadingDeg length');
   if (b.prologueLinkMin.length !== b.prologue.length) errs.push('prologueLinkMin length');
   if (b.moods.length !== MOOD_COUNT || b.moods.some((m) => !m.every(Number.isFinite))) errs.push('moods need one finite row each');
+  if (b.autopilot.cruise.length !== MOOD_COUNT) errs.push('autopilot.cruise needs one speed per mood');
+  if (b.particleKinds.length !== PK_COUNT || b.particleKinds.some((k) => k.length !== 6)) errs.push('particleKinds shape');
+  if (b.flock.count > b.birds) errs.push('flock larger than the bird arrays');
+  const bolt = b.lightning;
+  if ((bolt.mainSegments + 5 * bolt.branchSegments) * 2 > b.boltPoints) errs.push('boltPoints too small');
+  for (let i = 0; i < b.film.shots.length; i++) {
+    const s = b.film.shots[i];
+    if (s.keys.length !== (s.frames - s.duplicates.length) * 13) errs.push(`film shot ${i}: keys do not match the frame count`);
+    if (s.events.length % 5 !== 0 || (s.birds && s.birds.n > b.birds) || s.bolt.length > b.boltPoints * 1.5) errs.push(`film shot ${i}: data shape`);
+  }
   for (let i = 0; i < b.recipes.length; i++) checkRecipe(b, b.recipes[i], i, errs);
   if (!errs.length) checkPrologueHeadings(b, errs);
   if (errs.length) throw new Error('balance invalid:\n' + errs.join('\n'));

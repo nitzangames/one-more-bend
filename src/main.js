@@ -1,33 +1,43 @@
-// The game loop: owns balance and gameData, moves the world, asks the board to draw it.
-// Query parameters: ?shot=A1  ?s=800&v=15  ?tex=3  plus seed, rs, frames, hide=a,b, perf=1
+// The game loop: owns balance and gameData, and each frame runs input, Logic.tick, Board.render.
+// Query parameters: ?film=<1..419>|play  ?shot=A1  ?s=800&v=15  ?tex=3  plus seed, rs, frames,
+// cam=cine|chase|hood, hide=a,b, perf=1, bench=n, debug=1
 import { balance, validate } from './balance.js';
 import { allocateGameData } from './gameData.js';
-import { bakeSome, beginWorld, tick, warp } from './logic/logic.js';
-import { tickMood } from './logic/mood.js';
-import { findShotAnchor, poseChase, poseShot, shotLights } from './logic/shotCam.js';
-import { shots } from './shots.js';
+import { CAM_CHASE, CAM_CINEMATIC, CAM_HOOD, FILM_BAKING } from './enums.js';
+import { bakeSome, beginWorld, filmSeek, startAt, startFilm, startGame, tick } from './logic/logic.js';
+import { SHOT_FRAMES } from './film.js';
 import { initBoard, renderBoard, resizeBoard, showTexture } from './board/board.js';
+import { initInput, pollInput } from './board/input.js';
 import { collect, perfReport } from './board/perf.js';
 
 const STEP = 1 / 60;
+const MAX_DT = 1 / 20;
 const WARMUP = 120; // ticks simulated before a ?s= capture
+const CAMERAS = { cine: CAM_CINEMATIC, chase: CAM_CHASE, hood: CAM_HOOD };
 
 const params = new URLSearchParams(location.search);
 const num = (name, fallback) => (params.has(name) ? Number(params.get(name)) : fallback);
-const shot = shots[params.get('shot')] ?? null;
-const startAt = num('s', -1);
+const playFilm = params.get('film') === 'play';
+const filmFrame = SHOT_FRAMES[params.get('shot')] ?? (playFilm ? 0 : num('film', 0));
+const warpTo = num('s', -1);
 const speed = num('v', 14);
-const capture = shot !== null || startAt >= 0;
+const capture = filmFrame > 0 || warpTo >= 0;
 const frames = num('frames', 40);
 const renderScale = num('rs', 1);
 const canvas = document.getElementById('view');
-const loading = document.getElementById('loading');
+let loading = document.getElementById('loading');
 
 const gd = {};
-let board = null, last = 0, n = 0, s = 0, settle = 6, cpuSum = 0, cpuCount = 0;
+let board = null, input = null, last = 0, n = 0, settle = 6, cpuSum = 0, cpuCount = 0;
 
 function resize() {
   resizeBoard(board, window.innerWidth, window.innerHeight, capture ? 1 : Math.min(window.devicePixelRatio || 1, 2), renderScale);
+}
+
+function loaded() {
+  if (!loading) return;
+  loading.remove();
+  loading = null;
 }
 
 function finish() {
@@ -59,36 +69,33 @@ function bench(count) {
   return +((performance.now() - start) / count).toFixed(3);
 }
 
+// A fixed number of fixed steps, so the same query always draws the same picture.
 function captureFrame() {
   const start = performance.now();
-  if (shot) {
-    const t = (n - (frames - 1)) * STEP;
-    gd.time = 20 + n * STEP;
-    poseShot(gd, balance, shot, t);
-    tickMood(gd, balance, n === 0 ? 0 : STEP);
-    shotLights(gd, shot);
-  } else {
-    s += speed * STEP;
-    poseChase(gd, balance, s, speed);
-    tick(gd, balance, STEP);
-    tickMood(gd, balance, STEP);
-  }
-  renderBoard(board, gd, balance, n === 0 ? 0 : STEP);
+  const dt = n === 0 ? 0 : STEP;
+  tick(gd, balance, dt);
+  renderBoard(board, gd, balance, dt);
   if (n > 10) { cpuSum += performance.now() - start; cpuCount++; }
   if (++n < frames) requestAnimationFrame(captureFrame);
   else requestAnimationFrame(finish);
 }
 
-// Free running: a chase view gliding along the endless road.
-function driveFrame(now) {
-  const dt = Math.min((now - last) / 1000, 0.033);
+function playFrame(now) {
+  const dt = Math.min((now - last) / 1000, MAX_DT);
   last = now;
-  s += speed * dt;
-  poseChase(gd, balance, s, speed);
+  pollInput(input, gd);
   tick(gd, balance, dt);
-  tickMood(gd, balance, dt);
-  renderBoard(board, gd, balance, dt);
-  requestAnimationFrame(driveFrame);
+  // while a world bakes the last picture stays up
+  if (gd.filmState !== FILM_BAKING) {
+    loaded();
+    renderBoard(board, gd, balance, dt);
+  }
+  requestAnimationFrame(playFrame);
+}
+
+function play() {
+  last = performance.now();
+  requestAnimationFrame(playFrame);
 }
 
 function bakeFrame() {
@@ -98,28 +105,31 @@ function bakeFrame() {
     requestAnimationFrame(bakeFrame);
     return;
   }
-  loading.remove();
-  s = gd.carS;
-  last = performance.now();
-  requestAnimationFrame(driveFrame);
+  loaded();
+  startGame(gd, balance);
+  setCamera();
+  play();
+}
+
+function setCamera() {
+  if (params.has('cam')) gd.camMode = CAMERAS[params.get('cam')] ?? num('cam', CAM_CINEMATIC);
 }
 
 function start() {
-  if (shot) {
-    findShotAnchor(gd, balance, shot);
-    loading.remove();
+  setCamera();
+  if (filmFrame > 0) {
+    // start early by the frames the capture will step through, to land exactly on the frame
+    filmSeek(gd, balance, filmFrame, (frames - 1) * STEP);
+    loaded();
     requestAnimationFrame(captureFrame);
-  } else if (startAt >= 0) {
+  } else if (playFilm) {
+    startFilm(gd, balance);
+    play();
+  } else if (warpTo >= 0) {
     beginWorld(gd, balance);
-    warp(gd, balance, Math.max(20, startAt - speed * WARMUP * STEP));
-    s = gd.carS;
-    for (let i = 0; i < WARMUP; i++) {
-      s += speed * STEP;
-      poseChase(gd, balance, s, speed);
-      tick(gd, balance, STEP);
-      tickMood(gd, balance, STEP);
-    }
-    loading.remove();
+    startAt(gd, balance, Math.max(20, warpTo - speed * WARMUP * STEP), speed);
+    for (let i = 0; i < WARMUP; i++) tick(gd, balance, STEP);
+    loaded();
     requestAnimationFrame(captureFrame);
   } else {
     beginWorld(gd, balance);
@@ -135,18 +145,20 @@ async function main() {
   board = await initBoard(canvas, gd, balance, { perf: params.has('perf'), hide });
   resize();
   window.addEventListener('resize', resize);
+  if (params.has('debug')) window.__gd = gd;
   if (params.has('tex')) {
-    loading.remove();
+    loaded();
     showTexture(board, num('tex', 0));
     window.__ready = true;
     return;
   }
+  if (!capture) input = initInput(window, canvas, gd);
   loading.textContent = 'Building the road';
   setTimeout(start, 0);
 }
 
 main().catch((e) => {
-  loading.textContent = e.message;
+  if (loading) loading.textContent = e.message;
   window.__failed = e.message;
   console.error(e);
 });

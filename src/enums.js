@@ -149,3 +149,35 @@ export const MP_TAILLIGHTS = 50;
 export const MP_AMBIENT = 51;
 export const MP_DRY = 52; // shifts the turf towards straw
 export const MP_COUNT = 53;
+
+// Game camera modes (C cycles).
+export const CAM_CINEMATIC = 0;
+export const CAM_CHASE = 1;
+export const CAM_HOOD = 2;
+export const CAM_COUNT = 3;
+
+// Particle kinds (gd.partKind).
+export const PK_SPRAY = 0;  // white mist off wet road
+export const PK_DUST = 1;   // warm grey, dry dirt
+export const PK_GRASS = 2;  // clumps and mud flecks
+export const PK_SMOKE = 3;  // exhaust puff
+export const PK_SPARK = 4;  // scrape against stone
+export const PK_FLAME = 5;  // exhaust flame, lives a few frames
+export const PK_COUNT = 6;
+
+// gd.filmState
+export const FILM_OFF = 0;
+export const FILM_BAKING = 1; // the world of the next shot is being baked; do not draw
+export const FILM_PLAY = 2;
+
+// Film timeline events [type, firstFrame, lastFrame, valueAtFirst, valueAtLast]; index of gd.filmCh.
+export const FEV_BRAKE = 0;
+export const FEV_FLASH = 1; // lightning light level
+export const FEV_BOLT = 2;  // opacity of the shot's bolt
+export const FEV_HEAD = 3;  // headlights
+export const FEV_FLAME = 4; // exhaust flame
+export const FEV_SPLASH = 5; // puddle hit
+export const FEV_DUST = 6;
+export const FEV_MUD = 7;   // flecks thrown by the rear wheels
+export const FEV_SPRAY = 8; // scale of the wheel spray
+export const FEV_COUNT = 9;

@@ -1,0 +1,232 @@
+// Builds src/film.js from the camera solve and the frame analysis in docs/analysis.
+//   node tools/buildfilm.mjs [--frames <dir with f_0001.jpg ...>]
+// With --frames the repeated video frames are found again by image difference (ffmpeg) and must
+// agree with the solve's list; without it the solve's list is used.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { ROOT } from './serve.mjs';
+import { basis } from '../src/board/mat.js';
+import * as E from '../src/enums.js';
+
+const DEG = Math.PI / 180;
+const ASPECT = 16 / 9;
+const load = (name) => JSON.parse(fs.readFileSync(path.join(ROOT, 'docs/analysis', name), 'utf8'));
+
+// What the analysts saw that the solve does not hold. sunAz is relative to the shot frame.
+// patch: [frame, x, z, radius, strength] keys of an extra pool of sun, shot frame.
+const SHOTS = [
+  { first: 1, frames: 103, recipe: E.RC_A_DAWN, anchorS: 0, mood: E.MOOD_DAWN, sunAz: 60, patch: [] },
+  { first: 104, frames: 87, recipe: E.RC_B_LAKE_BRIDGE, anchorS: 0, mood: E.MOOD_GREY, sunAz: 125, patch: [] },
+  { first: 191, frames: 88, recipe: E.RC_B_LAKE_BRIDGE, anchorS: 175, mood: E.MOOD_STORM, sunAz: 110,
+    patch: [[191, -15, 200, 100, 1], [240, -15, 200, 100, 1], [250, -25, 210, 100, 1], [271, -60, 200, 100, 1]] },
+  { first: 279, frames: 68, recipe: E.RC_D_RIDGE, anchorS: 0, mood: E.MOOD_RAIN, sunAz: 25,
+    patch: [[289, 28, 75, 55, 1], [337, 26, 100, 55, 1]] },
+  { first: 347, frames: 73, recipe: E.RC_E_VILLAGE, anchorS: 0, mood: E.MOOD_SUNRISE, sunAz: 0.5, patch: [] },
+];
+
+function duplicatesByImage(dir) {
+  const out = path.join(os.tmpdir(), `ydiff_${process.pid}.txt`);
+  execFileSync('ffmpeg', ['-v', 'error', '-framerate', '30', '-i', path.join(dir, 'f_%04d.jpg'), '-vf',
+    `scale=480:270,format=gray,tblend=all_mode=difference,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=${out}`,
+    '-f', 'null', '-']);
+  const diffs = [...fs.readFileSync(out, 'utf8').matchAll(/YAVG=([\d.]+)/g)].map((m) => Number(m[1]));
+  fs.unlinkSync(out);
+  // diffs[i] is between frames i+2 and i+1; a repeat differs only by JPEG noise
+  return (f) => f >= 2 && diffs[f - 2] < 0.6;
+}
+
+// Ray through a normalised screen point, in the shot frame (x right, y up, z forward).
+function ray(cam, sx, sy) {
+  const b = basis(new Float64Array(9), cam.yawDeg * DEG, cam.pitchDeg * DEG, cam.rollDeg * DEG);
+  const t = Math.tan((cam.fov * DEG) / 2);
+  const x = (sx * 2 - 1) * t * ASPECT, y = (1 - sy * 2) * t;
+  return [b[6] + b[0] * x + b[3] * y, b[7] + b[1] * x + b[4] * y, -(b[8] + b[2] * x + b[5] * y)];
+}
+
+// The point on that ray `dist` metres ahead of the camera, measured along the ground.
+function unproject(cam, sx, sy, dist) {
+  const d = ray(cam, sx, sy);
+  const k = dist / Math.hypot(d[0], d[2]);
+  return [cam.cam[0] + d[0] * k, cam.cam[1] + d[1] * k, cam.cam[2] + d[2] * k];
+}
+
+const frameArg = process.argv.indexOf('--frames');
+const byImage = frameArg > 0 ? duplicatesByImage(process.argv[frameArg + 1]) : null;
+
+const solves = SHOTS.map((_, i) => load(`solve_shot${i + 1}.json`));
+const tracks = SHOTS.map((_, i) => load(`shot${i + 1}_track.json`));
+
+function camAt(shot, f) {
+  const s = solves[shot], fr = s.frames[f - SHOTS[shot].first];
+  return { ...fr, fov: s.fovY_deg };
+}
+
+// Turns a value per video frame into as few linear ramps [type, from, to, v0, v1] as fit it.
+function ramps(type, first, values, tolerance = 0.015) {
+  const out = [];
+  let a = 0;
+  while (a < values.length) {
+    let b = a;
+    for (let c = a + 1; c < values.length; c++) {
+      let ok = true;
+      for (let k = a; k <= c; k++) {
+        if (Math.abs(values[a] + ((values[c] - values[a]) * (k - a)) / (c - a) - values[k]) > tolerance) ok = false;
+        if (values[k] === 0 && (values[a] !== 0 || values[c] !== 0)) ok = false;
+      }
+      if (!ok) break;
+      b = c;
+    }
+    if (values[a] !== 0 || values[b] !== 0) out.push([type, first + a, first + b, values[a], values[b]]);
+    a = b + 1;
+  }
+  return out;
+}
+
+const range = (type, from, to, v0 = 1, v1 = v0) => [type, from, to, v0, v1];
+const perFrame = (shot, fn) => Array.from({ length: SHOTS[shot].frames }, (_, i) => fn(tracks[shot].frames[i], SHOTS[shot].first + i));
+
+function events(shot) {
+  if (shot === 0) {
+    return [
+      ...ramps(E.FEV_BRAKE, 1, perFrame(0, (f) => f.brake)),
+      range(E.FEV_SPRAY, 1, 103), range(E.FEV_SPLASH, 97, 103, 1, 0.7),
+    ];
+  }
+  if (shot === 1) {
+    return [
+      ...ramps(E.FEV_BRAKE, 104, perFrame(1, (f) => Number(f.brake))),
+      ...[[160, 161], [167, 170], [172, 178], [187, 190]].map(([a, b]) => range(E.FEV_FLAME, a, b)),
+    ];
+  }
+  if (shot === 2) {
+    return [
+      range(E.FEV_BRAKE, 206, 278),
+      // the track's flash is the bolt light; its cloud glow (from 251) lights the sky only, so weaker
+      ...ramps(E.FEV_FLASH, 191, perFrame(2, (f) => Math.max(f.flash, f.cloudGlow * 0.4))),
+      range(E.FEV_BOLT, 227, 238), range(E.FEV_BOLT, 239, 243, 0.8, 0.6), range(E.FEV_BOLT, 244, 250, 0.4, 0.1),
+      range(E.FEV_HEAD, 245, 278),
+      ...[[204, 205], [212, 214], [221, 223], [240, 248], [269, 270], [272, 276]].map(([a, b]) => range(E.FEV_FLAME, a, b)),
+      range(E.FEV_SPRAY, 191, 226, 0.35), range(E.FEV_SPRAY, 227, 231), range(E.FEV_SPRAY, 232, 278, 0.5),
+      range(E.FEV_DUST, 195, 199, 1, 0.5), range(E.FEV_MUD, 251, 278),
+    ];
+  }
+  if (shot === 3) {
+    // no flash channel in the track: the envelope is read off the sky means in shot4.md
+    const flash = [0.8, 0.5, 0.38, 0.45, 0.36, 0.42, 0.35, 0.4, 0.34, 0.38, 1, 0.65, 0.65, 0.45, 0.25, 0.14];
+    return [
+      range(E.FEV_BRAKE, 279, 346),
+      ...ramps(E.FEV_FLASH, 301, flash, 0.001),
+      range(E.FEV_BOLT, 301, 316), range(E.FEV_BOLT, 317, 320, 0.7, 0.45), range(E.FEV_BOLT, 321, 325, 0.2, 0.05),
+      range(E.FEV_SPRAY, 279, 300), range(E.FEV_SPRAY, 301, 346, 0.45),
+    ];
+  }
+  return [
+    ...ramps(E.FEV_BRAKE, 347, perFrame(4, (f) => Number(f.brakeLights))),
+    range(E.FEV_SPRAY, 347, 419, 0.45), range(E.FEV_SPLASH, 381, 383, 0.6, 1), range(E.FEV_SPLASH, 384, 389, 1, 0.3),
+  ];
+}
+
+// Bolt polylines in pixels of a 1920x1080 frame, pushed out to `dist` behind the far hill.
+function bolt(shot) {
+  if (shot === 2) {
+    const px = tracks[2].boltPolylinePx_f229, cam = camAt(2, 229);
+    return px.map(([x, y]) => unproject(cam, x / 1920, y / 1080, 600));
+  }
+  if (shot === 3) {
+    const px = [[768, 0], [762, 28], [758, 54], [742, 80], [738, 106], [736, 132], [741, 158], [743, 184], [744, 210],
+      [756, 236], [770, 262], [783, 288], [799, 314], [821, 340], [835, 363]];
+    const cam = camAt(3, 301);
+    return px.map(([x, y]) => unproject(cam, x / 1920, y / 1080, 700));
+  }
+  return [];
+}
+
+// Birds as world points at a few key frames: { frames: [...], n, pos: [x, y, z] * n per key }.
+function birds(shot) {
+  if (shot === 0) {
+    const keys = [44, 54, 64, 74, 84, 94, 103];
+    const at = keys.map((f) => tracks[0].frames[f - 1].birds.map(([x, y]) => unproject(camAt(0, f), x, y, 60)));
+    // the flock enters from the left edge about f36: run the first interval backwards
+    const before = at[0].map((p, i) => p.map((v, c) => v - (at[1][i][c] - v) * 0.8));
+    return { from: 36, n: at[0].length, early: at[0].length, lateFrom: 36, frames: [36, ...keys], pos: [before, ...at].flat(2) };
+  }
+  if (shot === 4) {
+    // six high birds in a loose box, and a thicker far flock over the valley from about f387
+    const boxes = [[347, 580, 250, 665, 330], [377, 548, 205, 633, 295], [397, 620, 178, 700, 268], [419, 660, 157, 737, 245]];
+    const slots = [[0.05, 0.9], [0.25, 0.55], [0.45, 0.25], [0.6, 0.6], [0.8, 0.05], [0.95, 0.4]];
+    const far = [[387, 360, 548], [419, 462, 512]];
+    const pos = [];
+    for (const [f, x0, y0, x1, y1] of boxes) {
+      for (const [u, v] of slots) pos.push(unproject(camAt(4, f), (x0 + (x1 - x0) * u) / 1920, (y0 + (y1 - y0) * v) / 1080, 90));
+      const t = Math.max(0, (f - 387) / 32);
+      const x = far[0][1] + (far[1][1] - far[0][1]) * t, y = far[0][2] + (far[1][2] - far[0][2]) * t;
+      for (let i = 0; i < 26; i++) {
+        const u = ((i * 0.618) % 1) - 0.5, v = ((i * 0.381) % 1) - 0.5;
+        pos.push(unproject(camAt(4, f), (x + u * 85) / 1920, (y + v * 16) / 1080, 420 + 40 * u));
+      }
+    }
+    return { from: 347, n: 32, early: 6, lateFrom: 387, frames: boxes.map((b) => b[0]), pos: pos.flat() };
+  }
+  return null;
+}
+
+const num = (v) => String(Math.round(v * 1000) / 1000);
+const list = (a) => a.map(num).join(', ');
+const rows = (a, n) => {
+  const out = [];
+  for (let i = 0; i < a.length; i += n) out.push(`      ${list(a.slice(i, i + n))},`);
+  return out.join('\n');
+};
+
+let total = 0;
+const blocks = SHOTS.map((shot, i) => {
+  const solve = solves[i];
+  const dups = byImage
+    ? Array.from({ length: shot.frames }, (_, k) => shot.first + k).filter((f) => f > shot.first && byImage(f))
+    : solve.duplicateFrames;
+  if (dups.join() !== solve.duplicateFrames.join()) throw new Error(`shot ${i + 1}: duplicates differ from the solve: ${dups}`);
+  const keys = [];
+  for (const fr of solve.frames) {
+    if (dups.includes(fr.f)) continue;
+    keys.push(`      ${list([...fr.cam, fr.yawDeg, fr.pitchDeg, fr.rollDeg, solve.fovY_deg, ...fr.car, fr.carYawDeg, fr.carPitchDeg, fr.carRollDeg])},`);
+  }
+  total += keys.length;
+  const b = bolt(i), fl = birds(i);
+  return `  { // shot ${i + 1}
+    first: ${shot.first}, frames: ${shot.frames}, recipe: ${shot.recipe}, anchorS: ${shot.anchorS}, mood: ${shot.mood}, sunAz: ${shot.sunAz},
+    patch: [${shot.patch.map((p) => `[${list(p)}]`).join(', ')}],
+    duplicates: [${dups.join(', ')}],
+    // per distinct source frame: camera x y z yaw pitch roll vfov, car x y z yaw pitch roll
+    keys: new Float32Array([
+${keys.join('\n')}
+    ]),
+    // [type, first frame, last frame, value at first, value at last]
+    events: new Float32Array([
+${events(i).map((e) => `      ${list(e)},`).join('\n')}
+    ]),
+    bolt: new Float32Array([
+${rows(b.flat(), 3)}
+    ]),
+    birds: ${fl ? `{ from: ${fl.from}, n: ${fl.n}, early: ${fl.early}, lateFrom: ${fl.lateFrom}, frames: [${fl.frames.join(', ')}], pos: new Float32Array([\n${rows(fl.pos, 9)}\n    ]) }` : 'null'},
+  },`;
+});
+
+const out = `// Generated by tools/buildfilm.mjs from docs/analysis. Do not edit.
+// The mockup's five shots. Positions are metres in each shot's frame (x right, y up, z forward),
+// angles degrees. Frames are the video's 1-based 30 fps numbers; the video is 24 fps footage, so
+// the listed duplicates repeat the frame before them and carry no key.
+
+export const film = {
+  fps: 30, sourceFps: 24, frames: 419,
+  shots: [
+${blocks.join('\n')}
+  ],
+};
+
+// The film frame closest to each reference picture in docs/ref.
+export const SHOT_FRAMES = { A1: 10, A2: 97, B1: 118, B2: 172, C1: 199, C2: 220, C3: 250, C4: 271, D1: 289, D2: 337, E1: 361, E2: 415 };
+`;
+fs.writeFileSync(path.join(ROOT, 'src/film.js'), out);
+console.log(`src/film.js: ${total} source keys, ${(out.length / 1024).toFixed(0)} KB`);

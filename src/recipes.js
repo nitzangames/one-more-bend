@@ -17,6 +17,10 @@
 //   fences   [side, s0, s1]
 //   props    [type, frame, a, b, yawDeg, scale]   frame 0: (s, lateral), 1: (x, z)
 //   procMoods [mood, weight]    choices for procedural copies
+//   cam      [s, behind, up, lateral, yawDeg, pitchDeg, vfovDeg]  the cinematic camera from anchor-relative
+//            s onwards, relative to the car in a road-aligned frame. up and pitch are for a level road:
+//            the camera adds the slope. Lateral and yaw are right positive (mirrored with the recipe).
+//            A to E come from the camera solve of the mockup shots.
 //   waterClear [min, max]       optional: height of the lowest road point above water in procedural copies
 
 import {
@@ -58,6 +62,11 @@ export const recipes = [
     props: [
       [PROP_TURBINE, AF, -20, 720, 0, 1], [PROP_TURBINE, AF, 60, 735, 0, 0.95], [PROP_TURBINE, AF, 140, 715, 0, 1.05],
       [PROP_RUIN, AF, 250, 705, 20, 1],
+    ],
+    cam: [
+      [-190, 10, 3.6, 3, -5, -6, 50], [-90, 11.5, 4, 4, -5, -7, 49],
+      [0, 13.5, 4.8, 5.1, -7.4, -8.4, 47.9], [14, 13.1, 3.7, 4.7, -9, -5, 47.9], [26, 10.8, 3, 4.3, -12.6, -3.4, 47.9],
+      [42, 8.4, 2, 4.4, -18, 0, 47.9], [110, 9, 2.6, 1.5, -6, -4, 50], [240, 11.5, 4.8, 3.6, -8, -9, 50],
     ],
     procMoods: [[DAWN, 3], [GREY, 1], [SUNRISE, 1]],
   },
@@ -105,6 +114,12 @@ export const recipes = [
       [PROP_POLE, R, 20, -13, 0, 1], [PROP_POLE, R, 60, -14, 0, 1], [PROP_MARKER_POST, R, 300, 4.3, 0, 1],
       [PROP_ROCK, R, 40, -9, 40, 1.2],
     ],
+    cam: [
+      [-80, 10, 5.5, -5, 8, -12, 50], [0, 8.1, 10.3, -10.2, 13, -21, 50], [13, 11.7, 6.3, -7.3, 19, -11, 50],
+      [31, 15.2, 3.4, -5.5, 14, -4, 50], [80, 11, 3.2, -3, 6, -5, 50], [135, 9, 3.6, 1.5, -4, -8, 50],
+      [175, 9.2, 1.7, -2.2, 5, 3, 51.4], [210, 9.3, 1.6, -2.1, 1.5, 2.5, 51.4], [232, 7.8, 1.9, -3, 6, 2, 51.4],
+      [320, 9, 3, -4, 10, -3, 50], [480, 10.5, 4.6, 4, -10, -8, 50], [640, 9, 2.6, 1, -2, -3, 50],
+    ],
     procMoods: [[GREY, 3], [STORM, 2], [RAIN, 1]],
   },
   { // 2: scene D, narrow rain ridge
@@ -131,6 +146,10 @@ export const recipes = [
     fences: [[RT, -150, 450]],
     props: [
       [PROP_SIGN_BEND, R, 32, -5.4, 0, 1], [PROP_SIGN_BUMP, R, 180, -5.4, 0, 1], [PROP_GATE, R, 44, 5, 90, 1],
+    ],
+    cam: [
+      [-100, 8.5, 2.2, -0.5, -3, -1, 49], [0, 7.9, 1.5, 0, -6.4, 1.7, 49.2], [23, 6.8, 2.4, 0.4, 0, -3, 49.2],
+      [39, 7.3, 2.9, 1, -3.6, -4.8, 49.2], [130, 9.5, 3.4, -1.2, 3, -5, 50], [260, 8, 2, 0.6, -4, -1, 50],
     ],
     procMoods: [[RAIN, 3], [GREY, 1], [STORM, 1]],
   },
@@ -168,6 +187,10 @@ export const recipes = [
       [PROP_BALE, R, 56, 32, 0, 1], [PROP_BALE, R, 30, -24, 30, 1],
     ],
     houseWires: true,
+    cam: [
+      [-110, 10, 2.6, -3, 5, 0, 51.5], [0, 13.6, 1.9, -4.4, 7.8, 2.5, 51.5], [17, 17, 4.3, -5, -1.5, -2, 51.5],
+      [29, 21.4, 6.9, -5, -5, -5.8, 51.5], [90, 13, 5, -3, -3, -6, 51], [180, 11, 3, -1, 2, -3, 50],
+    ],
     procMoods: [[SUNRISE, 3], [DAWN, 1], [GREY, 1]],
   },
   { // 4: moor link, generated on the fly to join heights and headings; only look and surface are authored
@@ -177,6 +200,9 @@ export const recipes = [
     keys: [[0, GREY, -40, 0.3, 0.15, 0.3, 0, 0.55]],
     grass: [0.2, 0.2],
     hills: [], lakes: [], streams: [], bridges: [], clears: [], blobs: [], trees: [], walls: [], fences: [], props: [],
+    cam: [
+      [0, 9.5, 3.2, 1, -2, -6, 50],
+    ],
     procMoods: [],
   },
   { // 5
@@ -200,6 +226,9 @@ export const recipes = [
     ],
     trees: [], walls: [[L, 200, 330, WALL_RUBBLE_LOW]], fences: [],
     props: [[PROP_SIGN_BEND, R, 40, -4.6, 0, 1]],
+    cam: [
+      [0, 9, 3, -2.2, 4, -5, 50], [180, 12.5, 5.6, 2.6, -7, -11, 50], [400, 8, 2.2, -1, 3, -2, 50],
+    ],
     procMoods: [[GREY, 2], [RAIN, 2], [DAWN, 1], [SUNRISE, 1]],
   },
   { // 6
@@ -226,6 +255,9 @@ export const recipes = [
       [PROP_ROCK, R, 210, 12, 140, 1.1], [PROP_ROCK, R, 300, -9, 0, 0.8], [PROP_ROCK, R, 420, 16, 60, 1.7],
       [PROP_GATE, R, 170, 5.6, 90, 1], [PROP_SIGN_BUMP, R, 90, -4.4, 0, 1],
     ],
+    cam: [
+      [0, 10.5, 3.6, 3, -7, -6, 50], [200, 14, 6.6, -6, 13, -13, 50], [420, 9, 2.4, -1.5, 4, -3, 50],
+    ],
     procMoods: [[GREY, 2], [STORM, 2], [DAWN, 2], [SUNRISE, 1], [RAIN, 1]],
   },
   { // 7: descending S bends
@@ -251,6 +283,9 @@ export const recipes = [
       [PROP_SIGN_BEND, R, 40, -4.6, 0, 1], [PROP_MARKER_POST, R, 150, 4.4, 0, 1], [PROP_MARKER_POST, R, 270, -4.4, 0, 1],
       [PROP_MARKER_POST, R, 400, 4.4, 0, 1],
     ],
+    cam: [
+      [0, 11, 5.6, -2.5, 6, -14, 50], [200, 10, 4.8, 2.5, -8, -12, 50], [400, 12, 6.4, -3, 8, -14, 50],
+    ],
     procMoods: [[GREY, 2], [RAIN, 1], [DAWN, 2], [STORM, 1]],
   },
   { // 8
@@ -275,6 +310,9 @@ export const recipes = [
     trees: [[30, 300, OAK, 1.3]],
     walls: [[RT, 0, 518, WALL_RUBBLE]], fences: [],
     props: [[PROP_SIGN_BUMP, R, 60, -4.4, 0, 1], [PROP_MARKER_POST, R, 250, -4.3, 0, 1]],
+    cam: [
+      [0, 10, 3, -4.2, 10, -5, 50], [250, 13, 5.8, -4.5, 13, -11, 50], [470, 9, 2.6, -2, 6, -4, 50],
+    ],
     procMoods: [[GREY, 2], [DAWN, 2], [SUNRISE, 1], [STORM, 1]],
   },
 ];

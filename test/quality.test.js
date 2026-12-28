@@ -56,6 +56,17 @@ test('it comes back up when the machine gets faster', () => {
   assert.equal(gd.renderScale, 1);
 });
 
+test('a browser held to 30 frames a second keeps the full picture', () => {
+  const gd = auto();
+  let low = 0, t = 0;
+  while (t < 300) {
+    tickQuality(gd, balance, 2 * VSYNC);
+    t += 2 * VSYNC;
+    if (gd.renderScale < 1) low += 2 * VSYNC;
+  }
+  assert.ok(low < 20, `${low} s below full scale`);
+});
+
 test('pauses and single hiccups do not count', () => {
   const gd = auto();
   gd.paused = 1;

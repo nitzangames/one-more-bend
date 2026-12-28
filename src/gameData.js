@@ -272,7 +272,7 @@ export function allocateGameData(gd, balance) {
   gd.quality = QUALITY_AUTO; gd.volume = 0.8;
   // adaptive quality (logic/quality.js): the render scale in use and the controller's sums
   gd.renderScale = 1; gd.qStep = balance.quality.steps.length - 1; gd.qSum = 0; gd.qCount = 0;
-  gd.qGood = 0; gd.qHold = 0; gd.qTried = 0; gd.qBackoff = 0; gd.qSettle = balance.quality.settle;
+  gd.qGood = 0; gd.qHold = 0; gd.qTried = 0; gd.qFrom = 0; gd.qCapped = 0; gd.qBackoff = 0; gd.qSettle = balance.quality.settle;
   // distances driven by the player, m
   gd.bestM = 0; gd.totalM = 0;
   // world rebuilds (new world number, back from the film, continuing a saved drive)

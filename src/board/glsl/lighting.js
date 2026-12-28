@@ -54,6 +54,20 @@ vec3 skyAmbient(vec3 n) {
   return mix(down, up, sat(n.y * 0.5 + 0.62)) * uShaft.w;
 }
 
+// Contact shade under the car: how much of the sky the ground at p still sees. The car itself does
+// not use it (gIsCar); gCarAO keeps the last value for surfaces that add reflections of their own.
+bool gIsCar = false;
+float gCarAO = 1.0;
+float carAO(vec3 p) {
+  vec3 d = p - uCarPos.xyz;
+  if (abs(d.y) > 1.0 || dot(d.xz, d.xz) > 16.0) return 1.0;
+  vec2 f = uCarFwd.xz / max(length(uCarFwd.xz), 1e-3);
+  vec2 q = abs(vec2(dot(d.xz, vec2(-f.y, f.x)), dot(d.xz, f))) - vec2(0.66, 1.72);
+  float sd = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+  // a tight dark core inside a broad soft fall-off
+  return mix(0.16, 1.0, smoothstep(-0.42, 0.30, sd)) * mix(0.72, 1.0, smoothstep(0.0, 1.15, sd));
+}
+
 vec3 fresnel(vec3 f0, float c) { return f0 + (1.0 - f0) * pow(1.0 - c, 5.0); }
 
 vec3 ggx(vec3 N, vec3 V, vec3 L, float rough, vec3 f0) {
@@ -73,7 +87,9 @@ vec3 headLamp(vec4 lamp, vec3 P, vec3 N, vec3 V, vec3 diffuse, float rough, vec3
   vec3 dir = to * inversesqrt(d2);
   float spot = smoothstep(0.84, 0.985, dot(dir, normalize(uCarFwd.xyz + vec3(0.0, -0.1, 0.0))));
   if (spot <= 0.0) return vec3(0.0);
-  vec3 rad = vec3(1.0, 0.86, 0.62) * (lamp.w * 220.0 * spot / (d2 + 25.0));
+  // the video's pool is bright just ahead of the car and gone within about twenty metres
+  float reach = 1.0 - 0.85 * smoothstep(40.0, 420.0, d2);
+  vec3 rad = vec3(1.0, 0.86, 0.62) * (lamp.w * 2100.0 * reach * spot / (d2 + 25.0));
   // grazing light on a rough road still scatters back: never let it fall to nothing
   float nl = max(dot(N, -dir), 0.22);
   return (diffuse + ggx(N, V, -dir, rough, f0) * 0.4) * rad * nl;
@@ -86,8 +102,10 @@ vec3 tailLamp(vec4 lamp, vec3 P, vec3 N, vec3 V, vec3 diffuse, float rough, vec3
   vec3 L = to * inversesqrt(d2);
   // lamps face backwards: nothing ahead of the glass, the car included, is lit by them
   float behind = smoothstep(0.15, -0.15, dot(-to, uCarFwd.xyz));
-  vec3 rad = vec3(1.0, 0.035, 0.02) * (lamp.w * 2.5 * behind / (d2 + 0.8));
-  return (diffuse + ggx(N, V, L, max(rough, 0.12), f0)) * rad * max(dot(N, L), 0.08);
+  // a soft pool that dies within about a car length, broken up by whatever it falls on
+  float reach = 1.0 - smoothstep(2.0, 18.0, d2);
+  vec3 rad = vec3(1.0, 0.035, 0.02) * (lamp.w * 1.7 * behind * reach / (d2 + 0.8));
+  return (diffuse + ggx(N, V, L, max(rough, 0.32), f0) * 0.4) * rad * max(dot(N, L), 0.08);
 }
 
 vec3 shadeSurface(vec3 albedo, vec3 N, float rough, float metal, float ao, float translucency, vec3 P) {
@@ -109,6 +127,9 @@ vec3 shadeSurface(vec3 albedo, vec3 N, float rough, float metal, float ao, float
     col += translucency * diffuse * vec3(1.4, 1.12, 0.62) * sun * (back * 2.0 + wrap * 0.45);
   }
 
+  gCarAO = gIsCar ? 1.0 : carAO(P);
+  ao *= gCarAO;
+  col *= mix(1.0, gCarAO, 0.55);
   col += albedo * (1.0 - metal) * skyAmbient(N) * ao;
 
   vec3 R = reflect(-V, N);

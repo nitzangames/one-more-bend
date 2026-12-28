@@ -154,7 +154,8 @@ export const MP_HEADLIGHTS = 49;
 export const MP_TAILLIGHTS = 50;
 export const MP_AMBIENT = 51;
 export const MP_DRY = 52; // shifts the turf towards straw
-export const MP_COUNT = 53;
+export const MP_PAINT_R = 53;    // 53..55: how the car's paint is exposed in this mood
+export const MP_COUNT = 56;
 
 // Game camera modes (C cycles).
 export const CAM_CINEMATIC = 0;

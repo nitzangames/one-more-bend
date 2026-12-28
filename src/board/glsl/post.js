@@ -153,7 +153,9 @@ void main() {
   // identity up to the knee, then a soft shoulder: authored colours arrive as authored
   const float knee = 0.55;
   c = mix(c, knee + (1.0 - knee) * (1.0 - exp(-(c - knee) / (1.0 - knee))), step(vec3(knee), c));
-  c = max(mix(vec3(luma(c)), c, uGrade.z), 0.0);
+  // lamp reds keep their colour however washed out the mood is
+  float pure = smoothstep(0.72, 0.9, (c.r - max(c.g, c.b)) / max(c.r, 1e-3)) * smoothstep(0.1, 0.3, c.r);
+  c = max(mix(vec3(luma(c)), c, mix(uGrade.z, 1.15, pure)), 0.0);
   c = c * (1.0 - uGrade2.x) + uGrade2.x * vec3(0.9, 1.0, 1.08);
   vec2 q = (vUv - 0.5) * vec2(uScreen.x / uScreen.y, 1.0);
   c *= 1.0 - uGrade2.y * smoothstep(0.35, 1.1, length(q));

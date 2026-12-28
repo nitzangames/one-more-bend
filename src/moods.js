@@ -56,6 +56,7 @@ function row(m) {
   r[E.MP_TAILLIGHTS] = m.tail;
   r[E.MP_AMBIENT] = m.ambient;
   r[E.MP_DRY] = m.dry;
+  set3(E.MP_PAINT_R, m.paint);
   return r;
 }
 
@@ -67,6 +68,7 @@ moods[E.MOOD_DAWN] = row({
   fog: [0.0033, 0.024, -36, 0.7], fogColor: lin(0x536a7a), fogSun: 0.62,
   mist: [0.012, -10, 96, 1.2], rain: 0, wet: 0.75, wind: 0.35, lightning: 0,
   grade: [1.0, 1.04, 0.84, 0.0, 0.014, 0.16, 0.014, 0.07], shaft: [0, 0.2, 0], headlights: 0, tail: 0, ambient: 1.0, dry: -0.22,
+  paint: [0.68, 0.70, 0.72],
 });
 moods[E.MOOD_GREY] = row({
   sunEl: 19, sun: [1.0, 0.86, 0.64], sunInt: 9.5,
@@ -75,6 +77,7 @@ moods[E.MOOD_GREY] = row({
   fog: [0.0009, 0.016, -30, 0.6], fogColor: lin(0x6c7a85), fogSun: 0.05,
   mist: [0.0022, -12, 96, 1.5], rain: 0, wet: 0.2, wind: 0.4, lightning: 0,
   grade: [1.08, 1.04, 0.78, 0.0, 0.012, 0.18, 0.014, 0.05], shaft: [0, 0.2, 0], headlights: 0, tail: 0, ambient: 1.0, dry: -0.04,
+  paint: [0.82, 0.87, 0.94],
 });
 moods[E.MOOD_STORM] = row({
   sunEl: 28, sun: [1.0, 0.8, 0.5], sunInt: 13,
@@ -83,6 +86,7 @@ moods[E.MOOD_STORM] = row({
   fog: [0.0011, 0.014, -30, 0.7], fogColor: lin(0x515a62), fogSun: 0.1,
   mist: [0.002, -6, 96, 2.0], rain: 0.55, wet: 0.8, wind: 0.8, lightning: 0.12,
   grade: [1.0, 1.05, 1.0, 0.02, 0.006, 0.22, 0.016, 0.06], shaft: [0, 0.2, 0], headlights: 1, tail: 1, ambient: 1.0, dry: 0.08,
+  paint: [1.18, 1.32, 1.55],
 });
 moods[E.MOOD_RAIN] = row({
   sunEl: 20, sun: [1.0, 0.8, 0.56], sunInt: 8,
@@ -91,6 +95,7 @@ moods[E.MOOD_RAIN] = row({
   fog: [0.0024, 0.018, -40, 0.66], fogColor: lin(0x6e7478), fogSun: 0.25,
   mist: [0.004, -10, 96, 2.0], rain: 0.85, wet: 0.9, wind: 0.7, lightning: 0.05,
   grade: [1.0, 1.02, 0.85, 0.01, 0.008, 0.24, 0.018, 0.08], shaft: [-27, 0.21, 0.85], headlights: 0, tail: 1, ambient: 1.75, dry: 0.02,
+  paint: [0.65, 0.66, 0.68],
 });
 moods[E.MOOD_SUNRISE] = row({
   sunEl: 10.8, sun: [1.0, 0.8, 0.52], sunInt: 4.2,
@@ -99,6 +104,7 @@ moods[E.MOOD_SUNRISE] = row({
   fog: [0.0022, 0.035, -8, 0.72], fogColor: lin(0x7a7e6c), fogSun: 0.06,
   mist: [0.009, 0, 48, 0.6], rain: 0, wet: 0.3, wind: 0.15, lightning: 0,
   grade: [1.0, 0.98, 0.82, 0.0, 0.016, 0.1, 0.014, 0.08], shaft: [0, 0.2, 0], headlights: 0, tail: 0, ambient: 1.0, dry: -0.08,
+  paint: [0.76, 0.76, 0.77],
 });
 
 export { moods };

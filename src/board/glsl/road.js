@@ -172,7 +172,7 @@ void main() {
   if (film > 0.0) {
     vec3 R = reflect(-normalize(uCamPos.xyz - P), N);
     R.y = max(R.y, 0.02);
-    col += textureLod(uSkyEnv, equirectUV(normalize(R)), rough * 7.0).rgb * film;
+    col += textureLod(uSkyEnv, equirectUV(normalize(R)), rough * 7.0).rgb * film * gCarAO;
   }
   outColor = vec4(col, 1.0);
 }

@@ -177,7 +177,7 @@ void main() {
   float px = pixelSize(z);
   // heavy rain falls as short fat dashes
   float heavy = sat((uWeather.x - 0.6) * 4.0);
-  streak *= 1.0 - 0.3 * heavy;
+  streak *= 1.0 - 0.15 * heavy;
   vec3 side = normalize(cross(streak, V));
   float along = corner.y * 0.5 + 0.5;
   float w = px * (0.6 + 0.45 * heavy + 1.7 * s.w * sat(1.0 - z / 10.0));

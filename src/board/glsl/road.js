@@ -177,7 +177,7 @@ void main() {
   // water collects in the low noise, the wheel tracks and the holes
   float low = texture(uNoise2D, vec2(lat / 9.0, s / 32.0)).r;
   // the ragged outline of standing water, drawn out along the travel
-  float torn = texture(uNoise2D, vec2(lat / 2.6 + 0.19, s / 17.0)).g - 0.5;
+  float torn = texture(uNoise2D, vec2(lat / 2.6 + 0.19, s / 17.0), 1.6).g - 0.5;
   float level = low + rut * 0.17 + hole * 0.2 + crack * 0.06 + torn * 0.16 - verge * 0.15;
   // long pools that lie along the ruts
   level += rut * (texture(uNoise2D, vec2(lat / 3.0, s / 18.0)).g - 0.45) * 0.4 - stone * 0.1;
@@ -187,7 +187,7 @@ void main() {
   float damp = max(smoothstep(thr - 0.17, thr, level), sat(rut * 1.3) * smoothstep(0.3, 0.62, n2.r + (n1.g - 0.5) * 0.3));
 
   // water lies in broken patches, not in one smooth sheet: the highlights come out ragged
-  float gloss = smoothstep(0.42, 0.6, texture(uNoise2D, vec2(lat / 1.1, s / 11.0)).r + torn * 0.45);
+  float gloss = smoothstep(0.42, 0.6, texture(uNoise2D, vec2(lat / 1.1, s / 11.0), 1.6).r + torn * 0.45);
   damp *= mix(0.3, 1.0, gloss);
   // thin broken lines of water lie in the bottoms of the ruts and catch the sky
   float gx = (al - 0.82 - wander + (n1.g - 0.5) * 0.16) / 0.085;
@@ -196,7 +196,9 @@ void main() {
     * smoothstep(0.35, 0.7, wet) * sat((dirt - 0.12) * 2.5) * (1.0 - bridge);
 
   float rough = mix(0.82, 0.5, wet) + (1.0 - gloss) * wet * 0.18 - rut * wet * 0.24 - patched * 0.05 + mud * 0.05 + (tar.a - 0.5) * 0.25;
-  rough = mix(rough, 0.2, damp * wet);
+  // far off the patches merge into an even sheen: under a low sun they would read as cobbles
+  float away = smoothstep(9.0, 35.0, distance(P, uCamPos.xyz));
+  rough = mix(rough, 0.27, mix(damp, 0.4, away) * wet);
   // wet smears and stones each catch their own point of light
   rough -= wet * (mud * 0.05 * smoothstep(0.52, 0.68, ridge) + loose * 0.05 * smoothstep(0.55, 0.75, smear) + stone * 0.14);
   // churned mud scatters: no hard sheen off the low sun except where water lies in it

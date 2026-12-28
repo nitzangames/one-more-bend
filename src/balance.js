@@ -90,7 +90,8 @@ export const balance = {
     woodThreshold: 0.115, // fbm level above which hills are wooded (about 38% cover)
     farDist: 90,         // blocks further from the road use fewer, larger trees; below conformReach
     cells: 8, farCells: 6, // woodland grid per block side: cells squared fits perBlock, so woods are not cut off
-    blobSpacing: 9.5,    // m between trees of a dense recipe patch
+    blobSpacing: 9.5,    // m between trees of a recipe patch of density 1
+    denseMin: 0.74,      // share of it a denser patch may close up to
     farSpread: 1.45, farScale: 1.4, // patch spacing and tree size in far blocks
     // metres at scale 1, [oak, birch, spruce, juniper, gorse, hawthorn]
     height: [9, 10, 14, 2.6, 1.6, 5],
@@ -109,8 +110,8 @@ export const balance = {
     // leaning cope stones, set close so that the top line is continuous
     copeLen: 0.16, copeHeight: 0.34, copeSpacing: 0.2,
     // the bridge parapet: squared masonry under a row of upright blocks
-    parapetCourse: 0.24, parapetStone: 0.55,
-    merlonHeight: 0.34, merlonSpacing: 0.37, merlonLen: 0.22,
+    parapetCourse: 0.17, parapetStone: 0.4,
+    merlonHeight: 0.42, merlonSpacing: 0.34, merlonLen: 0.23,
     lineSlots: 64, // 16 m pieces of field wall
     limitMargin: 0.95, openLimit: 9,
   },
@@ -152,7 +153,7 @@ export const balance = {
       [[0, -14, 0, 0.6, 40, 0.6, 5], [0, 8, 0, 6, 5, 1, 2]],
       [[0, 0.38, 0, 1.3, 0.76, 0.7, 2]],                                   // churns
       [[0, 1.1, 0, 3.4, 2.2, 3.0, 0], [0, 2.35, 0, 3.7, 0.3, 3.3, 3]],      // shed
-      [[0, -0.6, 0, 0.3, 2.74, 0.3, 1], [2.4, -0.1, 0, 5, 0.2, 2.4, 1]],    // jetty: end post, then the deck
+      [[0, -1.35, 0, 0.3, 4.24, 0.3, 1], [2.4, -0.1, 0, 5, 0.2, 2.4, 1]],   // jetty: end post down to the lake bed, then the deck
       [[0, 0.62, 0, 4.2, 0.85, 0.12, 4]],                                   // advertising boards
       [[0, 0.3, 0, 0.1, 0.6, 0.1, 5], [0, 0.86, 0, 0.5, 0.56, 0.08, 5]],    // plate marker post
       [[-1.35, 2.6, 0, 0.3, 5.2, 0.2, 1]],                                  // pole stay
@@ -170,7 +171,12 @@ export const balance = {
     backdropClear: [0, 0, 0, 0, 0, 60, 150, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
   },
 
-  features: { cap: 1024, vegCap: 2048, moodCap: 256 },
+  features: {
+    cap: 1024, vegCap: 2048, moodCap: 256,
+    // recipe `paint` ellipses and the map they are drawn into round the car: texels, metres per
+    // texel, and the grid its centre snaps to
+    paintCap: 256, paintSize: 256, paintTexel: 8, paintSnap: 192,
+  },
 
   // a Group-A style 4WD hatchback; accelerations are mass-normalised (m/s2)
   car: {
@@ -487,7 +493,7 @@ export function validate(b) {
   for (const [name, n] of [['road.cap', b.road.cap], ['road.nodeCap', b.road.nodeCap], ['road.instCap', b.road.instCap],
     ['walls.chunks', b.walls.chunks], ['props.cap', b.props.cap], ['props.pendingCap', b.props.pendingCap],
     ['props.wireCap', b.props.wireCap], ['props.padCap', b.props.padCap], ['features.cap', b.features.cap],
-    ['features.vegCap', b.features.vegCap], ['features.moodCap', b.features.moodCap], ['camera.keyCap', b.camera.keyCap],
+    ['features.vegCap', b.features.vegCap], ['features.moodCap', b.features.moodCap], ['features.paintCap', b.features.paintCap], ['camera.keyCap', b.camera.keyCap],
     ['terrain.nearSize', t.nearSize], ['terrain.farSize', t.farSize]]) {
     if (!isPow2(n)) errs.push(`${name} must be a power of two`);
   }

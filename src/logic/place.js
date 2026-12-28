@@ -1,6 +1,7 @@
 // Furnishes a recipe instance once its road samples exist: terrain features, vegetation patches,
 // wall spans and drive limits, pads, props, fences, wires and mood keys. Props and wires go into a
 // pending queue ordered by s; emitProps moves them into the visible rings near the car.
+import { addPaint } from './paint.js';
 import { buildWallLine } from './walls.js';
 import {
   RC_LINK, FEAT_HILL, FEAT_LAKE, FEAT_STREAM, FEAT_RIDGE, FEAT_BASIN, VEG_BLOB, VEG_TREE, VEG_CLEAR, WALL_NONE, WALL_PARAPET, FRAME_ROAD,
@@ -131,6 +132,13 @@ function dropPad(gd, balance, p) {
   markNear(gd, gd.padX[p] - reach, gd.padZ[p] - reach, gd.padX[p] + reach, gd.padZ[p] + reach);
 }
 
+// A crest line from one world point to another, rising to the given absolute heights.
+export function addRidge(gd, balance, x0, z0, h0, x1, z1, h1, width) {
+  const dx = x1 - x0, dz = z1 - z0;
+  addFeature(gd, balance, FEAT_RIDGE, x0 + dx / 2, z0 + dz / 2, (h0 + h1) / 2, Math.hypot(dx, dz) / 2, width,
+    Math.atan2(dx, -dz), (h1 - h0) / 2);
+}
+
 function addVeg(gd, balance, kind, x, z, r, density, type, key) {
   const v = gd.vegHead & (balance.features.vegCap - 1);
   gd.vegKind[v] = kind;
@@ -191,9 +199,13 @@ function placeFeatures(gd, balance, slot, rec) {
     placePoint(gd, balance, slot, a[0], a[1]);
     const x0 = gd.ptX, z0 = gd.ptZ;
     placePoint(gd, balance, slot, a[3], a[4]);
-    const dx = gd.ptX - x0, dz = gd.ptZ - z0;
-    addFeature(gd, balance, FEAT_RIDGE, x0 + dx / 2, z0 + dz / 2, (a[2] + a[5]) / 2 + lift, Math.hypot(dx, dz) / 2, a[6],
-      Math.atan2(dx, -dz), (a[5] - a[2]) / 2);
+    addRidge(gd, balance, x0, z0, a[2] + lift, gd.ptX, gd.ptZ, a[5] + lift, a[6]);
+  }
+  const paint = rec.paint;
+  for (let k = 0; paint && k < paint.length; k++) {
+    const a = paint[k];
+    placePoint(gd, balance, slot, a[0], a[1]);
+    addPaint(gd, balance, gd.ptX, gd.ptZ, a[2], a[3], gd.ptRot + a[4] * DEG * sign, a[5], a[6]);
   }
   for (let k = 0; k < rec.clears.length; k++) {
     const a = rec.clears[k];

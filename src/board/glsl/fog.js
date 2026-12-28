@@ -105,7 +105,7 @@ float mistSheets(vec3 o, vec3 d, float far, out float lit) {
     float mean = abs(u1 - u0) < 0.02 ? exp(-u0 * u0) : 0.886227 * (erfFast(u1) - erfFast(u0)) / (u1 - u0);
     float od = dens * mean * span;
     total += od;
-    sun += od * cloudShadow(p);
+    sun += od * mix(0.12, 1.0, cloudLit(p));
   }
   if (total > 0.0) lit = sun / total;
   return total;
@@ -159,7 +159,7 @@ void main() {
     // keep the foreground clear and crisp
     dens *= smoothstep(4.0, 45.0, tm);
     float a = 1.0 - exp(-dens * (t - prev));
-    vec3 light = amb + sun * (fogShadow(p) * cloudShadow(p));
+    vec3 light = amb + sun * (fogShadow(p) * mix(0.12, 1.0, cloudLit(p)));
     if (uHeadL.w > 0.0 && tm < 60.0) light += lampGlow(uHeadL, p) + lampGlow(uHeadR, p);
     scat += T * a * light;
     T *= 1.0 - a;

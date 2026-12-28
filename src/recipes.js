@@ -22,6 +22,8 @@
 //   props    [type, frame, a, b, yawDeg, scale, dy?, height?]   frame 0: (s, lateral), 1: (x, z); dy lifts it,
 //            height is a factor on what stands below balance.props.stretch (a lower post or pillar)
 //   lines    [x0, z0, x1, z1, height, style]   optional: field walls away from the road
+//   paint    [x, z, rx, rz, rotDeg, kind, strength]   optional: ellipses painted on the land, rz along
+//            the heading rotDeg and rx across it: pools of sun, dark hollows, bare earth (PAINT_*)
 //            A negative dy brings the top down to the measured height: under a building or the gate the
 //            ground is cut instead (balance.props.sunkRadius), other props sink (copies by 0.1 m at most).
 //   procMoods [mood, weight]    choices for procedural copies
@@ -40,6 +42,7 @@ import {
   PROP_HOUSE_A, PROP_HOUSE_B, PROP_POLE, PROP_POLE_LAMP, PROP_POSTBOX, PROP_VILLAGE_SIGN, PROP_BALE, PROP_ROCK, PROP_PILLAR, PROP_DISH,
   PROP_CHURNS, PROP_SHED, PROP_JETTY, PROP_BOARDS, PROP_PLATE_POST, PROP_STAY,
   FRAME_ROAD as R, FRAME_ANCHOR as AF,
+  PAINT_SUN as SUN, PAINT_SHADE as SHADE, PAINT_EARTH as EARTH,
 } from './enums.js';
 
 const L = -1, RT = 1;
@@ -134,11 +137,11 @@ export const recipes = [
     road: [
       // z 16..181 is fitted to the matched edges and the film car's wheels: points every 6 m or so from z 87
       [9, -30.1, 32.9, 3.12, -0.1, -0.1], [5.7, -17.9, 30.4, 3.21, -0.1, -0.1],
-      [2, -5.8, 27.9, 3.63, -0.1, -0.1], [0.4, 0, 26.8, 3.75, -0.12, -0.12],
-      [-2.3, 7.4, 25.3, 3.9, -0.12, -0.12], [-9.87, 16, 23.32, 2.78, -0.12, -0.12],
-      [-16.74, 24.3, 21.26, 2.49, 0.45, -0.12], [-25.99, 34.6, 19.04, 2.53, 0.45, -0.12],
-      [-34.31, 44.6, 16.68, 2.57, 0.45, -0.12], [-42.33, 54.7, 14.26, 2.59, 0.45, -0.12],
-      [-51, 64.4, 11.81, 2.59, 0.45, -0.12], [-57.47, 75.3, 9.55, 2.52, 0.45, -0.12],
+      [2, -5.8, 27.9, 3.63, -0.1, -0.3], [0.4, 0, 26.8, 3.75, -0.12, -0.4],
+      [-2.3, 7.4, 25.3, 3.9, -0.12, -0.42], [-9.87, 16, 23.32, 2.78, -0.12, -0.42],
+      [-16.74, 24.3, 21.26, 2.49, 0.45, -0.4], [-25.99, 34.6, 19.04, 2.53, 0.45, -0.4],
+      [-34.31, 44.6, 16.68, 2.57, 0.45, -0.4], [-42.33, 54.7, 14.26, 2.59, 0.45, -0.4],
+      [-51, 64.4, 11.81, 2.59, 0.45, -0.4], [-57.47, 75.3, 9.55, 2.52, 0.45, -0.4],
       [-57.76, 87.7, 8.06, 2.44, -0.1, -0.1], [-58.02, 99.7, 7.47, 2.4, -0.1, -0.1],
       [-57.72, 106.7, 6.42, 2.6, -0.1, -0.1], [-57.61, 113.2, 5.37, 2.8, -0.1, -0.1],
       [-58.44, 118.6, 4.6, 2.87, -0.05, -0.05], [-59.02, 125.2, 3.88, 2.95, 0, 0],
@@ -159,14 +162,16 @@ export const recipes = [
       [-206.8, 374.6, 46.2, 2.6, -0.15, 0.3], [-217, 381.8, 48.1, 2.6, -0.15, 0.3],
       [-225.8, 387.7, 49.8, 2.6, -0.15, 0.3], [-233.4, 393, 51.4, 2.6, -0.15, 0.3],
     ],
-    keys: [[-80, GREY, 125, 0.05, 0, 0.5, 0, 0.35], [113, STORM, 110, 0.85, 0.35, 0.2, 0, 0.55]],
-    grass: [0.7, -0.1],
-    hills: [],
+    keys: [[-80, GREY, 125, 0.05, 0, 0.5, 0, 0.18], [113, STORM, 110, 0.85, 0.35, 0.2, 0, 0.55],
+      // past the bridge the climb is a broken gravel track
+      [156, STORM, 110, 0.55, 0.15, 0.65, 0, 0.55]],
+    grass: [-0.1, -0.1],
+    hills: [[-134, 468, -4, 20, 13, 0]], // the crest dips so the engine house stands clear of it
     ridges: [
       [-699.9, 59.7, 62, -678.4, 179.7, 62, 325], [-678.4, 179.7, 62, -636.9, 294.7, 62.4, 325],
-      [-636.9, 294.7, 62.4, -575.9, 400.2, 27.1, 325], [-575.9, 400.2, 27.1, -497.4, 493.7, 94.5, 325],
-      [-497.4, 493.7, 94.5, -403.9, 572.2, 131.9, 325], [-403.9, 572.2, 131.9, -298.4, 633.2, 102.4, 325],
-      [-330, 430, 95, -250, 465, 128, 170], [-250, 465, 128, -175, 478, 93.9, 170],
+      [-636.9, 294.7, 62.4, -575.9, 400.2, 27.1, 325], [-575.9, 400.2, 27.1, -497.4, 493.7, 50, 325],
+      [-497.4, 493.7, 50, -403.9, 572.2, 62, 325], [-403.9, 572.2, 62, -298.4, 633.2, 80, 325],
+      [-330, 430, 52, -250, 465, 100, 140], [-250, 465, 100, -175, 478, 93.9, 160],
       [-175, 478, 93.9, -122, 485, 83.4, 170], [-122, 485, 83.4, -60, 480, 77.5, 170],
       [-60, 480, 77.5, 0, 470, 83.3, 170], [0, 470, 83.3, 35, 452, 92.4, 170],
       [35, 452, 76.9, 75, 420, 78, 120], [75, 420, 78, 130, 380, 80.6, 120],
@@ -176,11 +181,12 @@ export const recipes = [
       [-60, 258, 31.6, -30, 256, 26.7, 60], [-30, 256, 26.7, 0, 248, 27.7, 60],
       [0, 248, 27.7, 30, 236, 27.7, 60], [-27, -45, 41, -32, -8, 36, 32], [-32, -8, 36, -48, 30, 27.3, 32],
       [-48, 30, 27.3, -66, 60, 21, 32], [-66, 60, 21, -88, 88, 17, 32], [-88, 88, 17, -118, 112, 18, 32],
-      [-118, 112, 18, -160, 135, 30, 32], [-160, 135, 30, -240, 200, 47, 45],
+      [-118, 112, 18, -160, 135, 23, 32], [-160, 135, 23, -240, 200, 29, 45],
     ],
     basins: [
       [60, 140, 190, 150, 0, 2.5, 0.92], [-160, 170, 130, 130, 0, 2, 0.93], [-90, 330, 150, 110, 0, 18, 0.6],
-      [230, 250, 140, 140, 0, 8, 0.7],
+      [230, 250, 140, 140, 0, 8, 0.7], [-330, 330, 130, 120, 0, 18, 0.85],
+      [64, 20, 42, 52, 0, 1, 0.92],
     ],
     lakes: [[190.4, 42.9, 201.2, 58.6, 27.3], [-2.9, 152.6, 46.2, 17.8, -29.5]],
     streams: [[-190, 118, -30, 138]],
@@ -200,6 +206,16 @@ export const recipes = [
       [64, 228, 22, 0.85, MIX_MIXED], [80, 204, 17, 0.85, MIX_MIXED], [10, 183, 12, 0.85, MIX_OAK],
       [-2, 184, 9, 0.85, MIX_BROADLEAF], [-151, 143, 11, 0.85, MIX_CONIFER], [-164, 135, 9, 0.85, MIX_CONIFER],
       [-70, 77, 5, 0.85, MIX_MIXED], [-90, 146, 10, 0.85, MIX_BROADLEAF],
+      // the dense dark woods of the video: below the far road, up the hill, round the head of the lake
+      [-116, 142, 28, 1.8, MIX_OAK, 0.95], [-158, 148, 34, 1.6, MIX_BROADLEAF, 0.95], [-138, 116, 22, 1.4, MIX_BROADLEAF, 0.9],
+      [-228, 290, 42, 1.4, MIX_BROADLEAF, 0.9], [-285, 288, 46, 1.2, MIX_BROADLEAF, 0.8],
+      [-201, 308, 14, 1.8, MIX_BROADLEAF, 0.8], [-183, 317, 15, 1.8, MIX_OAK, 0.8], [-167, 334, 14, 1.8, MIX_BROADLEAF, 0.8],
+      [-148, 337, 13, 1.8, MIX_OAK, 0.7],
+      [24, 207, 30, 1.8, MIX_BROADLEAF, 0.95], [4, 196, 18, 1.6, MIX_BROADLEAF, 0.8], [52, 213, 26, 1.6, MIX_OAK, 1],
+      [66, 298, 30, 1.6, MIX_CONIFER, 0.8], [14, 372, 22, 1.8, MIX_CONIFER, 0.45], [40, 360, 28, 1.8, MIX_CONIFER, 0.45],
+      [70, 340, 28, 1.8, MIX_CONIFER, 0.55], [96, 322, 30, 1.6, MIX_CONIFER, 1],
+      // the spruce block on the skyline behind the near hill
+      [-36, 403, 18, 1.6, MIX_CONIFER, 0.4], [-11, 402, 18, 1.6, MIX_CONIFER, 0.4],
     ],
     trees: [
       [-92.9, 137.7, OAK, 1.93], [-90.4, 145.2, BIRCH, 1.48], [-86.1, 152.9, OAK, 1.64],
@@ -209,7 +225,13 @@ export const recipes = [
       [-93.1, 165.5, OAK, 0.79], [-102.4, 169.5, SPRUCE, 0.59], [-115.7, 177.4, SPRUCE, 0.63],
       [-22.7, 228.5, BIRCH, 1.17], [-26.9, 230.3, OAK, 1.26], [-18.9, 226.7, OAK, 1.06],
       [-66.9, 40.7, SPRUCE, 0.44], [-61.3, 40.6, OAK, 0.59], [-68.3, 48.2, BIRCH, 0.6],
-      [-74.8, 56.4, OAK, 0.69], [-10, 94.2, BIRCH, 1.42], [-10.4, 94.8, BIRCH, 1.3], [-9.7, 93.8, SPRUCE, 0.82], [-29, 232, OAK, 1.2], [-7, 226, HAWTHORN, 1.1],
+      // the poplar on the lake shore by the approach, and bushes along the water
+      // the near hill: a dark bush at its crest and on its face, a clump in the hollow, the oak on the right
+      [-77, 234, JUNIPER, 0.9], [-69, 217, HAWTHORN, 0.85], [-70, 198, HAWTHORN, 0.8], [-67, 202, GORSE, 1.4],
+      [-71, 192, HAWTHORN, 0.6], [-68, 195, GORSE, 1.5], [-48, 218, OAK, 0.85], [-57, 217, OAK, 0.6],
+      [-55, 210, SPRUCE, 0.45],
+      [-18, 92, HAWTHORN, 0.55], [-21, 84, GORSE, 0.9], [-30, 100, HAWTHORN, 0.7],
+      [-74.8, 56.4, OAK, 0.69], [-10, 85, BIRCH, 1.56], [-10.3, 85.4, BIRCH, 1.25], [-9.8, 84.8, BIRCH, 1.05], [-10, 85.1, JUNIPER, 4.2], [-246, 362, OAK, 0.9], [-241, 361, OAK, 0.75], [-29, 232, OAK, 1.2], [-7, 226, HAWTHORN, 1.1],
       [-77.2, 163.4, HAWTHORN, 0.72], [-80, 164.4, HAWTHORN, 0.6], [-83, 165, HAWTHORN, 0.5],
       [89.9, 408.2, SPRUCE, 0.69], [96.5, 400, SPRUCE, 0.61], [101.8, 394.7, SPRUCE, 0.57],
       [130.2, 382.3, SPRUCE, 0.46], [134.4, 384.2, SPRUCE, 0.52], [150.5, 364.8, SPRUCE, 0.42],
@@ -222,15 +244,19 @@ export const recipes = [
       [-35.1, 223.8, BIRCH, 0.69], [-151.4, 141.5, SPRUCE, 1.01], [-153.4, 138.6, SPRUCE, 0.94],
       [-35, 29.5, HAWTHORN, 0.4], [-36.5, 33, HAWTHORN, 0.4], [-36.3, 34.9, GORSE, 0.81],
       [-44.1, 46.3, GORSE, 1.19], [-24.1, 22.7, GORSE, 0.83],
+      // the young pines along the top of the bank
+      [-30, 20.5, JUNIPER, 0.8], [-33, 23.5, HAWTHORN, 0.4], [-36, 26.5, JUNIPER, 0.9], [-39, 29, SPRUCE, 0.13],
+      [-43.5, 33, HAWTHORN, 0.46], [-45, 36, JUNIPER, 1.2], [-42, 38.5, JUNIPER, 0.9], [-38, 41, SPRUCE, 0.14],
+      [-32, 36, JUNIPER, 0.9], [-29, 43, GORSE, 1.1],
     ],
     walls: [
       [RT, -31, 0, WALL_RUBBLE, 1.3, 1.2, 1.15], [RT, 0, 25, WALL_RUBBLE, 1.2, 1.35, 1.15],
       [RT, 25, 50, WALL_RUBBLE, 1.35, 0.8, 1.15], [RT, 50, 80, WALL_RUBBLE, 0.8, 0.8, 1.15],
       [RT, 80, 104, WALL_RUBBLE, 0.8, 1, 1.15], [RT, 104, 138, WALL_RUBBLE, 1, 0.6, 1.15],
       [L, -22, 0, WALL_RUBBLE_LOW, 1.3, 1.2, 0.6], [L, 0, 15, WALL_RUBBLE_LOW, 1.2, 1.8, 0.6],
-      [L, 92, 105, WALL_RUBBLE, 2.4, 4, 1.15], [L, 105, 116, WALL_RUBBLE, 4, 6, 1.15],
-      [L, 116, 122, WALL_RUBBLE, 6, 5.2, 0.99], [L, 122, 128, WALL_RUBBLE, 5.2, 3.6, 1.07],
-      [L, 128, 134, WALL_RUBBLE, 3.6, 2.8, 1.22], [L, 134, 139, WALL_RUBBLE, 2.8, 2.2, 1.15],
+      [L, 92, 105, WALL_RUBBLE, 2.4, 3.3, 1.15], [L, 105, 116, WALL_RUBBLE, 3.3, 4.9, 1.15],
+      [L, 116, 122, WALL_RUBBLE, 4.9, 4.3, 0.99], [L, 122, 128, WALL_RUBBLE, 4.3, 3.2, 1.07],
+      [L, 128, 134, WALL_RUBBLE, 3.2, 2.8, 1.22], [L, 134, 139, WALL_RUBBLE, 2.8, 2.2, 1.15],
       [L, 139, 150, WALL_PARAPET, 2.2, 0.5, 1.0], [L, 150, 163, WALL_PARAPET, 0.5, 0.2, 0.97],
       [RT, 139, 163, WALL_PARAPET, 0.35, 0.35, 1.05], [L, 163, 185, WALL_RUBBLE, 0.2, 0.2, 1.15],
       [L, 185, 200, WALL_RUBBLE, 0.2, 1, 1.15], [L, 200, 230, WALL_RUBBLE, 1, 1.2, 1.15],
@@ -245,14 +271,55 @@ export const recipes = [
       [-89.4, 225.3, -83, 250, 1.2, WALL_RUBBLE], [-83, 250, -97.8, 340.9, 1.2, WALL_RUBBLE],
       [-120, 213.9, -104.7, 213, 1.1, WALL_RUBBLE], [-22.8, 202.2, -8.9, 198.8, 1.1, WALL_RUBBLE],
       [-94.6, 217.6, -91.4, 224.7, 1.2, WALL_RUBBLE], [-91.4, 224.7, -87.2, 239.8, 1.2, WALL_RUBBLE],
+      // the broken lower wall of the meadow, along the lake
+      [12, 66, 22, 58, 0.8, WALL_RUBBLE_LOW], [23, 57, 34, 49, 0.7, WALL_RUBBLE_LOW],
+      [37, 46, 47, 36, 0.8, WALL_RUBBLE_LOW], [48, 33, 55, 20, 0.6, WALL_RUBBLE_LOW], [57, 14, 61, 1, 0.8, WALL_RUBBLE_LOW],
+    ],
+    paint: [
+      // the start of the descent: sun on the road, the meadow below the wall and patches of the bank
+      [-3, 6, 9, 24, -22, SUN, 1], [-12, 24, 8, 16, -38, SUN, 0.4], [16, 32, 13, 34, -24, SUN, 0.85],
+      [28, 62, 14, 22, -45, SUN, 0.7], [-23, 23, 6, 8, -30, SHADE, 0.45], [-25, 36, 6, 12, -30, SUN, 0.45],
+      // bare soil and rock slabs in the bank above the ditch
+      [-29, 19, 3, 8, -41, EARTH, 0.55], [-35, 27, 4, 9, -30, EARTH, 0.5], [-38, 37, 3, 10, -48, EARTH, 0.5],
+      // the lit turf at the foot of the bank as the descent begins
+      [-19, 8, 7, 9, -30, SUN, 0.5],
+      // and light along the face beyond them
+      [-33, 31, 6, 18, -41, SUN, 0.75],
+      // sun through the cloud on the far hill, seen from the descent: broad pools, dark gullies between
+      [-74, 387, 44, 28, -10, SUN, 1], [0, 331, 26, 16, 1, SUN, 0.9], [-41, 224, 30, 15, -9, SUN, 1],
+      [-85, 201, 13, 15, -21, SUN, 1], [-136, 166, 12, 18, -39, SUN, 0.8], [-52, 171, 15, 21, -15, SUN, 0.55],
+      [-19, 381, 33, 16, -2, SUN, 0.7], [-112, 355, 24, 19, -17, SUN, 0.8], [-17, 233, 11, 45, -2, SUN, 0.8],
+      [-109, 201, 11, 11, -27, SUN, 0.7], [-44, 89, 28, 30, -23, SUN, 0.6],
+      [-57, 201, 5, 21, 14, SHADE, 0.9], [-180, 322, 45, 57, -29, SHADE, 0.6], [-69, 238, 3, 39, 128, SHADE, 0.7],
+      [-1, 225, 9, 41, 2, SHADE, 0.7], [-174, 261, 23, 44, -33, SHADE, 0.7], [-102, 412, 29, 14, -13, SHADE, 0.55],
+      [-36, 341, 3, 69, 161, SHADE, 0.6],
+      // the climb in the storm: a golden backlit crest on the near hill, a dark gully down it, hollows
+      // and a shaded foot; sun along the left wall of the descent, the right verge in shadow
+      [-82, 231, 12, 16, -8, SUN, 1], [-65, 238, 15, 14, 0, SUN, 1], [-46, 236, 15, 14, 8, SUN, 1],
+      [-77, 211, 10, 9, -8, SUN, 0.75], [-32, 221, 11, 10, 14, SUN, 0.9], [-42, 226, 8, 10, 9, SUN, 0.8],
+      [-91, 206, 7, 13, -10, SHADE, 0.6],
+      // the hollow under the bushes, two grey outcrops, the lit upper face
+      [-69, 195, 7, 15, -4, SHADE, 0.85], [-70, 176, 10, 19, -6, SHADE, 0.75], [-72, 182, 3, 6, 30, EARTH, 0.6], [-85, 172, 4, 5, 0, EARTH, 0.55],
+      [-139, 504, 14, 14, 0, SUN, 1], // the engine house catches the sun
+      [-56, 197, 9, 15, -32, SHADE, 0.6], // and its foot in shadow
+      // dark streaks running down the face
+      [-92, 201, 10, 15, 20, SHADE, 0.55],
+      [-84, 210, 5, 14, 49, SHADE, 0.65], [-62, 205, 5, 11, 40, SHADE, 0.55],
+      [-68, 229, 10, 11, 0, SUN, 0.9], [-62, 212, 8, 13, 0, SUN, 0.9], [-77, 193, 9, 13, -10, SHADE, 0.55],
+      [-55, 209, 5, 22, 4, SHADE, 0.95], [-74, 222, 7, 8, -7, SHADE, 0.55], [-66, 187, 18, 14, -4, SHADE, 0.85],
+      [-82, 196, 8, 13, -12, SHADE, 0.7], [-39, 196, 11, 13, 13, SHADE, 0.6],
+      [-64, 119, 6, 24, -2, SUN, 1], [-62, 108, 3, 20, -2, SHADE, 0.3], [-64, 104, 5, 18, -2, EARTH, 0.55],
+      // the far ground under the ruin, lit on into the near crest
+      [-125, 428, 38, 26, 0, SUN, 0.9], [-70, 425, 34, 22, 0, SUN, 0.8],
     ],
     fences: [],
     props: [
-      [PROP_RUIN, AF, -139, 504, 10, 1], [PROP_PILLAR, AF, -9.4, 7, 30, 1, 0, 0.5],
-      [PROP_ROCK, AF, -14.8, 6.5, 40, 1.3, -1.25], [PROP_SIGN_CHIPPINGS, AF, -64, 125.3, 0, 1.07, 0.29, 1.1],
+      [PROP_RUIN, AF, -139, 504, -18, 1.3, -3.5], [PROP_PILLAR, AF, -9.4, 7, 30, 1, 0, 0.5],
+      [PROP_ROCK, AF, -14.8, 6.5, 40, 1.3, -1.25], [PROP_ROCK, AF, -27, 16, 110, 1.6, -0.9],
+      [PROP_ROCK, AF, -34, 24, 15, 1.2, -0.6], [PROP_ROCK, AF, -36, 33, 70, 1.4, -0.8], [PROP_SIGN_CHIPPINGS, AF, -64, 125.3, 0, 1.07, 0.29, 1.1],
       [PROP_MARKER_POST, AF, -31.7, 47.7, -37, 1], [PROP_MARKER_POST, AF, -72.1, 181.4, -40, 1, -0.1, 0.545],
       [PROP_POLE, AF, -100, 468, 0, 1], [PROP_POLE, AF, -66, 470, 0, 1], [PROP_POLE, AF, -32, 462, 0, 1],
-      [PROP_JETTY, AF, 30.1, 55.9, 0, 1],
+      [PROP_JETTY, AF, 38.3, 68.9, 180, 1.5, 4.8],
     ],
     cam: [
       [-80, 10, 5, -4, 6, -10, 50], [0, 6.1, 10.3, -11.5, 23.9, -18.6, 50],

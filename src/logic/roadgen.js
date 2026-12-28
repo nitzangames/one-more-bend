@@ -90,6 +90,7 @@ export function resetRoad(gd, balance) {
   gd.trackHead = 0; gd.trackTail = 0;
   gd.surfKey = -1; gd.surfS = 0;
   gd.featHead = 0; gd.vegHead = 0; gd.padHead = 0; gd.moodKeyHead = 0; gd.camKeyHead = 0;
+  gd.paintHead = 0; gd.paintMapHead = -1;
   gd.pendHead = 0; gd.pendTail = 0; gd.propHead = 0; gd.propTail = 0;
   gd.pwireHead = 0; gd.pwireTail = 0; gd.wireHead = 0; gd.wireTail = 0;
   gd.chunkId.fill(-1);

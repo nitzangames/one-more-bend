@@ -123,9 +123,11 @@ function buildCaps(gd, balance, slot, n, side, s0, s1) {
     const s = (k + 0.5) * w.merlonSpacing;
     if (styleAt(gd, balance, s, side) !== WALL_PARAPET) continue;
     const key = hash3(gd.seed ^ 0x3e71, side, k);
-    const h = w.merlonHeight * (0.82 + 0.36 * rand3(key, 3, 0));
-    n = stone(gd, balance, slot, n, s, side, 0, groundAt(gd, s, s0) + heightAt(gd, balance, s, side) - h / 2 + 0.03,
-      w.merlonLen * (0.9 + 0.2 * rand3(key, 4, 0)), h, 0.36, WALL_PARAPET, 0, key);
+    // uneven: every block stands on the course below, so its top is as ragged as its height
+    const h = w.merlonHeight * (0.65 + 0.7 * rand3(key, 3, 0));
+    const foot = groundAt(gd, s, s0) + heightAt(gd, balance, s, side) - w.merlonHeight + 0.03;
+    n = stone(gd, balance, slot, n, s, side, 0, foot + h / 2,
+      w.merlonLen * (0.75 + 0.55 * rand3(key, 4, 0)), h, 0.32, WALL_PARAPET, 0, key);
   }
   return n;
 }

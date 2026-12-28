@@ -185,6 +185,8 @@ void main() {
 
   // lit by the grey sky, far more by a flash, and red behind the car
   vec3 col = (uFogColor.rgb * 0.55 + uSkyHorizon.rgb * 0.45) + vec3(0.6, 0.72, 1.0) * uWeather.w * 1.4;
+  // the thickest of the film's cloudbursts shows even against the sky
+  col *= 1.0 + max(uDrift2.w - 1.5, 0.0) * 4.0;
   vec3 d = p - (uTailL.xyz + uTailR.xyz) * 0.5;
   col += vec3(1.0, 0.1, 0.04) * uTailL.w * exp(-dot(d, d) * 0.3) * 0.5;
   float a = (0.09 + 0.36 * s.y * s.y * s.y) * (1.0 + uWeather.w * 0.5) * (1.0 + 0.6 * heavy) * uDrift2.w;

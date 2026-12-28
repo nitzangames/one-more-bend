@@ -5,7 +5,7 @@
 export const UNITS = {
   uHeightNear: 0, uHeightFar: 1, uMaskNear: 2, uShadowMap: 3, uSkyEnv: 4, uNoise2D: 5, uNoise3D: 6,
   uMatAlbedo: 7, uMatNormal: 8, uFoliageAlbedo: 9, uFoliageNormal: 10, uImpostorAlbedo: 11,
-  uImpostorNormal: 12, uLivery: 13, uTex0: 14, uTex1: 15,
+  uImpostorNormal: 12, uLivery: 13, uTex0: 14, uTex1: 15, uPaintMap: 16,
   // post passes own the upper units between passes; scene modules rebind theirs every draw
   uTex2: 13, uTex3: 12, uTex4: 11,
 };

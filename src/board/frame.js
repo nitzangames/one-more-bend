@@ -36,6 +36,7 @@ const FIELDS = [
   ['uGrade2', 'vec4'],         // lift, vignette, grain, bloom
   ['uShaft', 'vec4'],          // azimuth, width, strength, ambient scale
   ['uSunPatch', 'vec4'],       // x, z, radius, strength
+  ['uPaintWin', 'vec4'],       // the painted map: corner x, z, 1 / side in metres
   ['uGround', 'vec4'],         // dryness bias, unsealed road 0..1
   ['uCarPos', 'vec4'],         // w = speed
   ['uCarFwd', 'vec4'],         // w = brake
@@ -47,7 +48,7 @@ const FIELDS = [
   ['uDepth', 'vec4'],          // ndc z = depth * x + y; near, far
   ['uVeg', 'vec4'],            // grass height, gold shift, seed-head share, red share
   ['uFlowers', 'vec4'],        // white, yellow, pink, lushness of green growth
-  ['uLeaf', 'vec4'],           // tree crowns: brightness, saturation, unused, unused
+  ['uLeaf', 'vec4'],           // tree crowns: brightness, saturation, turn to blue-green; w = lake sheen
   ['uStone', 'vec4'],          // masonry tint, w = moss
   ['uAir', 'vec4'],            // aerial haze: density, start distance, height falloff, sun in-scatter
   ['uAirColor', 'vec4'],       // colour; w: extra haze per metre on the far ranges
@@ -143,7 +144,7 @@ function writeWeather(d, fr, gd, balance) {
   const r = balance.render;
   vec4(d, F.uDrift, gd.driftCloud, gd.driftMist, gd.driftGust, gd.phaseSway);
   // in play the rain has to read from a camera that never stops for it: a touch heavier than the film's
-  vec4(d, F.uDrift2, gd.phaseLeaf, gd.driftWind, gd.rainFall, gd.filmActive ? 1 : 1.5);
+  vec4(d, F.uDrift2, gd.phaseLeaf, gd.driftWind, gd.rainFall, gd.filmActive ? Math.max(1, gd.rainFall) : 1.5);
   // the film's wind stands square to its shot, from the right as the video has it
   const h = gd.filmActive ? gd.filmAnchorH : Math.PI / 4;
   vec4(d, F.uRainVel, -Math.cos(h) * r.rainWind, -r.rainFall, -Math.sin(h) * r.rainWind, r.rainShutter);
@@ -243,6 +244,8 @@ export function writeFrame(fr, gd, balance, width, height, zeroToOne) {
   vec4(d, F.uGrade2, env[E.MP_LIFT], env[E.MP_VIGNETTE], env[E.MP_GRAIN], env[E.MP_BLOOM]);
   vec4(d, F.uShaft, az + env[E.MP_SHAFT_AZ] * DEG, env[E.MP_SHAFT_WIDTH], env[E.MP_SHAFT_STRENGTH], env[E.MP_AMBIENT]);
   vec4(d, F.uSunPatch, gd.sunPatchX, gd.sunPatchZ, gd.sunPatchR, gd.sunPatchK);
+  const side = balance.features.paintSize * balance.features.paintTexel;
+  vec4(d, F.uPaintWin, gd.paintMapX - side / 2, gd.paintMapZ - side / 2, 1 / side, 0);
   vec4(d, F.uGround, env[E.MP_DRY], gd.filmActive ? gd.filmCh[E.FEV_GRAVEL] : 0, 0, 0);
 
   vec4(d, F.uCarPos, gd.carX, gd.carY, gd.carZ, gd.carSpeed);
@@ -256,7 +259,7 @@ export function writeFrame(fr, gd, balance, width, height, zeroToOne) {
   vec4(d, F.uFrameInfo, fr.index, px, py, 1);
   vec4(d, F.uVeg, env[E.MP_VEG_HEIGHT], env[E.MP_VEG_GOLD], env[E.MP_VEG_SEED], env[E.MP_VEG_RED]);
   env3(d, F.uFlowers, env, E.MP_FLOWER_W, env[E.MP_VEG_LUSH]);
-  vec4(d, F.uLeaf, env[E.MP_LEAF_GAIN], env[E.MP_LEAF_SAT], 0, 0);
+  vec4(d, F.uLeaf, env[E.MP_LEAF_GAIN], env[E.MP_LEAF_SAT], env[E.MP_LEAF_COOL], env[E.MP_LAKE_SHEEN]);
   env3(d, F.uStone, env, E.MP_STONE_R, env[E.MP_MOSS]);
   // the endless drive sees a little further than the film, so the road ahead stays readable
   const thick = gd.filmActive ? 1 : balance.render.playHaze;

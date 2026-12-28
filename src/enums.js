@@ -70,6 +70,11 @@ export const FEAT_STREAM = 2;
 export const FEAT_RIDGE = 3; // a crest line with absolute heights: raises the ground up to it
 export const FEAT_BASIN = 4; // an ellipse that flattens the natural landform towards a level
 
+// painted light on the land (recipe `paint`, logic/paint.js): the channel it goes to
+export const PAINT_SUN = 0;   // a pool of sun through the clouds
+export const PAINT_SHADE = 1; // a hollow or cloud shadow, darker growth
+export const PAINT_EARTH = 2; // bare soil, worn tracks, rock showing through
+
 export const VEG_BLOB = 0;
 export const VEG_TREE = 1;
 export const VEG_CLEAR = 2;
@@ -197,7 +202,9 @@ export const MP_SKY_BAND = 87;     // strength of a lighter band low in the sky
 export const MP_BAND_R = 88;       // 88..90
 export const MP_AIR_FAR = 91;    // 1/m of extra haze beyond balance distance, so far ranges go blue
 export const MP_SKY_SCUD = 92;   // contrast of the ragged cloud hanging under a rain sky
-export const MP_COUNT = 93;
+export const MP_LEAF_COOL = 93; // how far crowns turn to blue-green
+export const MP_LAKE_SHEEN = 94; // how much pale sky a rippled lake shows in place of its far bank
+export const MP_COUNT = 95;
 
 // Game camera modes (C cycles).
 export const CAM_CINEMATIC = 0;

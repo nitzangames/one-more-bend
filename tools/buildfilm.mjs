@@ -20,9 +20,17 @@ const load = (name) => JSON.parse(fs.readFileSync(path.join(ROOT, 'docs/analysis
 // patch: [frame, x, z, radius, strength] keys of an extra pool of sun, shot frame.
 const SHOTS = [
   { first: 1, frames: 103, recipe: E.RC_A_DAWN, at: [0, 50, 0, 0], mood: E.MOOD_DAWN, sunAz: 60, patch: [] },
-  { first: 104, frames: 87, recipe: E.RC_B_LAKE_BRIDGE, at: [0, 27, 0, 0], mood: E.MOOD_GREY, sunAz: 125, patch: [] },
-  { first: 191, frames: 88, recipe: E.RC_B_LAKE_BRIDGE, at: [-58.74, 7.34, 101.51, -3.43], mood: E.MOOD_STORM, sunAz: 110,
-    patch: [[191, 5, 155, 85, 1], [240, 5, 155, 85, 1], [250, -5, 165, 85, 1], [271, -40, 160, 85, 1]] },
+  { first: 104, frames: 87, recipe: E.RC_B_LAKE_BRIDGE, at: [0, 27, 0, 0], mood: E.MOOD_GREY, sunAz: 125, patch: [],
+    // the blue ranges at the left skyline, one over the other: they would stand in the next shot's way
+    // in any recipe
+    ranges: [
+      [-847, 452, 72, -775, 566, 96, 230], [-775, 566, 96, -727, 628, 72, 230], [-727, 628, 72, -661, 696, 90, 230],
+      [-661, 696, 90, -597, 752, 56, 230],
+      [-1330, 716, 90, -1215, 897, 140, 420], [-1215, 897, 140, -1139, 992, 148, 420],
+      [-1200, 1110, 172, -1090, 1200, 160, 260], [-455, 430, 80, -385, 490, 80, 110],
+      [-1139, 992, 148, -1034, 1100, 196, 420], [-1034, 1100, 196, -953, 1171, 134, 420], [-953, 1171, 134, -859, 1241, 116, 420],
+    ] },
+  { first: 191, frames: 88, recipe: E.RC_B_LAKE_BRIDGE, at: [-58.74, 7.34, 101.51, -3.43], mood: E.MOOD_STORM, sunAz: 110, patch: [] },
   { first: 279, frames: 68, recipe: E.RC_D_RIDGE, at: [0, 48, 0, 0], mood: E.MOOD_RAIN, sunAz: 25,
     patch: [[289, 38, 55, 40, 1], [337, 40, 85, 45, 1]] },
   { first: 347, frames: 73, recipe: E.RC_E_VILLAGE, at: [0, 40, 0, 0], mood: E.MOOD_SUNRISE, sunAz: 0.5, patch: [] },
@@ -118,7 +126,7 @@ function events(shot) {
       range(E.FEV_GRAVEL, 236, 250, 0, 1), range(E.FEV_GRAVEL, 251, 278),
       // rain as the video shows it: thick round the strikes, all but gone between them
       range(E.FEV_RAIN, 191, 226, 0.1), range(E.FEV_RAIN, 227, 238), range(E.FEV_RAIN, 239, 250, 0.12),
-      range(E.FEV_RAIN, 251, 265, 0.9), range(E.FEV_RAIN, 266, 269, 0.55, 0.15), range(E.FEV_RAIN, 270, 278, 0.04),
+      range(E.FEV_RAIN, 251, 265, 1.7), range(E.FEV_RAIN, 266, 269, 0.55, 0.15), range(E.FEV_RAIN, 270, 278, 0.04),
     ];
   }
   if (shot === 3) {
@@ -327,7 +335,7 @@ const blocks = SHOTS.map((shot, i) => {
   total += keys.length;
   const b = bolt(i), fl = birds(i);
   // the shot's world, with this solve in place of what src/film.js holds now
-  const draft = { recipe: shot.recipe, at: shot.at, mood: shot.mood, sunAz: shot.sunAz, keys: new Float32Array(keys.flat()), bolt: new Float32Array(b.flat()) };
+  const draft = { recipe: shot.recipe, at: shot.at, mood: shot.mood, sunAz: shot.sunAz, ranges: shot.ranges, keys: new Float32Array(keys.flat()), bolt: new Float32Array(b.flat()) };
   const data = { ...balance, film: { ...balance.film, shots: balance.film.shots.map((s, j) => (j === i ? draft : s)) } };
   const gd = filmWorld(data, i);
   const solved = keys.map((row) => row[11]);
@@ -336,7 +344,7 @@ const blocks = SHOTS.map((shot, i) => {
   const lean = bodyLean(solved, keys, frames);
   return `  { // shot ${i + 1}
     first: ${shot.first}, frames: ${shot.frames}, recipe: ${shot.recipe}, at: [${shot.at.join(', ')}], mood: ${shot.mood}, sunAz: ${shot.sunAz},
-    patch: [${shot.patch.map((p) => `[${list(p)}]`).join(', ')}],
+    patch: [${shot.patch.map((p) => `[${list(p)}]`).join(', ')}],${shot.ranges ? `\n    ranges: [${shot.ranges.map((p) => `[${list(p)}]`).join(', ')}],` : ''}
     duplicates: [${dups.join(', ')}],
     // per distinct source frame: camera x y z yaw pitch roll vfov, car x y z yaw pitch roll
     keys: new Float32Array([

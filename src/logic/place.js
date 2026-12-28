@@ -50,7 +50,9 @@ function worldS(gd, balance, slot, local) {
 // Road-relative placement: local s (may run past either end) and lateral offset -> gd.ptX/ptZ/ptS.
 function placeRoad(gd, balance, slot, local, lat) {
   const rc = gd.instRecipe[slot];
-  const length = gd.rcLocal[gd.rcStart[rc] + gd.rcCount[rc] - 1];
+  // a link's length is its own, whatever the recipe it is built on says
+  const length = rc === RC_LINK ? gd.nodeLocal[gd.instNode1[slot] & (balance.road.nodeCap - 1)]
+    : gd.rcLocal[gd.rcStart[rc] + gd.rcCount[rc] - 1];
   const inside = local < 0 ? 0 : local > length ? length : local;
   const s = worldS(gd, balance, slot, inside);
   sampleAtS(gd, balance, s);
@@ -209,8 +211,9 @@ function placeFeatures(gd, balance, slot, rec) {
     placePoint(gd, balance, slot, a[0], a[1]);
     addFeature(gd, balance, FEAT_BASIN, gd.ptX, gd.ptZ, a[5] + lift, a[2], a[3], gd.ptRot + a[4] * DEG * sign, a[6]);
   }
-  for (let k = 0; k < rec.ridges.length; k++) {
-    const a = rec.ridges[k];
+  const ridges = gd.instVaried[slot] && rec.copyRidges ? rec.copyRidges : rec.ridges;
+  for (let k = 0; k < ridges.length; k++) {
+    const a = ridges[k];
     placePoint(gd, balance, slot, a[0], a[1]);
     const x0 = gd.ptX, z0 = gd.ptZ;
     placePoint(gd, balance, slot, a[3], a[4]);
@@ -237,6 +240,12 @@ function placeFeatures(gd, balance, slot, rec) {
     const a = rec.trees[k];
     placePoint(gd, balance, slot, a[0], a[1]);
     addVeg(gd, balance, VEG_TREE, gd.ptX, gd.ptZ, 1, a[3], a[2], hash3(seed, 4, k));
+  }
+  const more = gd.instVaried[slot] && rec.copyTrees;
+  for (let k = 0; more && k < more.length; k++) {
+    const a = more[k];
+    placePoint(gd, balance, slot, a[0], a[1]);
+    addVeg(gd, balance, VEG_TREE, gd.ptX, gd.ptZ, 1, a[3], a[2], hash3(seed, 9, k));
   }
 }
 
@@ -567,6 +576,30 @@ function placeLinkProps(gd, balance, slot, s0, s1) {
   }
 }
 
+// The first link road is dressed like a scene, in its own road coordinates (balance.detourDress).
+function dressLink(gd, balance, slot, first, last, s0, s1) {
+  const dress = balance.detourDress, seed = gd.instSeed[slot];
+  placeWalls(gd, balance, slot, dress, first, last);
+  placeFences(gd, balance, slot, dress);
+  placeProps(gd, balance, slot, dress, first, last, s0, s1);
+  for (let k = 0; k < dress.blobs.length; k++) {
+    const a = dress.blobs[k];
+    placeRoad(gd, balance, slot, a[0], a[1]);
+    gd.vegScale[gd.vegHead & (balance.features.vegCap - 1)] = a[5];
+    addVeg(gd, balance, VEG_BLOB, gd.ptX, gd.ptZ, a[2], a[3], a[4], hash3(seed, 11, k));
+  }
+  for (let k = 0; k < dress.trees.length; k++) {
+    const a = dress.trees[k];
+    placeRoad(gd, balance, slot, a[0], a[1]);
+    addVeg(gd, balance, VEG_TREE, gd.ptX, gd.ptZ, 1, a[3], a[2], hash3(seed, 12, k));
+  }
+  for (let k = 0; k < dress.paint.length; k++) {
+    const a = dress.paint[k];
+    placeRoad(gd, balance, slot, a[0], a[1]);
+    addPaint(gd, balance, gd.ptX, gd.ptZ, a[2], a[3], gd.ptRot + a[4] * DEG, a[5], a[6]);
+  }
+}
+
 export function finalizeInstance(gd, balance, inst) {
   const slot = inst & (balance.road.instCap - 1);
   const rc = gd.instRecipe[slot], rec = balance.recipes[rc];
@@ -590,7 +623,8 @@ export function finalizeInstance(gd, balance, inst) {
 
   placeCameraKeys(gd, balance, slot, rec);
   if (rc === RC_LINK) {
-    placeLinkProps(gd, balance, slot, s0, s1);
+    if (gd.instDetour[slot]) dressLink(gd, balance, slot, first, last, s0, s1);
+    else placeLinkProps(gd, balance, slot, s0, s1);
   } else {
     placeFeatures(gd, balance, slot, rec);
     placeWalls(gd, balance, slot, rec, first, last);

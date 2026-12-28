@@ -1,7 +1,7 @@
 // Static configuration. Never mutated after load.
-import { recipes } from './recipes.js';
+import { recipes, detourDress } from './recipes.js';
 import { footprintDist } from './logic/footprint.js';
-import { moods } from './moods.js';
+import { moods, filmMoods } from './moods.js';
 import { film } from './film.js';
 import {
   MOOD_COUNT, MIX_COUNT, TREE_COUNT, TREES_PER_BLOCK, WALL_STYLE_COUNT, PROP_COUNT, RC_COUNT, RC_LINK,
@@ -11,7 +11,7 @@ import {
 export const balance = {
   defaultSeed: 1,
   terrainSeed: 7, // fixed, so the authored scenes look the same whatever the world seed
-  startS: 150,    // car start on the first recipe
+  startS: 45,     // car start: at the first scene's bend over the lake, where the film opens
 
   road: {
     step: 2,            // sample spacing, m of arc
@@ -63,8 +63,11 @@ export const balance = {
   prologueLinkMin: [0, 900, 600, 900],
   // The link before entry `entry` goes round scene A's far ruin and turbines, which the plain link ran
   // between: south past them on headings[0], back on headings[1] (world degrees), through bends of
-  // `radius` m, with S bends of `swing` degrees on the second leg and `tail` m straight into the scene.
-  prologueDetour: { entry: 1, headings: [-65, 30], radius: 120, tail: 50, swing: 14, waves: 2 },
+  // `radius` m, with S bends of `out` and `swing` degrees on the two legs and `tail` m straight into the
+  // scene. The middle rides `lift` m high (`liftSkew` above 1 moves the top towards the far end), so the
+  // drive looks over the land instead of up a cutting.
+  detourDress,
+  prologueDetour: { entry: 1, headings: [-62, 40], radius: 150, tail: 46.56, out: -8, outWaves: 2, swing: -24, waves: 3, lift: 28, liftSkew: 1.3 },
   // procedural pick weights, indexed by recipe id
   weights: [0.8, 0.8, 1, 0.6, 0.6, 1.2, 1.2, 0.8, 1.2, 1.2, 1.2],
   variation: {
@@ -315,6 +318,7 @@ export const balance = {
   recipes,
 
   moods,                 // indexed by MOOD_*, each a Float32Array indexed by MP_*
+  filmMoods,             // the same, as the film's shots see them
   moodBlend: 160,        // m of road over which one mood hands over to the next
 
   // Plants drawn round the camera (board/grass.js). Tile sizes must divide the 12288 m rebase.
@@ -363,6 +367,21 @@ function isPow2(n) {
   return n > 0 && (n & (n - 1)) === 0;
 }
 
+// The parts of a recipe the first link's dressing has too.
+function validateScenery(r, bad) {
+  for (const w of r.walls) {
+    // [side, s0, s1, style] or [side, s0, s1, style, offset0, offset1, height], offsets from the road edge
+    const free = w.length === 7 && w[4] >= 0.2 && w[5] >= 0.2 && w[6] >= 0.2 && w[6] <= 3;
+    if (Math.abs(w[0]) !== 1 || !(w[1] < w[2]) || !(w[3] > 0 && w[3] < WALL_STYLE_COUNT) || !(w.length === 4 || free)) bad(`wall ${w}`);
+  }
+  for (const f of r.fences) {
+    if (Math.abs(f[0]) !== 1 || !(f[1] < f[2]) || !(f.length === 3 || (f.length === 4 && f[3] > 0.5))) bad(`fence ${f}`);
+  }
+  for (const p of r.props) if (!(p.length >= 6 && p.length <= 8) || !(p[0] >= 0 && p[0] < PROP_COUNT) || (p[1] !== 0 && p[1] !== 1) || (p.length === 8 && !(p[7] > 0.2 && p[7] <= 2))) bad(`prop ${p}`);
+  for (const v of r.blobs) if (!(v[2] > 0 && v[3] > 0 && v[4] >= 0 && v[4] < MIX_COUNT)) bad(`blob ${v}`);
+  for (const t of [...r.trees, ...(r.copyTrees || [])]) if (!(t[2] >= 0 && t[2] < TREE_COUNT && t[3] > 0)) bad(`tree ${t}`);
+}
+
 function checkRecipe(b, r, i, errs) {
   const bad = (msg) => errs.push(`recipe ${i} ${r.name}: ${msg}`);
   if (i !== RC_LINK) {
@@ -402,24 +421,14 @@ function checkRecipe(b, r, i, errs) {
     if (!(key[1] >= 0 && key[1] < MOOD_COUNT)) bad(`key ${k} mood`);
     if (k > 0 && key[0] <= r.keys[k - 1][0]) bad('keys not sorted by s');
   }
-  for (const w of r.walls) {
-    // [side, s0, s1, style] or [side, s0, s1, style, offset0, offset1, height], offsets from the road edge
-    const free = w.length === 7 && w[4] >= 0.2 && w[5] >= 0.2 && w[6] >= 0.2 && w[6] <= 3;
-    if (Math.abs(w[0]) !== 1 || !(w[1] < w[2]) || !(w[3] > 0 && w[3] < WALL_STYLE_COUNT) || !(w.length === 4 || free)) bad(`wall ${w}`);
-  }
-  for (const f of r.fences) {
-    if (Math.abs(f[0]) !== 1 || !(f[1] < f[2]) || !(f.length === 3 || (f.length === 4 && f[3] > 0.5))) bad(`fence ${f}`);
-  }
+  validateScenery(r, bad);
   // [x0, z0, height0, x1, z1, height1, width] and [x, z, radiusX, radiusZ, rotDeg, level, strength]
-  for (const g of r.ridges) if (!(g.length === 7 && g.every(Number.isFinite) && g[6] > 0)) bad(`ridge ${g}`);
+  for (const g of [...r.ridges, ...(r.copyRidges || [])]) if (!(g.length === 7 && g.every(Number.isFinite) && g[6] > 0)) bad(`ridge ${g}`);
   for (const g of r.basins) if (!(g.length === 7 && g.every(Number.isFinite) && g[2] > 0 && g[3] > 0 && g[6] > 0 && g[6] <= 1)) bad(`basin ${g}`);
-  for (const p of r.props) if (!(p.length >= 6 && p.length <= 8) || !(p[0] >= 0 && p[0] < PROP_COUNT) || (p[1] !== 0 && p[1] !== 1) || (p.length === 8 && !(p[7] > 0.2 && p[7] <= 2))) bad(`prop ${p}`);
   // [x0, z0, x1, z1, height, style]
   for (const l of r.lines || []) if (!(l.length === 6 && l.every(Number.isFinite) && l[4] > 0.2 && l[4] <= 3 && l[5] > 0 && l[5] < WALL_STYLE_COUNT)) bad(`wall line ${l}`);
   for (const h of r.hills) if (!(h[3] > 0 && h[4] > 0)) bad(`hill ${h}`);
   for (const l of r.lakes) if (!(l[2] > 0 && l[3] > 0)) bad(`lake ${l}`);
-  for (const v of r.blobs) if (!(v[2] > 0 && v[3] > 0 && v[4] >= 0 && v[4] < MIX_COUNT)) bad(`blob ${v}`);
-  for (const t of r.trees) if (!(t[2] >= 0 && t[2] < TREE_COUNT && t[3] > 0)) bad(`tree ${t}`);
   for (const [mood, weight] of r.procMoods) if (!(mood >= 0 && mood < MOOD_COUNT && weight > 0)) bad('procMoods');
   if (i !== RC_LINK && !r.procMoods.length) bad('needs procMoods');
   if (!r.cam || !r.cam.length) bad('needs camera keys');
@@ -521,9 +530,13 @@ export function validate(b) {
   if (b.prologueLinkMin.length !== b.prologue.length) errs.push('prologueLinkMin length');
   const way = b.prologueDetour;
   if (!(way.entry > 0 && way.entry < b.prologue.length && b.prologueLinkMin[way.entry] > 0 && way.radius >= b.road.minRadius
-    && Math.abs(way.headings[0]) <= b.road.maxHeadingDeg && Math.abs(way.headings[1]) + way.swing <= b.road.maxHeadingDeg
-    && way.tail >= 0)) errs.push('prologueDetour');
-  if (b.moods.length !== MOOD_COUNT || b.moods.some((m) => !m.every(Number.isFinite))) errs.push('moods need one finite row each');
+    && Math.abs(way.headings[0]) + Math.abs(way.out) <= b.road.maxHeadingDeg
+    && Math.abs(way.headings[1]) + Math.abs(way.swing) <= b.road.maxHeadingDeg
+    && way.tail >= 0 && way.lift >= 0 && way.liftSkew > 0)) errs.push('prologueDetour');
+  validateScenery(b.detourDress, (msg) => errs.push(`detourDress: ${msg}`));
+  for (const table of [b.moods, b.filmMoods]) {
+    if (table.length !== MOOD_COUNT || table.some((m) => !m.every(Number.isFinite))) errs.push('moods need one finite row each');
+  }
   if (b.autopilot.cruise.length !== MOOD_COUNT) errs.push('autopilot.cruise needs one speed per mood');
   if (b.particleKinds.length !== PK_COUNT || b.particleKinds.some((k) => k.length !== 6)) errs.push('particleKinds shape');
   if (b.flock.count > b.birds) errs.push('flock larger than the bird arrays');

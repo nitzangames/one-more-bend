@@ -56,6 +56,7 @@ export function allocateGameData(gd, balance) {
   gd.instRecipe = new Int32Array(inst);
   gd.instMirror = new Uint8Array(inst);
   gd.instVaried = new Uint8Array(inst);
+  gd.instDetour = new Uint8Array(inst);
   gd.instNode0 = new Int32Array(inst);
   gd.instNode1 = new Int32Array(inst);
   gd.instSeed = new Uint32Array(inst);

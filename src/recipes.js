@@ -9,6 +9,7 @@
 //   hills    [x, z, height, sigmaX, sigmaZ, rotDeg]
 //   ridges   [x0, z0, height0, x1, z1, height1, width]   a crest line: the ground rises to these absolute
 //            heights along it and falls away over `width` metres to either side (never lowers)
+//   copyRidges, copyTrees  optional: ridges procedural copies use instead, and trees only copies get
 //   basins   [x, z, radiusX, radiusZ, rotDeg, level, strength]   flattens the natural landform towards level
 //   lakes    [x, z, radiusX, radiusZ, rotDeg]
 //   streams  [x0, z0, x1, z1]   source to mouth
@@ -83,6 +84,25 @@ export const recipes = [
       [40, 455, 34, 130, 490, 12, 90],
       [-260, 170, 34, -150, 232, 31, 75], [-150, 232, 31, -60, 262, 24, 65], [-60, 262, 24, 0, 300, 9, 55],
     ],
+    // the higher land the scene had before it was fitted under the film camera: the drive's copies keep it
+    copyRidges: [
+      [-561.5, -199.4, 68.1, -588.5, -98.4, 68.1, 260], [-588.5, -98.4, 68.1, -597.5, 5.6, 59.8, 260],
+      [-597.5, 5.6, 59.8, -588.5, 109.6, 52.7, 260], [-588.5, 109.6, 52.7, -561.5, 210.6, 80.3, 260],
+      [-561.5, 210.6, 80.3, -517, 305.6, 74.3, 260], [-517, 305.6, 74.3, -457, 391.1, 82.5, 260],
+      [-457, 391.1, 82.5, -383, 465.1, 100.1, 260], [-383, 465.1, 100.1, -297.5, 525.1, 110.3, 260],
+      [-297.5, 525.1, 110.3, -202.5, 569.6, 129.9, 260], [-202.5, 569.6, 129.9, -101.5, 596.6, 124.6, 260],
+      [-101.5, 596.6, 124.6, 2.5, 605.6, 116, 260], [2.5, 605.6, 116, 106.5, 596.6, 115.8, 260],
+      [106.5, 596.6, 115.8, 207.5, 569.6, 105.8, 260], [207.5, 569.6, 105.8, 302.5, 525.1, 86.9, 260],
+      [302.5, 525.1, 86.9, 388, 465.1, 84.5, 260], [-14, -40, 55, -13, -8, 54, 26],
+      [-13, -8, 54, -17, 16, 53.6, 26], [-17, 16, 53.6, -34, 36, 49.4, 26], [-34, 36, 49.4, -70, 32, 47, 26],
+      [-70, 32, 47, -130, 30, 44, 26],
+      // the shoulder the turbines and the far ruin stand on (the link road goes round it)
+      [-450, 105, 61.1, -446.8, 122.8, 61.6, 34], [-446.8, 122.8, 61.6, -441.6, 146, 62.3, 34], [-441.6, 146, 62.3, -411.6, 164, 60.2, 34],
+      // two wooded spurs across the valley: their crests stand out of the mist, below the far skyline
+      [-330, 390, 78, -190, 430, 62, 120], [-190, 430, 62, -60, 436, 50, 110], [-60, 436, 50, 40, 455, 34, 100],
+      [40, 455, 34, 130, 490, 12, 90],
+      [-260, 170, 34, -150, 232, 31, 75], [-150, 232, 31, -60, 262, 24, 65], [-60, 262, 24, 0, 300, 9, 55],
+    ],
     basins: [
       [120, 330, 420, 330, 0, 1.6, 0.93], [-80, 620, 620, 380, 0, 8, 0.85], [-520, 180, 420, 420, 0, 18, 0.8],
     ],
@@ -141,7 +161,7 @@ export const recipes = [
       [-14.3, 23.2, JUNIPER, 0.38], [-15.4, 24.4, HAWTHORN, 0.31], [-16.2, 26.3, JUNIPER, 0.55],
       [-17, 28, HAWTHORN, 0.31], [-17.6, 29.8, JUNIPER, 0.4], [-18.7, 31.3, GORSE, 0.5],
       [-24, 39, HAWTHORN, 0.34], [-19.4, 33, JUNIPER, 0.68], [-20.2, 33.7, GORSE, 0.81],
-      [-22.1, 34.5, HAWTHORN, 0.34], [-23.6, 37.2, JUNIPER, 1.08], [-24.8, 36.6, BIRCH, 0.31],
+      [-22.1, 34.5, HAWTHORN, 0.34], [-23.6, 37.2, JUNIPER, 1.08],
       [-25.5, 38.7, JUNIPER, 0.78], [-28.3, 41.1, HAWTHORN, 0.34], [-21.3, 31.8, JUNIPER, 0.5],
       [-15.5, 21.8, GORSE, 0.56], [-19.8, 28.4, HAWTHORN, 0.31], [-26.8, 36.2, JUNIPER, 0.53],
       [-22.9, 35.6, HAWTHORN, 0.31], [-26.4, 39.9, JUNIPER, 0.62],
@@ -268,10 +288,8 @@ export const recipes = [
       [-22.7, 228.5, BIRCH, 1.17], [-26.9, 230.3, OAK, 1.26], [-18.9, 226.7, OAK, 1.06],
       [-66.9, 40.7, SPRUCE, 0.44], [-61.3, 40.6, OAK, 0.59], [-68.3, 48.2, BIRCH, 0.6],
       // the poplar on the lake shore by the approach, and bushes along the water
-      // the near hill: a dark bush at its crest and on its face, a clump in the hollow, the oak on the right
-      [-77, 234, JUNIPER, 0.9], [-69, 217, HAWTHORN, 0.85], [-70, 198, HAWTHORN, 0.8], [-67, 202, GORSE, 1.4],
-      [-71, 192, HAWTHORN, 0.6], [-68, 195, GORSE, 1.5], [-48, 218, OAK, 0.85], [-57, 217, OAK, 0.6],
-      [-55, 210, SPRUCE, 0.45],
+      // the near hill, a smooth grass dome: a dark bush at its crest and a clump in the hollow
+      [-77, 234, JUNIPER, 0.9], [-67, 202, GORSE, 1.4], [-68, 195, GORSE, 1.5],
       [-18, 92, HAWTHORN, 0.55], [-21, 84, GORSE, 0.9], [-30, 100, HAWTHORN, 0.7],
       [-74.8, 56.4, OAK, 0.69], [-10, 85, BIRCH, 1.56], [-10.3, 85.4, BIRCH, 1.25], [-9.8, 84.8, BIRCH, 1.05], [-10, 85.1, JUNIPER, 4.2], [-246, 362, OAK, 0.9], [-241, 361, OAK, 0.75], [-29, 232, OAK, 1.2], [-7, 226, HAWTHORN, 1.1],
       [-77.2, 163.4, HAWTHORN, 0.72], [-80, 164.4, HAWTHORN, 0.6], [-83, 165, HAWTHORN, 0.5],
@@ -356,7 +374,7 @@ export const recipes = [
     ],
     fences: [],
     props: [
-      [PROP_RUIN, AF, -139, 504, -18, 1.3, -3.5], [PROP_PILLAR, AF, -9.4, 7, 30, 1, 0, 0.5],
+      [PROP_RUIN, AF, -139, 504, -18, 1.3, -3.5], [PROP_PILLAR, AF, -9.4, 7, 30, 1, 0.16, 0.5],
       [PROP_ROCK, AF, -14.8, 6.5, 40, 1.3, -1.25], [PROP_ROCK, AF, -27, 16, 110, 1.6, -0.9],
       [PROP_ROCK, AF, -34, 24, 15, 1.2, -0.6], [PROP_ROCK, AF, -36, 33, 70, 1.4, -0.8], [PROP_SIGN_CHIPPINGS, AF, -64, 125.3, 0, 1.07, 0.29, 1.1],
       [PROP_MARKER_POST, AF, -31.7, 47.7, -37, 1], [PROP_MARKER_POST, AF, -72.1, 181.4, -40, 1, -0.1, 0.545],
@@ -459,6 +477,26 @@ export const recipes = [
       [-456.8, 203.4, 60, -428.6, 257.5, 62, 170], [-428.6, 257.5, 62, -394, 307.8, 66, 170],
       [-394, 307.8, 66, -365.7, 341, 72, 170], [-365.7, 341, 72, -334.6, 371.6, 80, 170],
       [-334.6, 371.6, 80, -293.9, 404.5, 84, 170], [-293.9, 404.5, 84, -257.5, 428.6, 86, 170],
+    ],
+    // the higher land the scene had before it was fitted under the film camera: the drive's copies keep it
+    // and the spruces that stood on it
+    copyTrees: [
+      [-173.3, 266.9, SPRUCE, 0.93], [-166.4, 275.9, SPRUCE, 0.99], [-158.2, 283, SPRUCE, 0.93],
+      [-144.7, 280.3, SPRUCE, 0.96], [-138.2, 291, SPRUCE, 1.05], [-127.5, 293.3, SPRUCE, 0.99],
+      [-115.9, 292.8, SPRUCE, 0.91], [-107.6, 300.5, SPRUCE, 0.81], [-100, 311.4, SPRUCE, 0.68],
+      [-90.3, 317, SPRUCE, 0.58],
+    ],
+    copyRidges: [
+      [-277, 160, 42.8, -245, 206, 52.3, 150], [-245, 206, 52.3, -206, 245, 61.6, 150],
+      [-206, 245, 61.6, -160, 277, 100.9, 150], [-160, 277, 100.9, -109, 301, 112.7, 150],
+      [-109, 301, 112.7, -56, 315, 80, 150],
+      [-56, 315, 80, 0, 320, 70, 150],
+      [0, 320, 70, 56, 315, 88, 150], [56, 315, 88, 109, 301, 77, 150],
+      [109, 301, 77, 160, 277, 70, 150], [160, 277, 70, 206, 245, 90, 150],
+      [206, 245, 92, 245, 206, 92, 150], [245, 206, 96.9, 277, 160, 88.1, 150],
+      [-456.8, 203.4, 62, -428.6, 257.5, 66, 170], [-428.6, 257.5, 66, -394, 307.8, 73.6, 170],
+      [-394, 307.8, 73.6, -365.7, 341, 92.3, 170], [-365.7, 341, 92.3, -334.6, 371.6, 105.5, 170],
+      [-334.6, 371.6, 105.5, -293.9, 404.5, 119.8, 170], [-293.9, 404.5, 119.8, -257.5, 428.6, 120.3, 170],
     ],
     basins: [
       [0, 40, 110, 110, 0, 39.4, 0.95], [-110, 110, 120, 140, 0, 30, 0.85], [90, 80, 90, 110, 0, 42, 0.7],
@@ -809,3 +847,50 @@ export const recipes = [
     procMoods: [[GREY, 2], [RAIN, 2], [DAWN, 1], [SUNRISE, 1]],
   },
 ];
+
+// What lines the first link road (balance.prologueDetour), a scene's worth of things in road terms:
+// s is metres from the link's start, lateral is metres right of the centreline.
+//   walls, fences and props as above (props in frame R)   blobs [s, lateral, r, density, mix, treeScale]
+//   trees [s, lateral, type, scale]   paint [s, lateral, rx, rz, rotDeg from the road, kind, strength]
+export const detourDress = {
+  walls: [
+    [1, 56, 214, WALL_RUBBLE_LOW], [-1, 334, 432, WALL_RUBBLE], [1, 508, 566, WALL_RUBBLE_LOW],
+    [1, 716, 842, WALL_RUBBLE], [-1, 868, 930, WALL_RUBBLE_LOW], [1, 1004, 1096, WALL_RUBBLE],
+  ],
+  fences: [
+    [-1, 70, 206, 2.6], [1, 252, 330, 2.6], [-1, 470, 556, 2.4], [1, 604, 704, 2.6],
+    [-1, 724, 806, 2.6], [-1, 966, 1064, 2.4],
+  ],
+  props: [
+    [PROP_SIGN_BEND, R, 118, -4.4, 0, 1], [PROP_GATE, R, 221, -6, 90, 1], [PROP_BALE, R, 190, -21, 30, 1],
+    [PROP_BALE, R, 194, -23, -15, 1], [PROP_BALE, R, 205, -19, 60, 1],
+    [PROP_HOUSE_B, R, 272, -23, 68, 1], [PROP_SHED, R, 297, -19, -12, 1], [PROP_POSTBOX, R, 252, -5.2, 90, 1],
+    [PROP_ROCK, R, 148, 9, 40, 1.4], [PROP_ROCK, R, 363, 8, 100, 1.9], [PROP_ROCK, R, 371, 11.5, 20, 1.1],
+    [PROP_RUIN, R, 452, -42, 25, 1], [PROP_SIGN_CHIPPINGS, R, 488, -4.4, 0, 1],
+    [PROP_SIGN_BEND, R, 690, -4.4, 0, 1], [PROP_ROCK, R, 660, -7, 70, 1.6], [PROP_GATE, R, 852, 6, 90, 1],
+    [PROP_HOUSE_A, R, 905, -27, 80, 0.9], [PROP_BALE, R, 938, -16, 10, 1], [PROP_BALE, R, 945, -19, 75, 1],
+    [PROP_ROCK, R, 985, 8.5, 15, 1.5], [PROP_SIGN_BEND, R, 1040, -4.4, 0, 1],
+  ],
+  blobs: [
+    [96, 17, 7, 0.5, MIX_SCRUB, 0.9], [160, -22, 10, 0.55, MIX_BIRCH, 0.9], [262, -38, 16, 0.7, MIX_OAK, 1],
+    [318, 15, 9, 0.5, MIX_SCRUB, 0.9], [392, -19, 11, 0.6, MIX_MIXED, 0.9], [438, 22, 13, 0.55, MIX_BIRCH, 0.85],
+    [586, -18, 12, 0.55, MIX_MIXED, 0.8], [640, 24, 14, 0.6, MIX_CONIFER, 0.8],
+    [742, 34, 13, 0.4, MIX_OAK, 0.8], [800, 58, 18, 0.45, MIX_MIXED, 0.8], [852, 30, 10, 0.5, MIX_SCRUB, 0.9],
+    [884, -30, 13, 0.6, MIX_OAK, 0.9], [972, 20, 10, 0.55, MIX_BIRCH, 0.9], [1076, -22, 14, 0.6, MIX_MIXED, 0.9],
+    // copses along the tops of the banks
+    [690, 40, 9, 0.6, MIX_BIRCH, 0.85], [768, 46, 8, 0.7, MIX_CONIFER, 0.75], [826, 38, 10, 0.6, MIX_OAK, 0.8],
+    [900, 44, 9, 0.6, MIX_CONIFER, 0.75], [950, 52, 11, 0.5, MIX_MIXED, 0.8],
+  ],
+  trees: [
+    [62, 9, HAWTHORN, 0.9], [105, -8.5, HAWTHORN, 0.8], [134, 8, GORSE, 0.9], [138, 10.5, GORSE, 0.7],
+    [232, 8.5, OAK, 0.8], [246, -16, OAK, 0.75], [300, 9, HAWTHORN, 0.9], [346, 8.5, GORSE, 0.9],
+    [414, -9, OAK, 0.85], [476, 9, HAWTHORN, 0.85], [530, -9, BIRCH, 0.8], [536, -12, BIRCH, 0.65],
+    [578, 9, OAK, 0.8], [676, 9.5, HAWTHORN, 0.9], [760, -9, HAWTHORN, 0.85], [826, -10, OAK, 0.9],
+    [958, 9, GORSE, 0.9], [1018, -9, BIRCH, 0.85], [1110, 9, OAK, 0.8],
+  ],
+  paint: [
+    [120, 26, 20, 46, 8, SUN, 0.45], [210, -30, 24, 40, -10, SUN, 0.5], [350, 24, 22, 44, 0, LUSH, 0.6],
+    [520, 30, 26, 52, 12, SUN, 0.5], [690, -26, 20, 40, 0, LUSH, 0.55],
+    [790, 46, 34, 70, -6, SUN, 0.75], [760, 18, 12, 44, 0, LUSH, 0.9], [870, 20, 14, 50, -5, LUSH, 0.9], [930, 34, 26, 50, 0, SUN, 0.6], [1050, -30, 24, 46, 14, LUSH, 0.6],
+  ],
+};

@@ -111,7 +111,7 @@ export function setupShot(gd, balance, index) {
 
 function setMood(gd, balance, shot) {
   const env = gd.env;
-  env.set(balance.moods[shot.mood]);
+  env.set(balance.filmMoods[shot.mood]);
   gd.envRefY = gd.filmAnchorY + shot.keys[8];
   env[MP_FOG_BASE] += gd.envRefY;
   env[MP_MIST_TOP] += gd.envRefY;

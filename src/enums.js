@@ -175,7 +175,28 @@ export const MP_STONE_R = 66;   // tint of walls and masonry
 export const MP_STONE_G = 67;
 export const MP_STONE_B = 68;
 export const MP_MOSS = 69;      // share of stone tops grown over
-export const MP_COUNT = 70;
+// aerial perspective: the haze that grows with distance, apart from the fog lying in the valleys
+export const MP_AIR_DENSITY = 70;  // 1/m
+export const MP_AIR_START = 71;    // m of clear air in front of the camera
+export const MP_AIR_FALLOFF = 72;  // 1/m of height above the camera
+export const MP_AIR_SUN = 73;      // warm in-scatter on the sun's side
+export const MP_AIR_R = 74;        // 74..76
+// mist: MP_MIST_TOP is the highest of four level sheets, MP_MIST_DENSITY their peak density
+export const MP_MIST_THICK = 77;   // m, half thickness of a sheet
+export const MP_MIST_GAP = 78;     // m from one sheet down to the next
+export const MP_MIST_ROUGH = 79;   // m by which a sheet rises and falls
+export const MP_MIST_START = 80;   // m from the camera before mist begins
+// ground fog follows the terrain
+export const MP_GFOG_DENSITY = 81;
+export const MP_GFOG_HEIGHT = 82;  // m, e-folding height above the ground
+export const MP_GFOG_START = 83;   // m
+export const MP_SKY_VEIL = 84;     // thin streaked high cloud, 0..1
+export const MP_SKY_DISC = 85;     // how clearly the sun's disc shows, 0..1
+export const MP_SKY_HAZE = 86;     // height of the haze along the horizon (sine of the elevation)
+export const MP_SKY_BAND = 87;     // strength of a lighter band low in the sky
+export const MP_BAND_R = 88;       // 88..90
+export const MP_AIR_FAR = 91;    // 1/m of extra haze beyond balance distance, so far ranges go blue
+export const MP_COUNT = 92;
 
 // Game camera modes (C cycles).
 export const CAM_CINEMATIC = 0;

@@ -452,10 +452,12 @@ function isPole(type) {
 }
 
 // Three sagging-wire spans between consecutive poles, in the order the recipe lists them, plus a drop to
-// each nearby house.
-function placeWires(gd, balance, rec, from) {
+// each nearby house. In the film a recipe may move the far ends of its first span (rec.wireFan, metres
+// right, up and forward): there they pass over the camera, where no pole is ever in sight.
+function placeWires(gd, balance, slot, rec, from) {
   const p = balance.props, mask = p.pendingCap - 1, high = p.wireHeight;
-  let last = -1;
+  const h = gd.instHeading[slot], c = Math.cos(h), sn = Math.sin(h);
+  let last = -1, fan = gd.filmActive ? rec.wireFan : null;
   for (let k = 0; k < rec.props.length; k++) {
     if (!isPole(rec.props[k][0])) continue;
     let i = -1; // its pending slot; a copy may not have placed it
@@ -467,9 +469,17 @@ function placeWires(gd, balance, rec, from) {
       if (len < p.wireMaxSpan && len > 1) {
         const ox = (-dz / len) * p.wireSpread, oz = (dx / len) * p.wireSpread;
         for (let w = -1; w <= 1; w++) {
-          pushWire(gd, balance, gd.pendX[last] + ox * w, gd.pendY[last] + upTo(gd, balance, last, high), gd.pendZ[last] + oz * w,
+          let x = gd.pendX[last] + ox * w, y = gd.pendY[last] + upTo(gd, balance, last, high), z = gd.pendZ[last] + oz * w;
+          if (fan) {
+            const m = fan[w + 1];
+            x += c * m[0] + sn * m[2];
+            y += m[1];
+            z += sn * m[0] - c * m[2];
+          }
+          pushWire(gd, balance, x, y, z,
             gd.pendX[i] + ox * w, gd.pendY[i] + upTo(gd, balance, i, high), gd.pendZ[i] + oz * w, Math.max(gd.pendS[last], gd.pendS[i]), last, i);
         }
+        fan = null;
       }
     }
     last = i;
@@ -560,7 +570,7 @@ export function finalizeInstance(gd, balance, inst) {
     const from = gd.pendHead;
     placeFences(gd, balance, slot, rec);
     placeProps(gd, balance, slot, rec, first, last, s0, s1);
-    placeWires(gd, balance, rec, from);
+    placeWires(gd, balance, slot, rec, from);
     placeLines(gd, balance, slot, rec, first, last);
   }
   gd.finalZ = gd.nodeZ[n1];

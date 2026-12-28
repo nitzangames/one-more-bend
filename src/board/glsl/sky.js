@@ -22,6 +22,8 @@ vec3 skyColor(vec3 d, float disc) {
   float side = sat(dot(d.xz, uSunDir.xz) / max(length(d.xz) * length(uSunDir.xz), 1e-4) * 0.5 + 0.5);
   glow += uSkyGlow.rgb * (0.16 * side * side * side * side * exp(-y * 3.5));
   col += glow * (1.0 - 0.45 * sat(y * 2.0));
+  // a veiled sun is a soft wide glow with no edge
+  col += uSkyGlow.rgb * ((1.0 - uSkyFx.y) * 0.035 * hg(mu, 0.93));
 
   float fade = smoothstep(0.0, 0.07, d.y);
   vec2 wind = vec2(0.9, 0.4) * (uCamPos.w * uCloud.w);
@@ -45,15 +47,18 @@ vec3 skyColor(vec3 d, float disc) {
   // thin high veil, streaked across the wind
   vec2 q = vec2(dot(d.xz, vec2(0.8, 0.6)), dot(d.xz, vec2(-0.6, 0.8)) * 3.2) / (y + 0.3) + wind * 0.2;
   float v = texture(uNoise2D, q * 0.17).r * 0.72 + texture(uNoise2D, q * 0.57).g * 0.28;
-  float veil = smoothstep(0.47, 0.82, v) * (1.0 - 0.75 * uCloud.y) * fade;
+  float veil = smoothstep(0.47, 0.82, v) * fade * uSkyFx.x;
   col = mix(col, uCloudColor.rgb * 1.18 + glow * 0.8, veil * (0.1 + 0.36 * uCloud.x));
 
   float sunCover = 1.0 - sat(alpha + veil * 0.5);
-  col += disc * uSunColor.rgb * (uSunDir.w * 0.7) * smoothstep(0.99978, 0.99999, mu) * sunCover;
+  col += disc * uSkyFx.y * uSunColor.rgb * (uSunDir.w * 0.7) * smoothstep(0.99978, 0.99999, mu) * sunCover;
+
+  // a storm sky is a little lighter and warmer in a ragged band low down
+  float low = (d.y - 0.09 - (f - 0.5) * 0.08) / 0.07;
+  col = mix(col, uSkyBand.rgb, uSkyFx.w * exp(-low * low));
 
   // the horizon dissolves into the same haze the hills do
-  float top = 0.035 + min(uFog.x * 26.0, 0.13);
-  col = mix(hazeColor(d), col, smoothstep(-0.015, top, d.y));
+  col = mix(hazeColor(d), col, smoothstep(-0.015, uSkyFx.z, d.y));
   float s = shaftAt(d);
   col += (uSunColor.rgb * 0.22 + uSkyHorizon.rgb * 0.5) * s * (0.8 + 0.4 * texture(uNoise2D, vec2(d.x * 9.0, d.y * 1.3)).g);
   return col;

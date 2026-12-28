@@ -132,7 +132,15 @@ void main() {
   // the tracks stay dark and glossy long after the rest has drained
   float damp = max(smoothstep(thr - 0.17, thr, level), sat(rut * 1.3) * smoothstep(0.3, 0.62, n2.r + (n1.g - 0.5) * 0.3));
 
-  float rough = mix(0.82, 0.5, wet) - rut * wet * 0.24 - patched * 0.05 + mud * 0.05 + (tar.a - 0.5) * 0.25;
+  // water lies in broken patches, not in one smooth sheet: the highlights come out ragged
+  float gloss = smoothstep(0.42, 0.6, texture(uNoise2D, vec2(lat / 0.8, s / 6.0)).r + (n1.g - 0.5) * 0.45);
+  damp *= mix(0.3, 1.0, gloss);
+  // a muddy road is churned into clods
+  float churn = sat((dirt - 0.55) * 3.2) * (1.0 - bridge);
+  float clod = texture(uNoise2D, rd / 1.9).g;
+  alb *= mix(1.0, 0.3 + 1.2 * clod, churn * 0.8) * (1.0 - churn * 0.2);
+
+  float rough = mix(0.82, 0.5, wet) + (1.0 - gloss) * wet * 0.18 - rut * wet * 0.24 - patched * 0.05 + mud * 0.05 + (tar.a - 0.5) * 0.25;
   rough = mix(rough, 0.2, damp * wet);
   alb *= mix(1.0, 0.56, wet * (1.0 - verge * 0.5));
   alb *= mix(1.0, 0.55, damp * wet);
@@ -154,6 +162,8 @@ void main() {
   float rutSlope = rut * rx * 0.13 * sign(lat) * (0.4 + dirt);
   vec3 N = up + vec3(tn.x, 0.0, tn.y) * 0.8 + right * rutSlope;
   N += right * ((n1.r - 0.5) * 0.14 * dirt + crack * (cr - 0.5) * 6.0);
+  N += (right * (texture(uNoise2D, (rd + vec2(0.09, 0.0)) / 1.9).g - clod) + normalize(vT) * (texture(uNoise2D, (rd + vec2(0.0, 0.09)) / 1.9).g - clod))
+    * (-6.0 * churn * (1.0 - smoothstep(25.0, 60.0, distance(P, uCamPos.xyz))));
   if (puddle > 0.0) {
     vec3 flatN = up;
     if (uWeather.x > 0.01 && dist < 60.0) {
@@ -166,7 +176,7 @@ void main() {
   }
   N = normalize(N);
   // seen from far off, dust and the pale crown swallow the dark detail: the road reads as a light ribbon
-  float pale = smoothstep(70.0, 260.0, dist) * (1.0 - bridge * 0.5);
+  float pale = smoothstep(70.0, 260.0, dist) * (1.0 - bridge * 0.5) * (1.0 - wet * 0.75);
   alb = mix(alb, vec3(0.23, 0.2, 0.155) * mix(1.0, 0.8, wet), pale * 0.8);
   rough = mix(rough, 0.85, pale);
   float ao = mix(nt.a, ns.a, mud) * (1.0 - hole * 0.3);

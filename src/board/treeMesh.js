@@ -156,13 +156,13 @@ function birch(lod) {
     const mid = add(from, [Math.cos(a) * len * 0.6, len * 0.5, Math.sin(a) * len * 0.6]);
     const tip = add(from, [Math.cos(a) * len, len * 0.34, Math.sin(a) * len]);
     if (near) tube([from, mid, tip], [0.035, 0.018, 0.006], 3, BARK, 0.6, 0.7, rnd());
-    const sprays = near ? 34 : 5;
+    const sprays = near ? 24 : 4; // a birch is mostly air: the valley shows through its crown
     const phase = rnd();
     for (let s = 0; s < sprays; s++) {
       const t = range(0.3, 1.05);
       const hang = add(t < 0.6 ? lerp(from, mid, t / 0.6) : lerp(mid, tip, (t - 0.6) / 0.4), [range(-0.35, 0.35), range(-0.1, 0.25), range(-0.35, 0.35)]);
       const yaw = rnd() * 6.28;
-      const h = near ? range(0.36, 0.86) : range(0.55, 1.25) * 1.5, w = h * 0.5;
+      const h = near ? range(0.36, 0.86) : range(0.55, 1.25) * 1.5, w = h * 0.42;
       const up = unit([range(-0.25, 0.25), 1, range(-0.25, 0.25)]);
       card(sub(hang, mul(up, h * 0.92)), [Math.cos(yaw), 0, Math.sin(yaw)], up, w, h, A.BIRCH, whole, phase + s * 0.05);
     }

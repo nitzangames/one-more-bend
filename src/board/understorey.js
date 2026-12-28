@@ -48,13 +48,15 @@ export function refresh(u, gd, balance, slot) {
     const type = gd.treeType[t];
     if (type === TREE_JUNIPER || type === TREE_GORSE) continue;
     const x = gd.treeX[t], z = gd.treeZ[t];
+    // a handful of birches stays a light group, only a real birch wood closes up
+    const need = type === TREE_BIRCH ? rule.birchNeighbours : rule.neighbours;
     let near = 0;
-    for (let o = start; o < start + count && near < rule.neighbours; o++) {
+    for (let o = start; o < start + count && near < need; o++) {
       if (o === t || gd.treeType[o] === TREE_JUNIPER || gd.treeType[o] === TREE_GORSE) continue;
       const dx = gd.treeX[o] - x, dz = gd.treeZ[o] - z;
       if (dx * dx + dz * dz < rule.neighbourReach * rule.neighbourReach) near++;
     }
-    if (near < rule.neighbours) continue;
+    if (near < need) continue;
     const tint = gd.treeTint[t], scale = gd.treeScale[t];
     for (let k = 0; k < PER_TREE; k++) {
       const a = tint * 40 + k * 1.73;

@@ -289,7 +289,7 @@ export const balance = {
 
   // Render-only smaller crowns round trees that stand in a group, so woods close up into one canopy
   // while the authored trees keep their places and the skyline its shape (board/understorey.js).
-  understorey: { roadGap: 12, neighbourReach: 16, neighbours: 2, spread: [2.6, 8.5], size: [0.6, 0.95], roadClear: 2.5 },
+  understorey: { roadGap: 12, neighbourReach: 16, neighbours: 2, birchNeighbours: 4, spread: [2.6, 8.5], size: [0.6, 0.95], roadClear: 2.5 },
 
   // Tree drawing distances in metres (board/trees.js). Each level cross-fades into the next over
   // +-fade; bushes use them times bushReach.
@@ -304,6 +304,7 @@ export const balance = {
     clipLevels: 8, clipCells: 128, clipCell: 1,
     nearFadeStart: 1100, nearFadeEnd: 1400, // where the near height window hands over to the far one
     fogSteps: 28, fogReach: 1400,
+    playHaze: 0.67,      // haze and mist in the endless drive, as a share of the film's
     shutter: 0.015,      // s of motion smeared per frame, the mockup's 24 fps at about 190 deg
     maxBlur: 0.04,       // of screen width
     taaBlend: 0.08, taaGamma: 1.15,

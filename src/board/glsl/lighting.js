@@ -93,9 +93,12 @@ vec3 headLamp(vec4 lamp, vec3 P, vec3 N, vec3 V, vec3 diffuse, float rough, vec3
   if (spot <= 0.0) return vec3(0.0);
   // the video's pool is bright just ahead of the car and gone within about twenty metres
   float reach = 1.0 - 0.85 * smoothstep(40.0, 420.0, d2);
-  vec3 rad = vec3(1.0, 0.86, 0.62) * (lamp.w * 2100.0 * reach * spot / (d2 + 25.0));
-  // grazing light on a rough road still scatters back: never let it fall to nothing
-  float nl = max(dot(N, -dir), 0.22);
+  // what stands above the lamps gets only their spill: a wall is lit at its foot, not to its top
+  float foot = 1.0 - 0.82 * smoothstep(-0.6, 0.3, to.y);
+  vec3 rad = vec3(1.0, 0.86, 0.62) * (lamp.w * 2700.0 * reach * foot * spot / (d2 + 25.0));
+  // grazing light on a rough road still scatters back: never let it fall to nothing. A face that
+  // looks straight back at the lamps is held down to not much more than the road gets
+  float nl = clamp(dot(N, -dir), 0.22, 0.32);
   return (diffuse + ggx(N, V, -dir, rough, f0) * 0.4) * rad * nl;
 }
 

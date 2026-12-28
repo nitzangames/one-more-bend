@@ -63,6 +63,20 @@ vec3 hazeSun(vec3 d) {
   return uSunColor.rgb * (uSunDir.w * uFogColor.w) * (0.6 * hg(mu, uFog.w) + 0.4 * hg(mu, 0.35));
 }
 vec3 hazeColor(vec3 d) { return hazeAmbient(d) + hazeSun(d) * (1.0 - 0.45 * uSunColor.w); }
+// Aerial perspective: every distant thing fades towards this, so each ridge is a flatter and bluer
+// tone than the one in front of it.
+vec3 airColor(vec3 d) {
+  float s = shaftAt(d), mu = dot(d, uSunDir.xyz);
+  vec3 sun = uSunColor.rgb * (uSunDir.w * uAir.w) * (0.6 * hg(mu, uFog.w) + 0.4 * hg(mu, 0.35));
+  return uAirColor.rgb * (1.0 + s * 0.9) + uSunColor.rgb * (s * 0.14) + sun + vec3(0.55, 0.65, 0.9) * uWeather.w * 0.25;
+}
+// what is left of the light of something dist metres along d
+float airClear(vec3 d, float dist) {
+  float len = max(dist - uAir.y, 0.0), k = uAir.z * d.y;
+  float od = uAir.x * exp(-uAir.z * d.y * uAir.y) * (abs(k * len) < 1e-3 ? len : (1.0 - exp(-clamp(k * len, -8.0, 60.0))) / k);
+  // far ranges stand back in layers: nothing nearer than the far valley side is touched
+  return exp(-od - min(max(dist - 400.0, 0.0) * uAirColor.w, 2.5));
+}
 `;
 
 export function vertex(body) {

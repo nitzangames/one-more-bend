@@ -63,6 +63,7 @@ void main() {
 export const FOG_FS = fragment(CLOUD_SHADOW + `
 uniform sampler2D uTex0; // half depth
 uniform highp sampler3D uNoise3D;
+uniform sampler2D uHeightNear;
 uniform ivec2 uSteps; // count, unused
 uniform float uReach;
 in vec2 vUv;
@@ -75,12 +76,46 @@ float fogShadow(vec3 p) {
   return texture(uShadowMap, vec4(s.xy, float(c), min(s.z, 0.9999)));
 }
 
-float mistAt(vec3 p) {
-  float h = 1.0 - smoothstep(uMist.y - 14.0, uMist.y, p.y);
-  if (h <= 0.0 || uMist.x <= 0.0) return 0.0;
-  vec3 q = vec3(p.x, p.y * 3.0, p.z) / uMist.z + vec3(1.0, 0.13, 0.4) * (uCamPos.w * uMist.w / uMist.z);
-  float n = textureLod(uNoise3D, q * 0.5, 0.0).g * 0.62 + textureLod(uNoise3D, q * 2.0, 0.0).r * 0.38;
-  return uMist.x * h * sat((n - 0.36) * 3.4) * 1.6;
+float erfFast(float x) {
+  float x2 = x * x;
+  return sign(x) * sqrt(1.0 - exp(-x2 * (1.2732 + 0.147 * x2) / (1.0 + 0.147 * x2)));
+}
+
+// Four level sheets of mist lying one under another in the valleys, each with its own slow ragged
+// shape. Their depth along the ray is exact, so thin sheets cost nothing in march steps, and a crest
+// that stands above them stays clear of them. Returns the optical depth; lit: how much of it is in sun.
+float mistSheets(vec3 o, vec3 d, float far, out float lit) {
+  lit = 1.0;
+  float t0 = min(uSheets.w, far), span = far - t0;
+  if (uMist.x <= 0.0 || span <= 0.0) return 0.0;
+  float total = 0.0, sun = 0.0;
+  for (int k = 0; k < 4; k++) {
+    float fk = float(k), h = uMist.y - fk * uSheets.y;
+    // where the ray meets this sheet: that is where its shape is read
+    float t = abs(d.y) > 1e-4 ? clamp((h - o.y) / d.y, t0, far) : min(far, 600.0);
+    vec3 p = o + d * t;
+    vec2 q = p.xz + vec2(1.0, 0.4) * (uCamPos.w * uMist.w * (1.0 + 0.3 * fk));
+    float wide = textureLod(uNoise3D, vec3(q / (uMist.z * 4.0), 0.21 * fk + 0.05).xzy, 0.0).g;
+    float fine = textureLod(uNoise3D, vec3(q / uMist.z, 0.37 * fk + uCamPos.w * 0.004).xzy, 0.0).g;
+    float centre = h + ((wide - 0.5) * 2.4 + (fine - 0.5)) * uSheets.z;
+    float dens = uMist.x * smoothstep(0.3, 0.72, wide * 0.6 + fine * 0.4) * 2.0;
+    float u0 = (o.y + d.y * t0 - centre) / uSheets.x, u1 = (o.y + d.y * far - centre) / uSheets.x;
+    float mean = abs(u1 - u0) < 0.02 ? exp(-u0 * u0) : 0.886227 * (erfFast(u1) - erfFast(u0)) / (u1 - u0);
+    float od = dens * mean * span;
+    total += od;
+    sun += od * cloudShadow(p);
+  }
+  if (total > 0.0) lit = sun / total;
+  return total;
+}
+
+// fog that hugs the ground, patchy, from a little way out
+float groundFog(vec3 p, float t) {
+  if (uGroundFog.x <= 0.0 || t > 420.0) return 0.0;
+  float ground = max(textureLod(uHeightNear, p.xz / 3072.0, 0.0).r, 0.0);
+  float n = textureLod(uNoise3D, vec3(p.x / 48.0 + uCamPos.w * 0.02, p.z / 48.0, p.y / 24.0).xzy, 0.0).g;
+  return uGroundFog.x * exp(-max(p.y - ground, 0.0) / uGroundFog.y) * smoothstep(0.5, 1.5, t / uGroundFog.z)
+    * smoothstep(0.25, 0.75, n) * 2.0 * (1.0 - smoothstep(300.0, 420.0, t));
 }
 
 // optical depth of the exponential height fog along a segment
@@ -116,7 +151,7 @@ void main() {
     float t = scale * (exp(K * float(i) / count) - 1.0);
     float tm = mix(prev, t, jitter);
     vec3 p = uCamPos.xyz + dir * tm;
-    float dens = uFog.x * exp(-max(p.y - uFog.z, -30.0) * uFog.y) + mistAt(p);
+    float dens = uFog.x * exp(-max(p.y - uFog.z, -30.0) * uFog.y) + groundFog(p, tm);
     // keep the foreground clear and crisp
     dens *= smoothstep(4.0, 45.0, tm);
     float a = 1.0 - exp(-dens * (t - prev));
@@ -130,12 +165,14 @@ void main() {
   if (rest > 0.0) {
     float y = uCamPos.y + dir.y * reach;
     float od = heightDepth(y, dir.y, rest);
-    float mistLen = min(rest, 1800.0);
-    od += uMist.x * 0.35 * mistLen * (1.0 - smoothstep(uMist.y - 14.0, uMist.y, y + dir.y * mistLen * 0.5));
     float a = 1.0 - exp(-od);
     scat += T * a * hazeColor(dir);
     T *= 1.0 - a;
   }
+  float lit;
+  float clear = exp(-mistSheets(uCamPos.xyz, dir, min(maxT, 2600.0), lit));
+  scat += T * (1.0 - clear) * (amb + sun * lit);
+  T *= clear;
   outColor = vec4(scat, T);
 }
 `);
@@ -167,6 +204,12 @@ void main() {
   fog /= w;
   ao = d > 0.0 && scene.a > 0.5 ? ao / w : 1.0;
   vec3 col = scene.rgb * mix(1.0, ao, 0.85);
+  if (d > 0.0) {
+    vec2 n = gl_FragCoord.xy * uScreen.zw * 2.0 - 1.0;
+    vec3 ray = uCamFwd.xyz + uCamRight.xyz * (n.x * uCamRight.w) + uCamUp.xyz * (n.y * uCamUp.w);
+    float len = length(ray);
+    col = mix(airColor(ray / len), col, airClear(ray / len, z * len));
+  }
   outColor = vec4(col * fog.a + fog.rgb, scene.a);
 }
 `);

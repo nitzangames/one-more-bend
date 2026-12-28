@@ -49,6 +49,12 @@ const FIELDS = [
   ['uFlowers', 'vec4'],        // white, yellow, pink, lushness of green growth
   ['uLeaf', 'vec4'],           // tree crowns: brightness, saturation, unused, unused
   ['uStone', 'vec4'],          // masonry tint, w = moss
+  ['uAir', 'vec4'],            // aerial haze: density, start distance, height falloff, sun in-scatter
+  ['uAirColor', 'vec4'],       // colour; w: extra haze per metre on the far ranges
+  ['uSheets', 'vec4'],         // mist sheets: half thickness, spacing, undulation, start distance
+  ['uGroundFog', 'vec4'],      // density, e-folding height above the ground, start distance
+  ['uSkyFx', 'vec4'],          // high veil, sun disc, horizon haze height, low band strength
+  ['uSkyBand', 'vec4'],        // colour of the light band low in the sky
 ];
 
 export const F = {};
@@ -195,7 +201,7 @@ export function writeFrame(fr, gd, balance, width, height, zeroToOne) {
   env3(d, F.uCloudColor, env, E.MP_CLOUD_R, 0);
   vec4(d, F.uFog, env[E.MP_FOG_DENSITY], env[E.MP_FOG_FALLOFF], env[E.MP_FOG_BASE], env[E.MP_FOG_G]);
   env3(d, F.uFogColor, env, E.MP_FOG_R, env[E.MP_FOG_SUN]);
-  vec4(d, F.uMist, env[E.MP_MIST_DENSITY], env[E.MP_MIST_TOP], env[E.MP_MIST_SCALE], env[E.MP_MIST_SPEED]);
+  vec4(d, F.uMist, env[E.MP_MIST_DENSITY] * (gd.filmActive ? 1 : balance.render.playHaze), env[E.MP_MIST_TOP], env[E.MP_MIST_SCALE], env[E.MP_MIST_SPEED]);
   vec4(d, F.uWeather, env[E.MP_RAIN], env[E.MP_WET], env[E.MP_WIND], gd.flash);
   vec4(d, F.uGrade, env[E.MP_EXPOSURE], env[E.MP_CONTRAST], env[E.MP_SATURATION], env[E.MP_WARMTH]);
   vec4(d, F.uGrade2, env[E.MP_LIFT], env[E.MP_VIGNETTE], env[E.MP_GRAIN], env[E.MP_BLOOM]);
@@ -216,6 +222,14 @@ export function writeFrame(fr, gd, balance, width, height, zeroToOne) {
   env3(d, F.uFlowers, env, E.MP_FLOWER_W, env[E.MP_VEG_LUSH]);
   vec4(d, F.uLeaf, env[E.MP_LEAF_GAIN], env[E.MP_LEAF_SAT], 0, 0);
   env3(d, F.uStone, env, E.MP_STONE_R, env[E.MP_MOSS]);
+  // the endless drive sees a little further than the film, so the road ahead stays readable
+  const thick = gd.filmActive ? 1 : balance.render.playHaze;
+  vec4(d, F.uAir, env[E.MP_AIR_DENSITY] * thick, env[E.MP_AIR_START], env[E.MP_AIR_FALLOFF], env[E.MP_AIR_SUN]);
+  env3(d, F.uAirColor, env, E.MP_AIR_R, env[E.MP_AIR_FAR] * thick);
+  vec4(d, F.uSheets, env[E.MP_MIST_THICK], env[E.MP_MIST_GAP], env[E.MP_MIST_ROUGH], env[E.MP_MIST_START]);
+  vec4(d, F.uGroundFog, env[E.MP_GFOG_DENSITY] * thick, env[E.MP_GFOG_HEIGHT], env[E.MP_GFOG_START], 0);
+  vec4(d, F.uSkyFx, env[E.MP_SKY_VEIL], env[E.MP_SKY_DISC], env[E.MP_SKY_HAZE], env[E.MP_SKY_BAND]);
+  env3(d, F.uSkyBand, env, E.MP_BAND_R, 0);
   if (zeroToOne) vec4(d, F.uDepth, 1, 0, r.near, r.far);
   else vec4(d, F.uDepth, 2, -1, r.near, r.far);
 }

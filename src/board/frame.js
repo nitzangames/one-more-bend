@@ -265,7 +265,7 @@ export function writeFrame(fr, gd, balance, width, height, zeroToOne) {
   vec4(d, F.uSheets, env[E.MP_MIST_THICK], env[E.MP_MIST_GAP], env[E.MP_MIST_ROUGH], env[E.MP_MIST_START]);
   vec4(d, F.uGroundFog, env[E.MP_GFOG_DENSITY] * thick, env[E.MP_GFOG_HEIGHT], env[E.MP_GFOG_START], 0);
   vec4(d, F.uSkyFx, env[E.MP_SKY_VEIL], env[E.MP_SKY_DISC], env[E.MP_SKY_HAZE], env[E.MP_SKY_BAND]);
-  env3(d, F.uSkyBand, env, E.MP_BAND_R, 0);
+  env3(d, F.uSkyBand, env, E.MP_BAND_R, env[E.MP_SKY_SCUD]);
   writeWeather(d, fr, gd, balance);
   if (zeroToOne) vec4(d, F.uDepth, 1, 0, r.near, r.far);
   else vec4(d, F.uDepth, 2, -1, r.near, r.far);

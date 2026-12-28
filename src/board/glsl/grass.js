@@ -31,7 +31,9 @@ vec3 leafLight(vec3 P, vec3 N, float ao, float trans, float shadow) {
   float back = pow(sat(dot(-L, V)), 4.0);
   vec3 e = sun * (wrap / PI);
   // through a leaf the light turns yellow, and it is strongest looking towards the sun
-  e += sun * vec3(1.3, 1.12, 0.5) * (trans * (back * 1.0 + 0.1) / PI);
+  // wet blades glisten against a low sun, paler than dry ones
+  float pour = sat((uWeather.x - 0.6) * 4.0);
+  e += sun * mix(vec3(1.3, 1.12, 0.5), vec3(1.05, 1.32, 1.45), pour) * (trans * (back * (1.0 + 2.0 * pour) + 0.1) / PI);
   float contact = carAO(P);
   e *= mix(1.0, contact, 0.55);
   e += skyAmbient(N) * (ao * contact);
@@ -386,7 +388,8 @@ void main() {
   vec4 patchy = textureLod(uNoise2D, root / 24.0 + 0.71, 0.0);
   float bank = smoothstep(0.025, 0.2, 1.0 - ground.y);
   float like = smoothstep(0.52, 0.66, patchy.r) * (0.35 + 0.65 * max(bank, smoothstep(9.0, 3.0, vm.x))) + g.wood * 0.7 + bank * 0.22 + g.rough * 0.7;
-  if (hb.x > like * (1.0 - smoothstep(14.0, 30.0, vm.x) * 0.6)) DEAD
+  // nor among standing straw
+  if (hb.x > like * (1.0 - smoothstep(14.0, 30.0, vm.x) * 0.6) * (1.0 - 0.7 * g.gold)) DEAD
 
   bool bramble = hb.y < 0.3;
   float len = (bramble ? 0.45 + 0.4 * ha.z : 0.55 + 0.6 * ha.z) * smoothstep(0.7, 2.5, vm.x);

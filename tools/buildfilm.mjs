@@ -24,7 +24,7 @@ const SHOTS = [
   { first: 191, frames: 88, recipe: E.RC_B_LAKE_BRIDGE, at: [-58.74, 7.34, 101.51, -3.43], mood: E.MOOD_STORM, sunAz: 110,
     patch: [[191, 5, 155, 85, 1], [240, 5, 155, 85, 1], [250, -5, 165, 85, 1], [271, -40, 160, 85, 1]] },
   { first: 279, frames: 68, recipe: E.RC_D_RIDGE, at: [0, 48, 0, 0], mood: E.MOOD_RAIN, sunAz: 25,
-    patch: [[289, 28, 75, 55, 1], [337, 26, 100, 55, 1]] },
+    patch: [[289, 38, 55, 40, 1], [337, 40, 85, 45, 1]] },
   { first: 347, frames: 73, recipe: E.RC_E_VILLAGE, at: [0, 40, 0, 0], mood: E.MOOD_SUNRISE, sunAz: 0.5, patch: [] },
 ];
 

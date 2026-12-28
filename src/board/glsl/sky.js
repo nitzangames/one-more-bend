@@ -50,6 +50,15 @@ vec3 skyColor(vec3 d, float disc) {
   float veil = smoothstep(0.47, 0.82, v) * fade * uSkyFx.x;
   col = mix(col, uCloudColor.rgb * 1.18 + glow * 0.8, veil * (0.1 + 0.36 * uCloud.x));
 
+  // ragged scud under a rain sky: darker torn masses with paler breaks between them
+  if (uSkyBand.w > 0.0) {
+    vec2 sp = vec2(d.x, d.z * 1.3) / (y + 0.22) + wind * 2.0;
+    sp.y *= 1.5;
+    vec2 torn = texture(uNoise2D, sp * 0.06).rg - 0.5;
+    float a = texture(uNoise2D, sp * 0.062 + torn * 0.2).r * 0.76 + texture(uNoise2D, sp * 0.2 + torn * 0.3).g * 0.24;
+    col *= 1.0 + (smoothstep(0.34, 0.66, a) - 0.55) * uSkyBand.w * smoothstep(0.01, 0.16, d.y);
+  }
+
   // lightning lights the cloud round it, and the rain hanging beside it shows as a pale column
   if (uFlashDir.w > 0.0) {
     float m = max(dot(d, uFlashDir.xyz), 0.0);
@@ -70,7 +79,7 @@ vec3 skyColor(vec3 d, float disc) {
   // the horizon dissolves into the same haze the hills do
   col = mix(hazeColor(d), col, smoothstep(-0.015, uSkyFx.z, d.y));
   float s = shaftAt(d);
-  col += (uSunColor.rgb * 0.22 + uSkyHorizon.rgb * 0.5) * s * (0.8 + 0.4 * texture(uNoise2D, vec2(d.x * 9.0, d.y * 1.3)).g);
+  col += (uSunColor.rgb * 0.22 + uSkyHorizon.rgb * 0.5) * s * (0.91 + 0.18 * texture(uNoise2D, vec2(d.x * 7.0, d.y * 2.6)).g);
   return col;
 }
 `;

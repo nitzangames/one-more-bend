@@ -85,6 +85,7 @@ function row(m) {
   r[E.MP_SKY_HAZE] = m.skyFx[2];
   r[E.MP_SKY_BAND] = m.skyFx[3];
   set3(E.MP_BAND_R, m.band);
+  r[E.MP_SKY_SCUD] = m.scud || 0;
   return r;
 }
 
@@ -126,12 +127,12 @@ moods[E.MOOD_RAIN] = row({
   sunEl: 20, sun: [1, 0.68, 0.36], sunInt: 5.12,
   zenith: lin(0x545f6e), horizon: lin(0x676c73), glow: [0.22, 0.2, 0.16],
   cloud: [1.0, 0.5, 1.3, 0.01], cloudColor: lin(0x8f949c), cloudShadow: 0.64,
-  fog: [0.00225, 0.01152, -40, 0.66], fogColor: lin(0x707a82), fogSun: 0.05,
-  mist: [0.001, 0, 96, 2.0], rain: 0.85, wet: 0.9, wind: 0.7, lightning: 0.05,
-  grade: [1, 0.98, 1, 0.008, 0.012, 0.24, 0.018, 0.08], shaft: [-27, 0.3, 1.12], headlights: 0, tail: 1, ambient: 1.9, dry: -0.14,
+  fog: [0.00045, 0.01152, -40, 0.66], fogColor: lin(0x707a82), fogSun: 0.05,
+  mist: [0.0004, 0, 96, 2.0], rain: 0.85, wet: 0.9, wind: 0.7, lightning: 0.05,
+  grade: [1.02, 1.03, 1.0, 0.004, 0.009, 0.24, 0.018, 0.08], shaft: [-27, 0.3, 1.12], headlights: 0, tail: 1, ambient: 1.9, dry: -0.14,
   paint: [0.43, 0.45, 0.455],
-  veg: [1.05, -0.06, 0.9, 0.15], flowers: [0.65, 0.1, 0], lush: 0.95, leaf: [1.1, 0.72], stone: [0.78, 0.76, 0.66, 0.55],
-  air: [0.001121, 30, 0.006, 0.406], airColor: lin(0x71787c), sheets: [4.0, 10, 8, 40], ground: [0, 3, 40], skyFx: [0.3, 0, 0.08, 0], band: lin(0x000000),
+  veg: [1.05, -0.06, 0.9, 0.02], flowers: [0.65, 0.1, 0], lush: 0.95, leaf: [0.85, 0.74], stone: [0.55, 0.56, 0.52, 0.55],
+  air: [0.00075, 60, 0.006, 0.06, 0.0016], airColor: lin(0x6a737c), sheets: [4.0, 10, 8, 40], ground: [0, 3, 40], skyFx: [0.3, 0, 0.08, 0], band: lin(0x000000), scud: 0.7,
 });
 moods[E.MOOD_SUNRISE] = row({
   sunEl: 10.8, sun: [1.0, 0.8, 0.52], sunInt: 2.5,

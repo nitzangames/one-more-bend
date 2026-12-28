@@ -196,7 +196,8 @@ export const MP_SKY_HAZE = 86;     // height of the haze along the horizon (sine
 export const MP_SKY_BAND = 87;     // strength of a lighter band low in the sky
 export const MP_BAND_R = 88;       // 88..90
 export const MP_AIR_FAR = 91;    // 1/m of extra haze beyond balance distance, so far ranges go blue
-export const MP_COUNT = 92;
+export const MP_SKY_SCUD = 92;   // contrast of the ragged cloud hanging under a rain sky
+export const MP_COUNT = 93;
 
 // Game camera modes (C cycles).
 export const CAM_CINEMATIC = 0;

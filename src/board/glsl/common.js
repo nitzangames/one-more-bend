@@ -68,7 +68,8 @@ vec3 hazeColor(vec3 d) { return hazeAmbient(d) + hazeSun(d) * (1.0 - 0.45 * uSun
 vec3 airColor(vec3 d) {
   float s = shaftAt(d), mu = dot(d, uSunDir.xyz);
   vec3 sun = uSunColor.rgb * (uSunDir.w * uAir.w) * (0.6 * hg(mu, uFog.w) + 0.4 * hg(mu, 0.35));
-  return uAirColor.rgb * (1.0 + s * 0.9) + uSunColor.rgb * (s * 0.14) + sun + vec3(0.55, 0.65, 0.9) * uWeather.w * 0.25;
+  // only a little of the light shaft: what stands far off must not outshine the sky behind it
+  return uAirColor.rgb * (1.0 + s * 0.35) + uSunColor.rgb * (s * 0.04) + sun + vec3(0.55, 0.65, 0.9) * uWeather.w * 0.25;
 }
 // what is left of the light of something dist metres along d
 float airClear(vec3 d, float dist) {

@@ -53,9 +53,12 @@ Growth growthAt(vec2 xz, vec4 mk, float bank) {
   g.tip = mix(deep, lush, smoothstep(0.34, 0.66, a.g + (c.r - 0.5) * 0.4));
   g.tip = mix(g.tip, olive, smoothstep(0.5, 0.75, b.r) * 0.7) * uFlowers.w;
   g.straw = mix(vec3(0.2, 0.135, 0.034), vec3(0.23, 0.092, 0.022), red);
+  // beaten by a downpour straw bleaches: pale stems with little colour in them
+  g.straw = mix(g.straw, vec3(0.19, 0.175, 0.095), sat((uWeather.x - 0.6) * 4.0));
   g.base = mix(vec3(0.016, 0.033, 0.007), vec3(0.04, 0.042, 0.011), g.gold);
   g.tip = mix(g.tip, vec3(0.038, 0.052, 0.017), g.rough * 0.85);
   g.head = mix(vec3(0.24, 0.22, 0.11), mix(vec3(0.33, 0.19, 0.046), vec3(0.31, 0.128, 0.038), red), sat(g.gold * 1.5));
+  g.head = mix(g.head, vec3(0.32, 0.29, 0.17), sat((uWeather.x - 0.6) * 4.0));
   g.seed *= 1.0 - 0.6 * g.rough;
   g.head *= 1.0 - 0.35 * g.rough;
   g.gold *= 1.0 - 0.6 * bank;

@@ -175,16 +175,19 @@ void main() {
   vec3 V = normalize(uCamPos.xyz - p);
   float z = dot(p - uCamPos.xyz, uCamFwd.xyz);
   float px = pixelSize(z);
+  // heavy rain falls as short fat dashes
+  float heavy = sat((uWeather.x - 0.6) * 4.0);
+  streak *= 1.0 - 0.3 * heavy;
   vec3 side = normalize(cross(streak, V));
   float along = corner.y * 0.5 + 0.5;
-  float w = px * (0.6 + 1.7 * s.w * sat(1.0 - z / 10.0));
+  float w = px * (0.6 + 0.45 * heavy + 1.7 * s.w * sat(1.0 - z / 10.0));
   vec3 pos = p - streak * along + side * corner.x * w;
 
   // lit by the grey sky, far more by a flash, and red behind the car
   vec3 col = (uFogColor.rgb * 0.55 + uSkyHorizon.rgb * 0.45) + vec3(0.6, 0.72, 1.0) * uWeather.w * 1.4;
   vec3 d = p - (uTailL.xyz + uTailR.xyz) * 0.5;
-  col += vec3(1.0, 0.1, 0.04) * uTailL.w * exp(-dot(d, d) * 0.3) * 1.2;
-  float a = (0.09 + 0.36 * s.y * s.y * s.y) * (1.0 + uWeather.w * 0.9) * uDrift2.w;
+  col += vec3(1.0, 0.1, 0.04) * uTailL.w * exp(-dot(d, d) * 0.3) * 0.5;
+  float a = (0.09 + 0.36 * s.y * s.y * s.y) * (1.0 + uWeather.w * 0.5) * (1.0 + 0.6 * heavy) * uDrift2.w;
   // drops too near are a blur too wide to see; the far end of the box fades into the haze
   a *= smoothstep(0.5, 2.2, z) * (1.0 - smoothstep(uBox.z * 0.55, uBox.z * 0.85, z));
   vUv = vec2(corner.x, along);

@@ -147,13 +147,15 @@ void main() {
   const float K = 4.2;
   float scale = reach / (exp(K) - 1.0), count = float(uSteps.x);
   float jitter = ignFrame(gl_FragCoord.xy);
+  // under the light shaft the air is full of rain and glows: the fog thickens there, down to the road
+  float beam = sky ? 1.0 : 1.0 + 8.0 * shaftAt(vec3(dir.x, 0.0, dir.z));
   float T = 1.0, prev = 0.0;
   vec3 scat = vec3(0.0);
   for (int i = 1; i <= uSteps.x; i++) {
     float t = scale * (exp(K * float(i) / count) - 1.0);
     float tm = mix(prev, t, jitter);
     vec3 p = uCamPos.xyz + dir * tm;
-    float dens = uFog.x * exp(-max(p.y - uFog.z, -30.0) * uFog.y) + groundFog(p, tm);
+    float dens = uFog.x * mix(1.0, beam, smoothstep(30.0, 110.0, tm)) * exp(-max(p.y - uFog.z, -30.0) * uFog.y) + groundFog(p, tm);
     // keep the foreground clear and crisp
     dens *= smoothstep(4.0, 45.0, tm);
     float a = 1.0 - exp(-dens * (t - prev));
@@ -166,7 +168,7 @@ void main() {
   float rest = maxT - reach;
   if (rest > 0.0) {
     float y = uCamPos.y + dir.y * reach;
-    float od = heightDepth(y, dir.y, rest);
+    float od = heightDepth(y, dir.y, rest) * beam;
     float a = 1.0 - exp(-od);
     scat += T * a * hazeColor(dir);
     T *= 1.0 - a;

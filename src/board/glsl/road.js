@@ -100,7 +100,7 @@ vec4 carMirror(vec3 P, vec3 R, float brk) {
   // the smear runs a long way below the car and thins out
   float high = 1.0 - smoothstep(1.3, 3.2, h.y + brk * 0.4);
   float lamp = exp(-pow((abs(h.x) - 0.66) / 0.12, 2.0)) * exp(-pow((h.y - 0.85 - brk * 0.3) / 0.45, 2.0));
-  vec3 seen = vec3(0.004, 0.0035, 0.0035) + vec3(0.014, 0.0008, 0.0008) * min(uTailL.w, 1.2) + vec3(0.036, 0.0012, 0.001) * lamp * min(uTailL.w, 1.2);
+  vec3 seen = vec3(0.004, 0.0035, 0.0035) + vec3(0.014, 0.0008, 0.0008) * min(uTailL.w, 1.2) + vec3(0.026, 0.0009, 0.0008) * lamp * min(uTailL.w, 1.2);
   return vec4(seen, side * high * smoothstep(0.5, 1.4, ro.z) * (1.0 - smoothstep(9.0, 15.0, ro.z)));
 }
 
@@ -193,7 +193,7 @@ void main() {
   float gx = (al - 0.82 - wander + (n1.g - 0.5) * 0.16) / 0.085;
   float storm = sat((uWeather.x - 0.6) * 4.0); // heavy rain fills the ruts from end to end
   float glint = exp(-gx * gx * (1.0 - 0.6 * storm)) * smoothstep(0.46 - 0.2 * storm, 0.6, texture(uNoise2D, vec2(lat / 3.0 + 0.7, s / 11.0)).r + (n1.r - 0.5) * 0.3)
-    * smoothstep(0.35, 0.7, wet) * sat(dirt * 2.5) * (1.0 - bridge);
+    * smoothstep(0.35, 0.7, wet) * sat((dirt - 0.12) * 2.5) * (1.0 - bridge);
 
   float rough = mix(0.82, 0.5, wet) + (1.0 - gloss) * wet * 0.18 - rut * wet * 0.24 - patched * 0.05 + mud * 0.05 + (tar.a - 0.5) * 0.25;
   rough = mix(rough, 0.2, damp * wet);
@@ -203,6 +203,8 @@ void main() {
   rough = max(rough, loose * 0.72 * (1.0 - damp));
   alb *= mix(1.0, 0.5, wet * (1.0 - verge * 0.5));
   alb *= mix(1.0, 0.55, damp * wet);
+  // under a downpour the road loses its warmth: wet grey stone and black water
+  alb = mix(alb, vec3(dot(alb, vec3(0.2126, 0.7152, 0.0722))) * 0.75, storm * 0.6);
 
   float dist = distance(P, uCamPos.xyz);
   float aa = max(fwidth(lat), 0.004);

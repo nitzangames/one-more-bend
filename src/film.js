@@ -865,7 +865,7 @@ export const film = {
   },
   { // shot 4
     first: 279, frames: 68, recipe: 2, at: [0, 48, 0, 0], mood: 3, sunAz: 25,
-    patch: [[289, 28, 75, 55, 1], [337, 26, 100, 55, 1]],
+    patch: [[289, 38, 55, 40, 1], [337, 40, 85, 45, 1]],
     duplicates: [283, 288, 293, 298, 303, 308, 313, 318, 323, 328, 333, 338, 343],
     // per distinct source frame: camera x y z yaw pitch roll vfov, car x y z yaw pitch roll
     keys: new Float32Array([

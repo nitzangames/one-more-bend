@@ -273,6 +273,7 @@ function placeMoods(gd, balance, slot, rec) {
   if (!gd.instVaried[slot]) {
     for (let k = 0; k < rec.keys.length; k++) {
       const key = rec.keys[k];
+      if (k > 0 && key[1] === rec.keys[k - 1][1] && key[2] === rec.keys[k - 1][2]) continue; // only the road changes here
       pushMood(gd, balance, worldS(gd, balance, slot, anchor + key[0]), key[1], gd.instHeading[slot] + key[2] * DEG);
     }
     return;

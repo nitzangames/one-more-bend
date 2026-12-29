@@ -1,7 +1,7 @@
 {
   "$schema": "https://cdn.playharmony.ai/hm/schemas/v1/manifest.schema.json",
   "schema_version": 1,
-  "game_id": "TO-BE-SET",
+  "game_id": "07bbffd0-c279-4fed-a5e5-adab163e0322",
   "title": "One More Bend",
   "build": "./dist-harmony",
   "description": "One More Bend is an endless rally drive over wet gravel roads through Highland weather that keeps changing: dawn mist above a lake, a storm over a stone bridge, rain on a ridge, sunrise in a village. There is no timer and there are no opponents.\n\nTake the bends at your own pace, slide the car on the handbrake, or let it drive itself and watch. The road is made as you go, so it does not run out, and the game remembers where you stopped. A short film in five scenes can be played from the menu.\n\nKeyboard: arrows or W A S D to drive and steer, Space handbrake, C camera, P autopilot, R put the car back on the road, Esc menu. Gamepad: right trigger drive, left trigger brake, left stick steer, A handbrake. Touch screen: steer with your left thumb; Drive, Brake and Hand brake are under your right. Plays upright or on its side.",

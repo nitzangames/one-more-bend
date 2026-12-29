@@ -1,5 +1,7 @@
 # One More Bend
 
+**Play it in the browser:** [nitzan.games](https://nitzan.games/play/one-more-bend) or [Harmony](https://playharmony.ai/games/07bbffd0/One-More-Bend), on a computer or a phone.
+
 A rally drive over wet highland gravel that never ends, in plain WebGL2. No libraries, no build
 step and no asset files: the landscape, the car, the weather and every sound are made by the code.
 

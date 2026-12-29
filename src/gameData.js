@@ -9,7 +9,8 @@ export function allocateGameData(gd, balance) {
   gd.seed = balance.defaultSeed;
   gd.originZ = 0; // absolute z = local z + originZ (changes only on rebase)
   gd.rebaseCount = 0; // renderer: shift remembered camera matrices when this changes
-  gd.worldEpoch = 0;  // renderer: upload all world data again when this changes (load, warp, rebase)
+  gd.worldEpoch = 0;  // renderer: upload the world's meshes again when this changes (load, warp, rebase)
+  gd.terrainEpoch = 0; // the window was emptied: the terrain textures go up again whole (not at a rebase)
   gd.time = 0;
   gd.overflow = 0; // counts ring capacity violations; stays 0 in a healthy run
 
@@ -104,6 +105,11 @@ export function allocateGameData(gd, balance) {
   gd.blockZ = new Int32Array(1024).fill(NO_BLOCK);
   gd.blockDirty = new Uint8Array(1024);
   gd.blockStale = new Uint8Array(1024);
+  // a slot that holds no heights because no camera of the film can see it (logic/filmCache.js)
+  gd.blockHollow = new Uint8Array(1024);
+  gd.slotEntry = new Int32Array(1024).fill(-1); // the cache entry whose heights and mask the slot holds
+  gd.pickSlot = 0; gd.pickX = 0; gd.pickZ = 0; // the block streaming wants next
+  gd.keyA = 0; gd.keyB = 0; // fingerprint of a block (logic/terrain.js blockKey)
   gd.blockMinY = new Float32Array(1024);
   gd.blockMaxY = new Float32Array(1024);
   gd.farBlockX = new Int32Array(256).fill(NO_BLOCK);
@@ -333,6 +339,13 @@ export function allocateGameData(gd, balance) {
   gd.filmLoops = 0; gd.gameSeed = balance.defaultSeed;
   gd.filmAnchorX = 0; gd.filmAnchorY = 0; gd.filmAnchorZ = 0; gd.filmAnchorH = 0;
   gd.filmPose = new Float64Array(13);
+  gd.filmCache = null; // made when the film is first played: allocateFilmCache
+  gd.filmPrep = -1; gd.filmPrepAt = -1; // the shot being prepared and how far through it
+  gd.filmCached = -1; // the shot whose cached blocks streaming takes, -1 none
+  gd.filmRestore = 0; // 1 = on the way back: take the drive's blocks from the cache
+  gd.filmNext = 0;    // the shot to show once prepared
+  gd.terrainCut = -1; // gd.terrainEpoch of a cut filled from the cache: only changed blocks go up
+  gd.viewAspect = 16 / 9; // input: width over height of the picture (main.js)
   gd.filmCh = new Float32Array(FEV_COUNT);
   gd.flame = 0; // exhaust flame 0..1
 
@@ -356,4 +369,38 @@ export function allocateGameData(gd, balance) {
   gd.birdZ = new Float32Array(balance.birds);
   gd.birdPhase = new Float32Array(balance.birds);
   gd.flockSlot = -1; gd.flockX = 0; gd.flockY = 0; gd.flockZ = 0; gd.flockH = 0;
+}
+
+// The film's cache (logic/filmCache.js): packed blocks in pages of words, and for each shot what to copy
+// where at its cut. The one allocation made after the start: only a player who plays the film needs it,
+// and it is dropped if the graphics are lost.
+function filmStore(mb, entries) {
+  return {
+    pages: [], floats: [], used: 0,        // words handed out
+    cap: Math.floor((mb * 1e6) / 4),
+    entryN: 0,
+    at: new Int32Array(entries), words: new Int32Array(entries), kind: new Uint8Array(entries),
+    keyA: new Int32Array(entries), keyB: new Int32Array(entries), trees: new Uint8Array(entries),
+    minY: new Float32Array(entries), maxY: new Float32Array(entries),
+    table: new Int32Array(entries * 2),    // open addressing on keyA: entry + 1
+  };
+}
+
+export function allocateFilmCache(balance) {
+  const m = balance.filmMode, shots = balance.film.shots.length;
+  const near = m.cacheSide * m.cacheSide, far = 256, chunks = balance.walls.chunks;
+  return {
+    ...filmStore(m.cacheMB, 8192),         // what the shots share
+    drive: filmStore(m.driveMB, 1100),     // the world the player left, to come back to
+    lo: 0, hi: 0,                          // the screen shapes covered
+    aspects: new Float64Array(4), aspectN: 0,
+    ready: new Uint8Array(shots),
+    nearN: new Int32Array(shots), nearX: new Int32Array(shots * near), nearZ: new Int32Array(shots * near),
+    see: new Uint8Array(shots * near), nearEntry: new Int32Array(shots * near),
+    farX: new Int32Array(shots * far), farZ: new Int32Array(shots * far), farEntry: new Int32Array(shots * far),
+    chunkN: new Int32Array(shots), chunkId: new Int32Array(shots * chunks), chunkStones: new Int32Array(shots * chunks),
+    chunkEntry: new Int32Array(shots * chunks),
+    seen: new Uint8Array(near),            // scratch: what the camera can see (logic/filmView.js)
+    pose: new Float64Array(13),
+  };
 }

@@ -58,7 +58,8 @@ export function init(gl, gd, balance) {
     shadow: createProgram(gl, 'terrainShadow', TERRAIN_VS, TERRAIN_SHADOW_FS),
     mirror: createProgram(gl, 'terrainReflect', TERRAIN_VS, TERRAIN_REFLECT_FS),
     uLevel: [null, null, null], uWindow: [null, null, null], // by PASS_*
-    epoch: -1, // gd.worldEpoch of the last full upload
+    epoch: -1, // gd.terrainEpoch of the last full upload
+    rebase: 0, // gd.rebaseCount the far texture was sent at
     paint: createTexture(gl, gl.TEXTURE_2D, gl.RGBA8, balance.features.paintSize, balance.features.paintSize, 1),
     paintRev: -1,
   };
@@ -90,19 +91,28 @@ export function update(gl, res, gd, balance) {
     gl.bindTexture(gl.TEXTURE_2D, res.paint);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, n, n, gl.RGBA, gl.UNSIGNED_BYTE, gd.paintMap);
   }
-  if (res.epoch !== gd.worldEpoch) {
-    res.epoch = gd.worldEpoch;
+  // the window was emptied: everything goes up, unless a cut of the film filled it from its cache, when
+  // only what changed does (a slot that is not dirty holds what the texture holds)
+  const emptied = res.epoch !== gd.terrainEpoch, cached = emptied && gd.terrainCut === gd.terrainEpoch;
+  res.epoch = gd.terrainEpoch;
+  if (emptied && !cached) {
     gl.bindTexture(gl.TEXTURE_2D, res.heightNear);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, t.nearSize, t.nearSize, gl.RED, gl.FLOAT, gd.heightNear);
     gl.bindTexture(gl.TEXTURE_2D, res.maskNear);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, t.nearSize, t.nearSize, gl.RGBA, gl.UNSIGNED_BYTE, gd.maskNear);
+    gd.blockDirty.fill(0);
+  }
+  // the far rows are swapped when the world is shifted back: that small texture goes again whole, the near
+  // one keeps its texels
+  if (emptied || res.rebase !== gd.rebaseCount) {
+    res.rebase = gd.rebaseCount;
     gl.bindTexture(gl.TEXTURE_2D, res.heightFar);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, t.farSize, t.farSize, gl.RED, gl.FLOAT, gd.heightFar);
-    gd.blockDirty.fill(0);
     gd.farBlockDirty.fill(0);
-    return;
+    if (emptied && !cached) return;
   }
-  let budget = r.blocksPerFrame;
+  // a cut sends all it changed at once
+  let budget = cached ? 1024 : r.blocksPerFrame;
   for (let s = 0; s < 1024 && budget > 0; s++) {
     if (!gd.blockDirty[s]) continue;
     const x = (s & 31) * t.blockTexels, y = (s >> 5) * t.blockTexels;

@@ -26,8 +26,8 @@ export function placeCar(gd, balance, s) {
   gd.carSpeed = 0;
 }
 
-// Picks the most urgent near block (closest to a point ahead of the car) and bakes it.
-function bakeNearest(gd, balance) {
+// Picks the most urgent near block (closest to a point ahead of the car) into gd.pickSlot, pickX, pickZ.
+export function pickNear(gd) {
   const cx = Math.floor(gd.carX / BLOCK), cz = Math.floor(gd.carZ / BLOCK);
   const ax = gd.carX + Math.sin(gd.carHeading) * LOOK_AHEAD, az = gd.carZ - Math.cos(gd.carHeading) * LOOK_AHEAD;
   let best = 1e18, bestSlot = -1, bestX = 0, bestZ = 0;
@@ -41,11 +41,19 @@ function bakeNearest(gd, balance) {
     }
   }
   if (bestSlot < 0) return false;
-  bakeBlock(gd, balance, bestSlot, bestX, bestZ);
+  gd.pickSlot = bestSlot;
+  gd.pickX = bestX;
+  gd.pickZ = bestZ;
   return true;
 }
 
-function bakeNearestFar(gd, balance) {
+function bakeNearest(gd, balance) {
+  if (!pickNear(gd)) return false;
+  bakeBlock(gd, balance, gd.pickSlot, gd.pickX, gd.pickZ);
+  return true;
+}
+
+export function bakeNearestFar(gd, balance) {
   const cx = Math.floor(gd.carX / FAR_BLOCK), cz = Math.floor(gd.carZ / FAR_BLOCK);
   let best = 1e18, bestSlot = -1, bestX = 0, bestZ = 0;
   for (let bz = cz - FAR_HALF; bz < cz + FAR_HALF; bz++) {
@@ -69,7 +77,7 @@ function chunkWanted(gd, balance, c) {
     && gd.chunkId[c & (balance.walls.chunks - 1)] !== c;
 }
 
-function buildNearestChunk(gd, balance) {
+export function buildNearestChunk(gd, balance) {
   const w = balance.walls, here = Math.floor(gd.carS / w.chunkLen);
   for (let k = 0; k < w.chunks - w.chunksBehind; k++) {
     if (chunkWanted(gd, balance, here + k)) { buildWallChunk(gd, balance, here + k); return true; }
@@ -89,6 +97,9 @@ function retireRoad(gd, balance) {
 // Forgets every block and chunk, so the next bakes rebuild the whole window.
 export function resetStream(gd) {
   gd.worldEpoch++;
+  gd.terrainEpoch++;
+  gd.blockHollow.fill(0);
+  gd.filmCached = -1;
   gd.roadPending = 0;
   gd.roadAt = 0;
   gd.roadTarget = 0;
@@ -222,7 +233,8 @@ function swapAt(a, i, j) {
 }
 
 // Moves every world position by shift metres in z (a multiple of the near window). The near textures
-// keep their texels. The far window is half a turn round, so its rows are swapped and marked dirty.
+// keep their texels. The far window is half a turn round, so its rows are swapped and marked dirty; the
+// renderer sends that one again whole (rebaseCount).
 export function rebase(gd, balance, shift) {
   gd.originZ -= shift;
   gd.rebaseCount++;

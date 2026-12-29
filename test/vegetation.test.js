@@ -58,7 +58,7 @@ function world(trees) {
     treeX: new Float32Array(n), treeZ: new Float32Array(n), treeScale: new Float32Array(n), treeTint: new Float32Array(n),
     treeType: new Uint8Array(n), treeBlockCount: new Uint8Array(1024), blockX: new Int32Array(1024), blockZ: new Int32Array(1024),
     maskNear: new Uint8Array(2048 * 2048 * 4).fill(255), heightNear: new Float32Array(2048 * 2048).fill(5),
-    worldEpoch: 0, rebaseCount: 0,
+    blockHollow: new Uint8Array(1024), worldEpoch: 0, rebaseCount: 0,
   };
   trees.forEach(([x, z, type], i) => {
     gd.treeX[i] = x;

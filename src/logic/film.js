@@ -11,9 +11,12 @@ import { ensureRoad, resetRoad } from './roadgen.js';
 import { sampleAtS } from './samples.js';
 import { trackQueryFull } from './road.js';
 import { bakeItems, bakeSome, placeRoad, tickStream } from './stream.js';
+import { tickPaint } from './paint.js';
+import { allReady, coverView, covers, loadShot, planShot, prepShot, saveDrive, streamCached } from './filmCache.js';
+import { allocateFilmCache } from '../gameData.js';
 import { locateCar, spinWheels } from './car.js';
 import { setDrift, setSunPatch } from './mood.js';
-import { addRidge, addShotVeg } from './place.js';
+import { addRidge, addShotVeg, emitProps } from './place.js';
 import { resetParticles, tickParticles } from './particles.js';
 import { flapBirds } from './birds.js';
 
@@ -306,13 +309,68 @@ function enter(gd, balance) {
   gd.autopilot = 0;
 }
 
-// Starts playback at the top of a shot's first frame (or anywhere); ticks bake the world first.
+// Starts playback at the top of a shot's first frame (or anywhere). Ticks then prepare the cache (the
+// first time, or for a picture of another shape) and show the frame.
 export function startFilm(gd, balance, frame = 1) {
+  // first of all, while the window still holds the drive: keep it for the way back
+  gd.filmCache ??= allocateFilmCache(balance);
+  if (!gd.filmActive) saveDrive(gd, balance);
   enter(gd, balance);
-  const film = balance.film, index = filmShotOf(film, frame);
-  setupShot(gd, balance, index);
+  const film = balance.film;
   gd.filmTime = (frame - 1) / film.fps;
   gd.filmFrame = frame;
+  // left to tickFilm, even when all is ready: the tick a film starts on must not move it on as well
+  gd.filmShot = filmShotOf(film, frame);
+  gd.filmCached = -1;
+  gd.filmPrep = -1;
+  gd.filmState = FILM_BAKING;
+}
+
+// Moves to shot `index`, whose time gd.filmTime already holds: from the cache, or after preparing it.
+function cut(gd, balance, index) {
+  gd.filmCache ??= allocateFilmCache(balance);
+  const c = gd.filmCache;
+  gd.filmShot = index;
+  gd.filmNext = index;
+  if (!covers(c, gd) || !allReady(c)) {
+    if (!covers(c, gd)) coverView(c, gd, balance);
+    gd.filmPrep = c.ready.indexOf(0);
+    gd.filmPrepAt = -1;
+    gd.bakeProgress = 0;
+    gd.filmState = FILM_BAKING;
+    return;
+  }
+  setupShot(gd, balance, index);
+  if (loadShot(gd, balance, index) === 0) show(gd, balance);
+  // what the cache could not hold is baked by the ticks that follow
+  else gd.bakeProgress = 0;
+}
+
+// The window is filled: run the weather up to the film's time and play.
+function show(gd, balance) {
+  emitProps(gd, balance);
+  tickPaint(gd, balance);
+  preroll(gd, balance, gd.filmTime - shotStart(balance.film, gd.filmShot));
+  gd.filmState = FILM_PLAY;
+}
+
+// One tick of preparing: a shot's road and list if it has none yet, and some of its blocks.
+function prepare(gd, balance) {
+  const c = gd.filmCache, shots = balance.film.shots.length, k = gd.filmPrep;
+  let budget = balance.filmMode.prepPerTick;
+  if (gd.filmPrepAt < 0) {
+    setupShot(gd, balance, k);
+    planShot(c, gd, balance, k);
+    gd.filmPrepAt = 0;
+    budget /= 2; // the road and the list took the other half
+  }
+  const done = prepShot(gd, balance, k, budget);
+  gd.bakeProgress = (k + done) / shots;
+  if (done < 1) return;
+  c.ready[k] = 1;
+  gd.filmPrep = c.ready.indexOf(0);
+  gd.filmPrepAt = -1;
+  if (gd.filmPrep < 0) cut(gd, balance, gd.filmNext);
 }
 
 export function tickFilm(gd, balance, dt) {
@@ -320,23 +378,32 @@ export function tickFilm(gd, balance, dt) {
   let index = gd.filmShot;
   if (gd.filmState === FILM_BAKING) {
     // the frame counter waits for the world
-    if (bakeItems(gd, balance, balance.filmMode.bakePerTick) >= 1) {
-      preroll(gd, balance, gd.filmTime - shotStart(film, index));
-      gd.filmState = FILM_PLAY;
-    }
+    if (gd.filmPrep >= 0) prepare(gd, balance);
+    else if (gd.filmCached < 0) cut(gd, balance, index);
+    else if (bakeItems(gd, balance, balance.filmMode.bakePerTick) >= 1) show(gd, balance);
+    return;
+  }
+  // a picture turned or stretched further than was allowed for would show the blocks left out: the film
+  // is prepared again, and goes on from here
+  if (gd.filmCached >= 0 && !covers(gd.filmCache, gd)) {
+    cut(gd, balance, index);
     return;
   }
   gd.filmTime += dt;
   const local = gd.filmTime - shotStart(film, index);
   if (local >= film.shots[index].frames / film.fps - 1e-9) {
     index = (index + 1) % film.shots.length;
-    if (index === 0) gd.filmLoops++;
-    setupShot(gd, balance, index);
+    if (index === 0) {
+      gd.filmLoops++;
+      if (gd.filmOnce) return; // played through: tick() stops it, so there is no shot to load
+    }
     gd.filmTime = shotStart(film, index);
+    cut(gd, balance, index);
     return;
   }
   advance(gd, balance, dt, local);
-  tickStream(gd, balance);
+  if (gd.filmCached >= 0) streamCached(gd, balance);
+  else tickStream(gd, balance);
 }
 
 // For the offline export: the current shot at exactly `local` seconds (negative runs up to the cut),
@@ -354,6 +421,7 @@ export function filmSeek(gd, balance, frame, lead = 0) {
   const film = balance.film;
   const f = Math.max(1, Math.min(film.frames, Math.round(frame)));
   const index = filmShotOf(film, f), shot = film.shots[index];
+  gd.filmPrep = -1;
   setupShot(gd, balance, index);
   bakeSome(gd, balance, Infinity, noClock);
   const local = (gd.filmExact ? (f - shot.first) / film.fps : sourceIndex(shot, f) / film.sourceFps) - lead;

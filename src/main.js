@@ -51,6 +51,7 @@ let board = null, shell = null, last = 0, n = 0, settle = 6, cpuSum = 0, cpuCoun
 function resize() {
   scale = fixedScale || (capture ? 1 : gd.renderScale);
   const dpr = capture ? 1 : Math.min(window.devicePixelRatio || 1, balance.render.maxDpr);
+  gd.viewAspect = window.innerWidth / Math.max(1, window.innerHeight);
   // before the canvas changes: a recording cannot go on across a new picture size
   if (shell && canvasWillChange(board, window.innerWidth, window.innerHeight, dpr)) cutRecording(shell.recorder, 'resized');
   resizeBoard(board, window.innerWidth, window.innerHeight, dpr, scale);
@@ -123,7 +124,7 @@ function playFrame(now) {
   if (gd.filmState !== FILM_BAKING) {
     loaded();
     renderBoard(board, gd, balance, dt);
-  }
+  } else if (loading) loading.textContent = ''; // ?film=play: the film's own message has the percentage
   frameShell(shell, gd, balance, dt);
   if (window.__gd) window.__frames = (window.__frames || 0) + 1;
   requestAnimationFrame(playFrame);
@@ -181,6 +182,7 @@ function contextLost(e) {
   e.preventDefault();
   lost = true;
   guard.fail();
+  gd.filmCache = null; // nothing will be drawn from it again
   if (shell) {
     cutRecording(shell.recorder, 'ended'); // what was recorded up to here is saved
     shell.ui.rec.hidden = true;

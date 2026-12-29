@@ -321,6 +321,15 @@ export const balance = {
     step: 1 / 60,
     timeBase: 20,      // gd.time at film frame 1
     wetSpray: 0.6,     // film wheels are not on our road yet: how much water they pick up
+    // the live film's cache (logic/filmCache.js): the most it may take; the side, in blocks, of the square
+    // a shot's blocks are picked from; how near a block counts as seen from every side (m: shadows fall in
+    // from there); and the screen shapes covered. A desktop window: every shape from square to coverWide.
+    // A phone (coverSlack > 0): its own shape and that much either side, as its address bar comes and goes;
+    // turned over, the film is prepared again.
+    cacheMB: 40, cacheSide: 48, seeNear: 400, coverWide: 2.2, coverSlack: 0,
+    // and, apart, the blocks of the drive the film was started from, so that the way back is short (0: none,
+    // the drive is built again)
+    driveMB: 16, prepPerTick: 192,
   },
 
   recipes,
@@ -383,6 +392,7 @@ export const balance = {
   // above. TIER_PHONE keeps GPU memory near 170 MB; TIER_LOW is for a device that has already failed.
   tiers: {
     [TIER_PHONE]: {
+      filmMode: { cacheMB: 26, seeNear: 350, coverSlack: 1.12, driveMB: 0, prepPerTick: 48 },
       textures: { material: 512, foliage: 1024, impostor: 128, livery: 0.5, vegMap: 512 },
       render: {
         shadowSize: 1024, fogSteps: 14, rainDrops: 2500, reflect: false, motionBlur: false,
@@ -401,6 +411,7 @@ export const balance = {
       quality: { preset: [0.4, 0.6, 0.8], steps: [0.4, 0.5, 0.6, 0.7, 0.8] },
     },
     [TIER_LOW]: {
+      filmMode: { cacheMB: 26, seeNear: 350, coverSlack: 1.12, driveMB: 0, prepPerTick: 48 },
       textures: { material: 512, foliage: 1024, impostor: 128, livery: 0.5, vegMap: 512 },
       render: {
         shadowSize: 512, fogSteps: 10, rainDrops: 1200, reflect: false, motionBlur: false, ssao: false,

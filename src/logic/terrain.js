@@ -5,7 +5,7 @@ import { FEAT_HILL, FEAT_LAKE, FEAT_STREAM, FEAT_RIDGE, FEAT_BASIN, VEG_BLOB, VE
 import { addFbmGrid, smoothstep } from './rng.js';
 import { scatterTrees, BLOB_RAGGED, BLOB_REACH } from './scatter.js';
 
-const TEXEL = 1.5, BLOCK_TEXELS = 64, BLOCK = 96, FAR_TEXEL = 48, FAR_TEXELS = 32;
+export const TEXEL = 1.5, BLOCK_TEXELS = 64, BLOCK = 96, FAR_TEXEL = 48, FAR_TEXELS = 32;
 const NO_ROAD = 1e12;
 const STREAM_RISE = 16;
 const DECK_OPEN = 15; // m from a bridge end over which water comes fully in under the deck
@@ -84,7 +84,7 @@ export function featureExtent(gd, f, axis) {
 }
 
 // Lists the features and pads touching a rectangle into gd.ovFeat / gd.ovPad.
-function collectOverlaps(gd, balance, x0, z0, x1, z1) {
+export function collectOverlaps(gd, balance, x0, z0, x1, z1) {
   const fc = balance.features.cap;
   gd.ovFeatN = 0;
   for (let id = Math.max(0, gd.featHead - fc); id < gd.featHead; id++) {
@@ -320,7 +320,7 @@ function underDeck(gd, e) {
 }
 
 // Road chords (16 m) that can reach lifted texels of this grid -> gd.cut*, gd.cutN.
-function gatherCutChords(gd, balance, minX, maxX, minZ, maxZ) {
+export function gatherCutChords(gd, balance, minX, maxX, minZ, maxZ) {
   const mask = balance.road.cap - 1, reach = balance.terrain.cutReach;
   // aligned to the stride, so neighbouring blocks measure against the same chords
   const first = Math.max(gd.trackTail, Math.floor(idAtZ(gd, balance, maxZ + reach) / CUT_STRIDE) * CUT_STRIDE);
@@ -570,6 +570,8 @@ export function bakeBlock(gd, balance, slot, bx, bz) {
   gd.blockMaxY[slot] = maxY;
   gd.blockStale[slot] = 0;
   gd.blockDirty[slot] = 1;
+  gd.blockHollow[slot] = 0;
+  gd.slotEntry[slot] = -1;
 }
 
 // Far block (32x32 texels at 48 m): natural landscape only.
@@ -597,7 +599,7 @@ export function bakeFarBlock(gd, balance, slot, bx, bz) {
 function nearTexel(gd, ix, iz) {
   const bx = ix >> 6, bz = iz >> 6;
   const slot = (bz & 31) * 32 + (bx & 31);
-  if (gd.blockX[slot] !== bx || gd.blockZ[slot] !== bz) return NaN;
+  if (gd.blockX[slot] !== bx || gd.blockZ[slot] !== bz || gd.blockHollow[slot]) return NaN;
   return gd.heightNear[(iz & 2047) * 2048 + (ix & 2047)];
 }
 

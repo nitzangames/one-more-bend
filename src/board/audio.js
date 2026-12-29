@@ -94,7 +94,7 @@ export function updateAudio(audio, gd, balance) {
     audio.sent[i] = audio.values[i];
     audio.params[i].value = audio.values[i];
   }
-  const level = gd.muted || gd.paused || gd.hold ? 0 : gd.volume * gd.volume * 1.5625; // 0.8 plays at full level
+  const level = gd.muted || gd.paused || gd.hold || gd.filmPrep >= 0 ? 0 : gd.volume * gd.volume * 1.5625; // 0.8 plays at full level
   if (level !== audio.level) {
     audio.level = level;
     audio.master.gain.setTargetAtTime(level, audio.ctx.currentTime, 0.08);

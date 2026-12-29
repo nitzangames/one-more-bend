@@ -343,9 +343,9 @@ export function updateUi(ui, gd, balance, dt) {
   }
 
   // the way into the menu for the mouse: on the title, and while the mouse is being moved. A touch
-  // screen has no other way in, so there it stays
+  // screen has no other way in, so there it stays; it stays too while the film loads, to leave it by
   if (ui.mouseT > 0) ui.mouseT -= dt;
-  const reach = !gd.paused && (title || ui.touch || ui.mouseT > 0) && gd.filmState !== FILM_BAKING ? 1 : 0;
+  const reach = !gd.paused && (title || ui.touch || ui.mouseT > 0) && (gd.filmState !== FILM_BAKING || film) ? 1 : 0;
   if (reach !== ui.onButton) {
     ui.onButton = reach;
     ui.menuButton.classList.toggle('show', !!reach);
@@ -364,11 +364,14 @@ export function updateUi(ui, gd, balance, dt) {
     ui.rec.hidden = !gd.recording;
   }
 
-  // a world being built: a new one, the way back from the film, or the film's first shot
-  const busy = gd.filmState === FILM_BAKING && (!gd.filmActive || gd.filmShot === 0) ? Math.floor((gd.filmActive ? 0 : gd.bakeProgress) * 20) * 5 : -1;
+  // a world being built: a new one, the way back from the film, or the film being prepared
+  let busy = -1;
+  if (gd.filmState === FILM_BAKING && (!gd.filmActive || gd.filmPrep >= 0)) {
+    busy = gd.filmActive ? Math.floor(gd.bakeProgress * 100) : Math.floor(gd.bakeProgress * 20) * 5;
+  }
   if (busy !== ui.busyPct) {
     ui.busyPct = busy;
     ui.busy.hidden = busy < 0;
-    if (busy >= 0) ui.busy.textContent = gd.filmActive ? 'Loading the film…' : `Building the road… ${busy}%`;
+    if (busy >= 0) ui.busy.textContent = gd.filmActive ? `Loading the film… ${busy}%` : `Building the road… ${busy}%`;
   }
 }

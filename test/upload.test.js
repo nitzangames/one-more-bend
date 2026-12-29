@@ -34,22 +34,24 @@ test('warp, rebase and initStream bump gd.worldEpoch', () => {
 test('terrain and road are uploaded whole after an epoch change, and only then', () => {
   const gd = world();
   const uploads = [], gl = fakeGl(uploads);
-  const ground = { epoch: -1, heightNear: 0, maskNear: 0, heightFar: 0 };
+  const ground = { epoch: -1, rebase: 0, heightNear: 0, maskNear: 0, heightFar: 0 };
   const ribbon = { epoch: -1, head: 0, data: 0, dirty: new Uint8Array(8), mirror: new Float32Array(3072 * 8 * 4) };
   const update = () => {
     uploads.length = 0;
     terrain.update(gl, ground, gd, balance);
     road.update(gl, ribbon, gd, balance);
   };
-  const whole = () => uploads.filter((u) => u.width === balance.terrain.nearSize).length === 2
-    && uploads.some((u) => u.width === balance.terrain.farSize);
+  const nearWhole = () => uploads.filter((u) => u.width === balance.terrain.nearSize).length;
+  const farWhole = () => uploads.some((u) => u.width === balance.terrain.farSize);
+  const whole = () => nearWhole() === 2 && farWhole();
   update();
   assert.ok(whole(), 'first frame');
   update();
   assert.equal(uploads.length, 0, 'nothing changed');
   rebase(gd, balance, balance.terrain.rebaseDist);
   update();
-  assert.ok(whole(), 'after a rebase');
+  // the near textures keep their texels across a rebase; only the far one, whose rows are swapped, goes again
+  assert.ok(farWhole() && nearWhole() === 0, 'after a rebase');
   assert.ok(uploads.some((u) => u.width === 3072), 'road rows after a rebase');
   warp(gd, balance, 3000);
   update();

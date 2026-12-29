@@ -14,6 +14,7 @@ import { resetParticles, tickParticles } from './particles.js';
 import { tickBirds } from './birds.js';
 import { resetCamera, tickCamera } from './camera.js';
 import { startFilm, tickFilm } from './film.js';
+import { restoreDrive } from './filmCache.js';
 import { tickExhaust } from './exhaust.js';
 import { menuActivate, menuAdjust, menuMove, menuSet, worldNumber } from './menu.js';
 
@@ -110,6 +111,7 @@ export function openTitle(gd) {
 
 // Throws the world away and builds it again around road position s, over the next ticks.
 function rebuild(gd, balance, s) {
+  gd.filmRestore = 0;
   gd.resumeS = Math.max(balance.startS, s);
   beginWorld(gd, balance, gd.resumeS, true);
   gd.filmState = FILM_BAKING;
@@ -121,8 +123,10 @@ function rebuild(gd, balance, s) {
 function stopFilm(gd, balance) {
   gd.filmActive = 0;
   gd.filmOnce = 0;
+  gd.filmPrep = -1;
   gd.seed = gd.gameSeed;
   rebuild(gd, balance, gd.gameS);
+  gd.filmRestore = 1;
 }
 
 function newWorld(gd, balance, seed) {
@@ -260,6 +264,10 @@ export function tick(gd, balance, dt) {
     return;
   }
   if (gd.filmState === FILM_BAKING) {
+    if (gd.filmRestore && !gd.roadPending) {
+      restoreDrive(gd, balance);
+      gd.filmRestore = 0;
+    }
     gd.bakeProgress = bakeItems(gd, balance, balance.filmMode.bakePerTick);
     if (gd.bakeProgress >= 1) {
       const autopilot = gd.gameAutopilot;

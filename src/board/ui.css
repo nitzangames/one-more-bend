@@ -26,7 +26,7 @@
 
 #menu { inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(6, 10, 13, 0.45); }
 #menu .panel { background: rgba(14, 20, 25, 0.93); border: 1px solid rgba(233, 240, 244, 0.16); border-radius: 12px; padding: 18px 22px 14px;
-  max-height: calc(100vh - 24px); overflow: auto; display: grid; grid-template-columns: minmax(0, 540px) 250px; column-gap: 26px; }
+  box-sizing: border-box; max-height: calc(100vh - 24px); overflow: auto; display: grid; grid-template-columns: minmax(0, 540px) 250px; column-gap: 26px; }
 #menu .head { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; }
 #menu h2 { margin: 0 0 10px; font-weight: 300; font-size: 24px; letter-spacing: 0.22em; }
 #menu .close { display: none; }

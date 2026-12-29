@@ -195,7 +195,7 @@ async function main() {
   if (platform.harmony && window.__MANTICORE_AUTH_RETURN__) return;
   validate(full);
   const live = !capture && !exporting && !params.has('tex');
-  guard = createGuard(window, live && !params.has('nosave'));
+  guard = createGuard(window, live && !params.has('nosave'), full.version);
   canvas.addEventListener('webglcontextlost', contextLost);
   const gl = createContext(canvas, !isTouch(window));
   // the tools' pictures are always the full ones

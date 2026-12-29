@@ -10,6 +10,7 @@ import {
 import { forTier } from './logic/device.js';
 
 export const balance = {
+  version: '1.0.1', // the same as package.json; a new one forgets this device's failed starts
   defaultSeed: 1,
   terrainSeed: 7, // fixed, so the authored scenes look the same whatever the world seed
   startS: 45,     // car start: at the first scene's bend over the lake, where the film opens

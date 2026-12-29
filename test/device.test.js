@@ -1,10 +1,12 @@
 // Which devices get the lighter picture, what that changes, and the view on an upright screen.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { balance, validate } from '../src/balance.js';
 import { TIER_FULL, TIER_LOW, TIER_PHONE } from '../src/enums.js';
 import { turnToKeep, viewFov } from '../src/logic/camera.js';
-import { forTier, pickTier } from '../src/logic/device.js';
+import { createGuard } from '../src/board/device.js';
+import { countStart, forTier, pickTier, readStarts, startsLow } from '../src/logic/device.js';
 
 const desktop = { coarse: false, screen: 900, gpu: 'ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Max)', maxTexture: 16384, failed: false };
 
@@ -50,4 +52,76 @@ test('on an upright screen the film camera turns only when the car would leave t
   assert.ok(Math.abs(turnToKeep(1, ...at(0.2), half) - 0.5) < 1e-9);
   // across the back of the compass it takes the short way
   assert.ok(Math.abs(turnToKeep(3.1, ...at(-3.0), half) - 3.1) < 1e-9);
+});
+
+test('the version the game goes by is the package\'s', () => {
+  const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.equal(balance.version, pkg.version);
+});
+
+test('failed starts are counted for one version; a damaged record is no record', () => {
+  assert.deepEqual(countStart(null, false, '1'), { v: '1', n: 0, owed: 0 });
+  assert.deepEqual(countStart(null, true, '1'), { v: '1', n: 1, owed: 1 });
+  assert.equal(startsLow(countStart({ v: '1', n: 1, owed: 0 }, false, '1')), false);
+  assert.equal(startsLow(countStart({ v: '1', n: 2, owed: 0 }, false, '1')), true);
+  assert.deepEqual(countStart({ v: '1', n: 5, owed: 1 }, true, '2'), { v: '2', n: 0, owed: 0 });
+  for (const text of [null, '', 'x', '5', '{}', '{"v":1,"n":2}', '{"v":"1","n":-1}', '{"v":"1","n":1.5}']) assert.equal(readStarts(text), null, String(text));
+});
+
+// One visit after another on one phone: each start, then how it ends.
+function phone(t, touch = true) {
+  const kept = new Map();
+  const real = globalThis.window;
+  globalThis.window = { localStorage: { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, String(v)) } };
+  t.after(() => { globalThis.window = real; });
+  return (end, version = '1.0.1') => {
+    let later = null, hide = null;
+    const win = {
+      matchMedia: () => ({ matches: touch }),
+      addEventListener: (type, f) => { if (type === 'pagehide') hide = f; },
+      setTimeout: (f) => { later = f; return 1; },
+      clearTimeout: () => { later = null; },
+    };
+    const guard = createGuard(win, true, version);
+    if (end === 'killed') return guard.failed; // memory ran out: not a word
+    guard.running();
+    if (end === 'lost') guard.fail();
+    else {
+      if (end === 'steady') later();
+      hide?.();
+    }
+    return guard.failed;
+  };
+}
+
+test('one failed start gives the lowest settings once, a second keeps them until the version changes', (t) => {
+  const visit = phone(t);
+  assert.equal(visit('steady'), false);
+  assert.equal(visit('killed'), false);
+  assert.equal(visit('steady'), true, 'the run after a failure');
+  assert.equal(visit('steady'), false, 'then the usual settings again');
+  assert.equal(visit('lost'), false);
+  for (let i = 0; i < 4; i++) assert.equal(visit('steady'), true, `visit ${i} after the second failure`);
+  assert.equal(visit('steady', '1.0.2'), false, 'a new version may run well');
+  assert.equal(visit('steady', '1.0.2'), false);
+});
+
+test('leaving before the lowest run has lasted keeps it owed; a failure noted by 1.0.0 counts', (t) => {
+  const visit = phone(t);
+  window.localStorage.setItem('glina.failed', '1');
+  assert.equal(visit('left'), true);
+  assert.equal(visit('left'), true);
+  assert.equal(visit('steady'), true);
+  assert.equal(visit('left'), false);
+  // leaving in the ordinary way, however soon, is not a failure
+  assert.equal(visit('left'), false);
+});
+
+test('a desktop only counts what the game itself reported', (t) => {
+  const visit = phone(t, false);
+  assert.equal(visit('killed'), false);
+  assert.equal(visit('steady'), false);
+  assert.equal(visit('lost'), false);
+  assert.equal(visit('steady'), true);
+  assert.equal(visit('steady'), false);
 });

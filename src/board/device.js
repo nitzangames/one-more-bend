@@ -1,10 +1,12 @@
-// What the browser says about the machine, and a memory of a start that failed: the next load then
+// What the browser says about the machine, and a memory of starts that failed: the next load then
 // takes the lowest settings. logic/device.js makes the choice.
+import { countStart, readStarts, startsLow } from '../logic/device.js';
 import { loadText, saveText } from './storage.js';
 
 const FAILED = 'glina.failed';     // the game said it failed: context lost or a start that threw
 const STARTING = 'glina.starting'; // set while a phone starts; still set at the next load = it was killed
-const STEADY = 8000;               // ms of running after which the device is trusted again
+const STARTS = 'glina.starts';     // how many starts of this version have failed
+const STEADY = 8000;               // ms of running after which the run counts as a good one
 
 export function isTouch(win) {
   return !!win.matchMedia?.('(pointer: coarse)').matches;
@@ -22,9 +24,15 @@ export function readDevice(win, gl) {
 
 // enabled: false in the tools' captures and with ?nosave, which leave storage alone. A phone that
 // runs short of memory has its page killed without a word, so there the start itself is watched.
-export function createGuard(win, enabled) {
+export function createGuard(win, enabled, version) {
   const watch = enabled && isTouch(win);
-  const failed = enabled && (loadText(FAILED) === '1' || (watch && loadText(STARTING) === '1'));
+  let record = null;
+  if (enabled) {
+    const failed = loadText(FAILED) === '1' || (watch && loadText(STARTING) === '1');
+    record = countStart(readStarts(loadText(STARTS)), failed, version);
+    saveText(STARTS, JSON.stringify(record));
+    saveText(FAILED, '0'); // counted now
+  }
   if (watch) {
     saveText(STARTING, '1');
     // leaving in the ordinary way says goodbye; a killed page does not
@@ -32,7 +40,7 @@ export function createGuard(win, enabled) {
   }
   let trusted = 0;
   return {
-    failed,
+    failed: !!record && startsLow(record),
     fail() {
       if (!enabled) return;
       win.clearTimeout(trusted);
@@ -42,7 +50,7 @@ export function createGuard(win, enabled) {
       if (!enabled) return;
       trusted = win.setTimeout(() => {
         saveText(STARTING, '0');
-        saveText(FAILED, '0');
+        saveText(STARTS, JSON.stringify({ ...record, owed: 0 }));
       }, STEADY);
     },
   };

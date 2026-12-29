@@ -16,6 +16,30 @@ export function pickTier(d) {
   return TIER_FULL;
 }
 
+// Failed starts are counted for each version of the game. A record is {v, n, owed}: how many starts of
+// version v have failed, and whether a run on the lowest settings is still owed for the last one.
+export function readStarts(text) {
+  try {
+    const r = JSON.parse(text);
+    if (typeof r?.v === 'string' && Number.isInteger(r.n) && r.n >= 0) return { v: r.v, n: r.n, owed: r.owed ? 1 : 0 };
+  } catch {
+    // damaged: as if there were none
+  }
+  return null;
+}
+
+// The record to keep at a new start. failed: whether the start before it came to grief.
+export function countStart(record, failed, version) {
+  // another version may well run where the last did not: none of that one's failures count. With no
+  // record at all the failure was noted before starts were counted, and counts.
+  if (record && record.v !== version) return { v: version, n: 0, owed: 0 };
+  return { v: version, n: (record?.n ?? 0) + (failed ? 1 : 0), owed: failed || record?.owed ? 1 : 0 };
+}
+
+// After one failure the lowest settings once, then the usual ones; after a second, the lowest until
+// the version changes: a machine that cannot hold its class would otherwise fail every other visit.
+export const startsLow = (record) => !!record.owed || record.n >= 2;
+
 const plain = (v) => !!v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype;
 
 // Sections merge; arrays and numbers are replaced.

@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import os from 'node:os';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const TARGETS = ['nitzan', 'harmony'];
@@ -67,6 +68,8 @@ export function measure(dir) {
 
 const PRIVATE = [
   /\/Users\/\w/, /\/home\/\w/, /\/private\/tmp/, /[A-Z]:\\Users/i, /scratchpad/i,
+  // the account name of whoever builds, read here so that it is written nowhere
+  new RegExp(os.userInfo().username.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'),
   /[\w.+-]+@[\w-]+\.[a-z]{2,}/i, // an e-mail address
 ];
 // an address from the root of a site: both sites serve a game from a folder of its own

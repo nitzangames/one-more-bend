@@ -2,7 +2,7 @@
 // the rows and stages moves and clicks; the rows that start something raise the same input counters as
 // their keys, so there is one path for each action.
 import {
-  CAM_COUNT, MI_AUTOPILOT, MI_CAMERA, MI_COUNT, MI_FILM, MI_HUD, MI_NEW_WORLD, MI_QUALITY, MI_RECORD, MI_RESET,
+  CAM_COUNT, MI_AUTOPILOT, MI_CAMERA, MI_COUNT, MI_FILM, MI_FPS, MI_HUD, MI_NEW_WORLD, MI_QUALITY, MI_RECORD, MI_RESET,
   MI_RESUME, MI_SEED, MI_SOUND, MI_VOLUME, QUALITY_COUNT,
 } from '../enums.js';
 
@@ -40,6 +40,8 @@ export function menuSet(gd, item, value) {
     if ((value ? 1 : 0) !== gd.muted) gd.inMute++;
   } else if (item === MI_HUD) {
     if ((value ? 1 : 0) !== gd.showHud) gd.inHide++;
+  } else if (item === MI_FPS) {
+    gd.showFps = value ? 1 : 0;
   } else if (item === MI_SEED) {
     // the number in the box; nothing happens until it is chosen
     if (Number.isFinite(value)) gd.seedDraft = Math.max(0, Math.floor(value));
@@ -55,6 +57,7 @@ export function menuAdjust(gd, balance, dir) {
   else if (item === MI_VOLUME) menuSet(gd, item, gd.volume + dir * balance.ui.volumeStep);
   else if (item === MI_SOUND) menuSet(gd, item, dir > 0 ? 1 : 0);
   else if (item === MI_HUD) menuSet(gd, item, dir > 0 ? 1 : 0);
+  else if (item === MI_FPS) menuSet(gd, item, dir > 0 ? 1 : 0);
   else if (item === MI_SEED) menuSet(gd, item, Math.min(balance.ui.maxSeed, gd.seedDraft + dir));
 }
 
@@ -68,6 +71,7 @@ export function menuActivate(gd) {
   else if (item === MI_VOLUME) menuSet(gd, item, gd.volume >= 1 ? 0 : gd.volume + 0.1);
   else if (item === MI_SOUND) menuSet(gd, item, gd.muted ^ 1);
   else if (item === MI_HUD) menuSet(gd, item, gd.showHud ^ 1);
+  else if (item === MI_FPS) menuSet(gd, item, gd.showFps ^ 1);
   // MI_FULLSCREEN has no entry: a browser only allows it from inside the click or key press itself,
   // so board/input.js and board/ui.js do it there
   else if (item === MI_SEED) gd.inSeed = gd.seedDraft;

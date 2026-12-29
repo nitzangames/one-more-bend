@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { balance } from '../src/balance.js';
 import {
-  CAM_CHASE, FILM_OFF, MI_CAMERA, MI_COUNT, MI_FILM, MI_HUD, MI_NEW_WORLD, MI_QUALITY, MI_RECORD, MI_RESUME, MI_SEED,
+  CAM_CHASE, FILM_OFF, MI_CAMERA, MI_COUNT, MI_FILM, MI_FPS, MI_HUD, MI_NEW_WORLD, MI_QUALITY, MI_RECORD, MI_RESUME, MI_SEED,
   MI_SOUND, MI_VOLUME, NOTE_RECORD_FAILED, NOTE_STUCK, QUALITY_AUTO, QUALITY_HIGH,
 } from '../src/enums.js';
 import { buildWorld, openTitle, startGame, tick } from '../src/logic/logic.js';
@@ -72,6 +72,13 @@ test('Esc stops the world and the menu keys move about in it', () => {
   assert.equal(gd.showHud, 1);
   choose(MI_HUD);
   assert.equal(gd.showHud, 0);
+  // the frame counter is a switch of its own
+  choose(MI_FPS);
+  assert.deepEqual([gd.showFps, gd.showHud], [1, 0]);
+  choose(MI_FPS, 1);
+  assert.equal(gd.showFps, 1);
+  choose(MI_FPS);
+  assert.equal(gd.showFps, 0);
   press({ inPause: 1 });
   assert.equal(gd.paused, 0);
 });

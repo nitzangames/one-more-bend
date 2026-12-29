@@ -10,7 +10,7 @@ const PICTURES = [
   ['lakeside-dawn', 'film=100', 1280, 720],
   ['valley-bridge', 'film=172', 1280, 720],
   ['storm-bridge', 'film=235', 1280, 720],
-  ['rain-ridge', 'film=310', 1280, 720],
+  ['rain-ridge', 'film=310&hide=whip', 1280, 720],
   ['endless-lake', 's=9052&v=18&seed=3', 1280, 720],
   ['endless-storm', 's=21052&v=18&seed=2', 1280, 720],
 ];

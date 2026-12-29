@@ -284,7 +284,7 @@ export function allocateGameData(gd, balance) {
   gd.inHide = 0; gd.inMute = 0; gd.inRecord = 0; gd.inPause = 0;
   gd.ctlThrottle = 0; gd.ctlBrake = 0; gd.ctlSteer = 0; gd.ctlHandbrake = 0; // what drives the car
   gd.autopilot = 0; gd.cruise = 0; gd.stuckT = 0; // cruise > 0 overrides the mood's speed
-  gd.showHud = 0; gd.muted = 0; gd.recording = 0; gd.paused = 0;
+  gd.showHud = 0; gd.showFps = 0; gd.muted = 0; gd.recording = 0; gd.paused = 0;
   gd.hold = 0;       // something outside lies over the game (a site's overlay): the world stands still
   gd.menuHidden = 0; // bit per menu row this device or site cannot offer
   // pause menu and title: staged by the board (moves, clicks, a typed world number), used by logic

@@ -10,7 +10,7 @@ import {
 import { forTier } from './logic/device.js';
 
 export const balance = {
-  version: '1.0.2', // the same as package.json; a new one forgets this device's failed starts
+  version: '1.0.3', // the same as package.json; a new one forgets this device's failed starts
   defaultSeed: 1,
   terrainSeed: 7, // fixed, so the authored scenes look the same whatever the world seed
   startS: 45,     // car start: at the first scene's bend over the lake, where the film opens
@@ -343,11 +343,17 @@ export const balance = {
     // individual blades: tuftSide^2 tufts of perTuft blades on each tile; all of them out to fullDist,
     // thinned to `thin` by thinDist and gone by end. bands: blade shares a tile can be drawn with
     // wide: how much broader than life a blade is drawn (more where there are fewer of them)
-    blades: { tile: 4, tuftSide: 21, perTuft: 18, wide: 1, fullDist: 10, thinDist: 26, thin: 0.3, end: 32, bands: [1, 0.62, 0.36] },
+    // seed heads and tall stems catch the eye, so they are not thinned: they are the first `tall` share
+    // of a tile's blades, and the first `tallFar` of them show as far as tallEnd, where they are tiny
+    blades: {
+      tile: 4, tuftSide: 21, perTuft: 18, wide: 1, fullDist: 10, thinDist: 26, thin: 0.3, end: 32,
+      tall: 0.36, tallFar: 0.18, tallEnd: 55, bands: [1, 0.62, 0.36, 0.18],
+    },
     // clump cards: side^2 per tile, `width` m each; range [in from, in to, out from, out to]
     mid: { tile: 8, side: 21, width: 0.6, range: [15, 27, 78, 100] },
     far: { tile: 32, side: 28, width: 1.8, range: [72, 96, 210, 260] },
-    flowers: { tile: 8, side: 13, width: 0, range: [0, 0.5, 58, 88] },
+    // flowers catch the eye, so they come in where they are only a few pixels tall
+    flowers: { tile: 16, side: 26, width: 0, range: [0, 0.5, 95, 165] },
     ferns: { tile: 8, side: 8, range: 68 },
   },
 
@@ -400,10 +406,10 @@ export const balance = {
         maxDpr: 1.5, blocksPerFrame: 3, farBlocksPerFrame: 2,
       },
       meadow: {
-        blades: { tuftSide: 14, perTuft: 10, wide: 1.7, fullDist: 8, thinDist: 20, thin: 0.35, end: 24, bands: [1, 0.5] },
+        blades: { tuftSide: 14, perTuft: 10, wide: 1.7, fullDist: 8, thinDist: 20, thin: 0.35, end: 24, tall: 0.4, tallFar: 0.2, tallEnd: 40, bands: [1, 0.4, 0.2] },
         mid: { side: 14, width: 0.9, range: [11, 20, 55, 75] },
         far: { side: 18, width: 2.7, range: [52, 72, 150, 190] },
-        flowers: { side: 8, range: [0, 0.5, 40, 60] },
+        flowers: { side: 16, range: [0, 0.5, 65, 110] },
         ferns: { side: 5, range: 45 },
       },
       understorey: { count: 2 },
@@ -419,10 +425,10 @@ export const balance = {
         maxDpr: 1, blocksPerFrame: 2, farBlocksPerFrame: 1,
       },
       meadow: {
-        blades: { tuftSide: 11, perTuft: 7, wide: 2.3, fullDist: 6, thinDist: 14, thin: 0.35, end: 18, bands: [1, 0.5] },
+        blades: { tuftSide: 11, perTuft: 7, wide: 2.3, fullDist: 6, thinDist: 14, thin: 0.35, end: 18, tall: 0.4, tallFar: 0.2, tallEnd: 28, bands: [1, 0.4, 0.2] },
         mid: { side: 11, width: 1.1, range: [8, 15, 40, 55] },
         far: { side: 14, width: 3.2, range: [38, 54, 110, 140] },
-        flowers: { side: 6, range: [0, 0.5, 26, 40] },
+        flowers: { side: 12, range: [0, 0.5, 42, 70] },
         ferns: { side: 4, range: 30 },
       },
       understorey: { count: 1 },
@@ -626,6 +632,8 @@ export function validate(b) {
   }
   if (b.sound.filmGear.some((g) => !(g >= 1 && g <= b.car.gearTop.length))) errs.push('sound film gears');
   if (b.render.looseWhip.length !== b.film.shots.length) errs.push('looseWhip needs one entry per film shot');
+  const g = b.meadow.blades;
+  if (!(g.bands.includes(g.tall) && g.bands.at(-1) === g.tallFar && g.tallFar < g.tall && g.tallEnd > g.end)) errs.push('meadow tall blades');
   const bolt = b.lightning;
   if ((bolt.mainSegments + 5 * bolt.branchSegments) * 2 > b.boltPoints) errs.push('boltPoints too small');
   for (let i = 0; i < b.film.shots.length; i++) {

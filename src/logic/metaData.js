@@ -9,7 +9,7 @@ export function newMeta(balance) {
     v: META_VERSION,
     seed: balance.defaultSeed, s: balance.startS, // last world number and road position, m
     best: 0, total: 0,                            // furthest point reached and metres driven
-    quality: QUALITY_AUTO, volume: 0.8, muted: 0, camera: CAM_CINEMATIC, hud: 0,
+    quality: QUALITY_AUTO, volume: 0.8, muted: 0, camera: CAM_CINEMATIC, hud: 0, fps: 0,
     readOnly: 0, // set for data from a newer version of the game: it must not be overwritten
   };
 }
@@ -48,6 +48,7 @@ export function readMeta(text, balance) {
   meta.muted = integer(data.muted, 0, 1, 0);
   meta.camera = integer(data.camera, 0, CAM_COUNT - 1, meta.camera);
   meta.hud = integer(data.hud, 0, 1, 0);
+  meta.fps = integer(data.fps, 0, 1, 0);
   return meta;
 }
 
@@ -66,6 +67,7 @@ export function applyMeta(gd, meta) {
   gd.muted = meta.muted;
   gd.camMode = meta.camera;
   gd.showHud = meta.hud;
+  gd.showFps = meta.fps;
 }
 
 // Copies what gd holds into meta. The position is only taken from the player's own drive: not on the
@@ -78,6 +80,7 @@ export function captureMeta(meta, gd) {
   meta.muted = gd.muted;
   meta.camera = gd.camMode;
   meta.hud = gd.showHud;
+  meta.fps = gd.showFps;
   if (!gd.titleOn && !gd.filmActive && gd.filmState === 0 && !gd.roadPending) {
     meta.seed = gd.seed;
     meta.s = Math.round(gd.carS * 10) / 10;

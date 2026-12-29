@@ -126,7 +126,8 @@ function listTiles(res, gd, balance, list, rMin, rMax) {
         push(list, x0, z0);
         continue;
       }
-      const need = bladeDensity(balance.meadow.blades, near);
+      const b0 = balance.meadow.blades;
+      const need = near < b0.end ? Math.max(bladeDensity(b0, near), b0.tall) : b0.tallFar;
       let k = bands.length - 1;
       while (k > 0 && balance.meadow.blades.bands[k] < need) k--;
       push(bands[k], x0, z0);
@@ -146,7 +147,7 @@ export function update(gl, res, gd, balance, fr) {
   setFrustum(res.planes, fr.viewProjNJ);
   for (let k = 0; k < res.blades.length; k++) res.blades[k].count = 0;
   res.mid.count = res.far.count = res.flowers.count = res.ferns.count = 0;
-  listTiles(res, gd, balance, res.blades, 0, m.blades.end);
+  listTiles(res, gd, balance, res.blades, 0, m.blades.tallEnd);
   listTiles(res, gd, balance, res.mid, m.mid.range[0], m.mid.range[3]);
   listTiles(res, gd, balance, res.far, m.far.range[0], m.far.range[3]);
   listTiles(res, gd, balance, res.flowers, 0, m.flowers.range[3]);

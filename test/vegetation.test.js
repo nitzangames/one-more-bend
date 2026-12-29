@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { balance } from '../src/balance.js';
-import { TREE_COUNT, TREE_GORSE, TREE_OAK, TREE_SPRUCE } from '../src/enums.js';
+import { TIER_FULL, TIER_LOW, TIER_PHONE, TREE_COUNT, TREE_GORSE, TREE_OAK, TREE_SPRUCE } from '../src/enums.js';
+import { forTier } from '../src/logic/device.js';
 import { buildTree, FIRST_KIND, KIND_COUNT, LEAF, LOD_MID, LOD_NEAR, VARIANTS, VERT } from '../src/board/treeMesh.js';
 import { bladeDensity } from '../src/board/grass.js';
 import * as understorey from '../src/board/understorey.js';
@@ -49,6 +50,14 @@ test('blades thin with distance and stop at the end of their tier', () => {
   }
   assert.equal(bladeDensity(b, 0), 1);
   assert.equal(bladeDensity(b, b.end + 1), 0);
+});
+
+test('every tier keeps the blades that seed heads are picked from, as far as they are seen', () => {
+  for (const tier of [TIER_FULL, TIER_PHONE, TIER_LOW]) {
+    const b = forTier(balance, tier).meadow.blades;
+    assert.ok(b.bands.includes(b.tall) && b.bands.at(-1) === b.tallFar, `tier ${tier}: bands ${b.bands}`);
+    assert.ok(b.tallFar < b.tall && b.tallEnd > b.end, `tier ${tier}: reach`);
+  }
 });
 
 // a block world just big enough for the understorey: flat ground, no road

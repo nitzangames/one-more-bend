@@ -144,6 +144,8 @@ export function bladeVS(b) {
 #define TUFTS ${b.tuftSide * b.tuftSide}
 const float BLADES = ${(b.tuftSide * b.tuftSide * b.perTuft).toFixed(1)};
 const float TILE = ${b.tile.toFixed(1)};
+// the ranks that seed heads and tall stems are picked from, and those of them that show as far as TALL_END
+const float TALL = ${b.tall.toFixed(3)}, TALL_FAR = ${b.tallFar.toFixed(3)}, TALL_END = ${b.tallEnd.toFixed(1)};
 const vec4 DENS = vec4(${b.fullDist.toFixed(1)}, ${b.thinDist.toFixed(1)}, ${b.thin.toFixed(3)}, ${b.end.toFixed(1)});
 
 layout(location = 0) in vec2 iTile; // world origin of the tile
@@ -172,7 +174,9 @@ void main() {
   vec2 root = centre + outward * (sqrt(r.y) * 0.14);
 
   // thinned blades are dropped before anything is read
-  if (rank > density(distance(root, uCamPos.xz))) DEAD
+  float near = distance(root, uCamPos.xz);
+  if (rank > (near > DENS.w ? TALL_FAR : max(density(near), TALL))) DEAD
+  if (near > DENS.w && fract(r.z * 17.13) >= 0.3 / TALL && fract(r.x * 53.1 + ht.z) >= 0.22 / TALL_FAR) DEAD
   vec4 mk = textureLod(uMaskNear, root / 3072.0, 0.0);
   float road = mk.r * 40.0;
   vec3 ground;
@@ -181,7 +185,10 @@ void main() {
   float d = distance(vec3(root.x, y, root.y), uCamPos.xyz);
   float dens = density(d);
   float alive = sat((dens - rank) * 10.0);
-  if (alive <= 0.0) DEAD
+  // What stands above the sward is not thinned out, or it would shoot up right in front of the car: it
+  // grows in over the last part of its reach, each stem at its own moment.
+  float tallAlive = 1.0 - smoothstep(0.0, 0.7, (d / (rank < TALL_FAR ? TALL_END : DENS.w) - 0.6) / 0.4 - 0.3 * fract(r.x * 91.7));
+  if (rank < TALL ? tallAlive <= 0.0 : alive <= 0.0) DEAD
   vec2 vm = vegMapAt(root, road);
   // the verge creeps a little way onto the road, in ragged tongues
   float edge = vm.x + (ht.z - 0.5) * 0.45 + (r.z - 0.5) * 0.15;
@@ -193,19 +200,19 @@ void main() {
   // now and then a tuft stands well above its neighbours
   float tuftH = 0.62 + 0.6 * ht.z + 0.9 * pow(hash12(key + 5.1), 6.0);
   float h = mix(0.055 + 0.07 * r.y, g.height * tuftH, verge) * (0.6 + 0.8 * r.z);
-  bool seed = fract(r.z * 17.13) < g.seed * 0.3 && h > 0.2;
+  bool seed = rank < TALL && fract(r.z * 17.13) < g.seed * (0.3 / TALL) && h > 0.2;
   // and here and there one stem stands clear of the sward, its head against the sky
-  if (seed) h *= fract(r.x * 29.7) < 0.09 * g.gold ? 2.3 : 1.4;
+  if (seed) h *= rank < TALL_FAR && fract(r.x * 29.7) < 0.09 * TALL / TALL_FAR * g.gold ? 2.3 : 1.4;
   // tall straw along the foot of a wall, where the sward is dry
   float foot = smoothstep(0.03, 0.4, vm.y) * smoothstep(0.42, 0.68, mk.g + uVeg.y);
   // in clumps: some tufts hold several such stems, most hold none
-  bool stem = fract(r.x * 53.1 + ht.z) < 0.22 * foot * smoothstep(0.55, 0.95, fract(ht.y * 7.7 + ht.z));
+  bool stem = rank < TALL_FAR && fract(r.x * 53.1 + ht.z) < (0.22 / TALL_FAR) * foot * smoothstep(0.55, 0.95, fract(ht.y * 7.7 + ht.z));
   if (stem) {
     seed = true;
     float tall = fract(r.y * 31.7);
     h = max(h, 0.4 + 0.45 * ht.z + 0.55 * tall * tall);
   }
-  h *= alive * carClear(vec3(root.x, y, root.y));
+  h *= (seed ? tallAlive : near > DENS.w ? 0.0 : alive) * carClear(vec3(root.x, y, root.y));
   if (h < 0.015) DEAD
 
   int row = vid / 2;
@@ -221,7 +228,7 @@ void main() {
   vec3 across = vec3(-outward.y, 0.0, outward.x);
   // turn part of the way to the camera, so no blade is drawn edge on
   across = normalize(across + uCamRight.xyz * (dot(across, uCamRight.xyz) >= 0.0 ? 0.9 : -0.9));
-  float width = (0.0032 + 0.0042 * fract(r.x * 5.3)) * (1.0 + 0.045 * d) / sqrt(max(dens, 0.25)) * ${b.wide.toFixed(2)};
+  float width = (0.0032 + 0.0042 * fract(r.x * 5.3)) * (1.0 + 0.045 * d) / (seed ? 1.0 : sqrt(max(dens, 0.25))) * ${b.wide.toFixed(2)};
   width *= seed ? WIDTHS_SEED[row] : WIDTHS[row];
   vec3 P = vec3(root.x, y - 0.025, root.y) + vec3(flat2.x, up, flat2.y) + across * (side * width);
 
@@ -277,6 +284,15 @@ void main() {
 
   float flat_d = distance(root, uCamPos.xz);
   if (flat_d > uRange.w) DEAD
+  float white = 0.0, yellow = 0.0, pink = 0.0, pick = fract(hb.z * 7.31);
+  if (kind == 2) {
+    // flowers grow in drifts of their own; most places have none, which is settled before anything else
+    vec4 p0 = textureLod(uNoise2D, root / 16.0 + 0.13, 0.0), p1 = textureLod(uNoise2D, root.yx / 32.0 + 0.57, 0.0);
+    white = uFlowers.x * smoothstep(0.56, 0.74, p0.r) * 0.22;
+    yellow = uFlowers.y * smoothstep(0.52, 0.7, p1.g) * 0.5;
+    pink = uFlowers.z * smoothstep(0.6, 0.72, p0.g) * 0.2;
+    if (pick >= white + yellow + pink) DEAD
+  }
   vec4 mk = textureLod(uMaskNear, root / 3072.0, 0.0);
   float road = mk.r * 40.0;
   vec3 ground;
@@ -285,12 +301,17 @@ void main() {
   float d = distance(vec3(root.x, y, root.y), uCamPos.xyz);
   float fade = smoothstep(uRange.x, uRange.y, d) * (1.0 - smoothstep(uRange.z, uRange.w, d + (ha.z - 0.5) * 8.0));
   if (fade <= 0.0) DEAD
-  // thin out with distance, the survivors growing wider
-  float keep = mix(1.0, 0.45, smoothstep(uRange.y, uRange.w, d));
-  if (ha.z > keep) DEAD
+  // thin out with distance, the survivors growing wider. None comes or goes at once: each grows up over
+  // a good stretch of road
+  float keep = mix(1.18, 0.45, smoothstep(uRange.y, uRange.w, d));
+  fade *= smoothstep(-0.18, 0.18, keep - ha.z);
+  if (fade <= 0.0) DEAD
   vec2 vm = vegMapAt(root, road);
   float edge = vm.x + (hb.x - 0.5) * 0.4;
-  if (edge < 0.3 || vm.y > 0.5) DEAD
+  // the tall straw along the foot of a wall, as clumps, before the stems themselves are near enough
+  float foot = smoothstep(0.03, 0.4, vm.y) * smoothstep(0.42, 0.68, mk.g + uVeg.y);
+  bool straw = kind == 0 && edge > 0.0 && fract(hb.y * 23.7) < 0.35 * foot;
+  if ((edge < 0.3 && !straw) || vm.y > 0.5) DEAD
 
   Growth g = growthAt(root, mk, bankAt(ground.y, road));
   paintGrowth(g, root);
@@ -298,12 +319,7 @@ void main() {
   float atlas;
   vec3 tint = (0.75 + 0.5 * hb.z) * mix(vec3(1.0), vec3(1.16, 1.0, 0.72), ha.x * 0.55);
   if (kind == 2) {
-    // flowers grow in drifts of their own
-    vec4 p0 = textureLod(uNoise2D, root / 16.0 + 0.13, 0.0), p1 = textureLod(uNoise2D, root.yx / 32.0 + 0.57, 0.0);
-    float white = uFlowers.x * smoothstep(0.56, 0.74, p0.r) * 0.22;
-    float yellow = uFlowers.y * smoothstep(0.52, 0.7, p1.g) * 0.5;
-    float pink = uFlowers.z * smoothstep(0.6, 0.72, p0.g) * smoothstep(7.0, 3.0, edge) * 0.2;
-    float pick = fract(hb.z * 7.31);
+    pink *= smoothstep(7.0, 3.0, edge);
     if (pick < white) { atlas = 12.0; vHead = vec3(0.6, 0.6, 0.52); h = 0.32 + 0.4 * ha.x; width = h * 0.55; }
     else if (pick < white + yellow) { atlas = 14.0; vHead = vec3(0.7, 0.42, 0.02); h = 0.18 + 0.24 * ha.x; width = h * 1.4; }
     else if (pick < white + yellow + pink) { atlas = 13.0; vHead = vec3(0.36, 0.06, 0.15); h = 0.5 + 0.45 * ha.x; width = h * 0.55; }
@@ -320,8 +336,15 @@ void main() {
     vBase = g.base * tint;
     vTip = (fract(ha.x * 11.3) < g.gold * 0.85 ? g.straw : g.tip) * tint;
     vHead = g.head * (0.8 + 0.4 * ha.x);
+    if (straw) {
+      atlas = 11.0;
+      h = 0.5 + 0.6 * ha.x;
+      width = h * 0.5;
+      vTip = vec3(0.42, 0.27, 0.07) * (0.65 + 0.7 * hb.z);
+      vHead = vTip * 1.1;
+    }
   }
-  width /= sqrt(keep);
+  width /= sqrt(min(keep, 1.0));
   h *= fade * carClear(vec3(root.x, y, root.y));
   if (h < 0.03) DEAD
 

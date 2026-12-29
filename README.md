@@ -41,7 +41,7 @@ The car drives itself until you take the wheel. Sound starts with your first key
 | U | | full screen on and off |
 | Esc | Start | menu |
 
-The menu also sets picture quality, volume, the world number and full screen. It works with keyboard,
+The menu also sets picture quality, volume, a frame rate (FPS) counter, the world number and full screen. It works with keyboard,
 mouse, gamepad or a finger.
 
 On a touch screen the left thumb steers on the pad at the bottom left. At the bottom right are Drive,

@@ -258,13 +258,14 @@ export const MI_QUALITY = 3;
 export const MI_VOLUME = 4;
 export const MI_SOUND = 5;
 export const MI_HUD = 6;
-export const MI_FULLSCREEN = 7;
-export const MI_SEED = 8;
-export const MI_NEW_WORLD = 9;
-export const MI_FILM = 10;
-export const MI_RECORD = 11;
-export const MI_RESET = 12;
-export const MI_COUNT = 13;
+export const MI_FPS = 7;
+export const MI_FULLSCREEN = 8;
+export const MI_SEED = 9;
+export const MI_NEW_WORLD = 10;
+export const MI_FILM = 11;
+export const MI_RECORD = 12;
+export const MI_RESET = 13;
+export const MI_COUNT = 14;
 
 // Short messages on screen (gd.note; gd.noteSeq moves when a new one is posted).
 export const NOTE_NONE = 0;

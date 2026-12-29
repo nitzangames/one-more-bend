@@ -8,7 +8,7 @@ import { newData } from './helpers.js';
 
 test('a saved record comes back as it was written', () => {
   const meta = newMeta(balance);
-  Object.assign(meta, { seed: 42, s: 1234.5, best: 900, total: 5000, quality: QUALITY_LOW, volume: 0.35, muted: 1, camera: CAM_CHASE, hud: 1 });
+  Object.assign(meta, { seed: 42, s: 1234.5, best: 900, total: 5000, quality: QUALITY_LOW, volume: 0.35, muted: 1, camera: CAM_CHASE, hud: 1, fps: 1 });
   const text = writeMeta(meta);
   assert.equal(JSON.parse(text).v, META_VERSION);
   assert.ok(!('readOnly' in JSON.parse(text)));
@@ -28,7 +28,7 @@ test('a record from a newer game is left alone', () => {
 });
 
 test('a bad value falls back alone and the good ones are kept', () => {
-  const meta = readMeta(JSON.stringify({ v: 1, seed: -3, s: 'far', best: 77, total: null, quality: 9, volume: 2, muted: 1, camera: 1.5, hud: 1 }), balance);
+  const meta = readMeta(JSON.stringify({ v: 1, seed: -3, s: 'far', best: 77, total: null, quality: 9, volume: 2, muted: 1, camera: 1.5, hud: 1, fps: 7 }), balance);
   const d = newMeta(balance);
   assert.deepEqual(meta, { ...d, best: 77, muted: 1, hud: 1 });
   assert.equal(readMeta('{"v":1,"quality":3}', balance).quality, QUALITY_AUTO);

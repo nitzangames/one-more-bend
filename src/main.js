@@ -206,6 +206,7 @@ async function main() {
   balance = forTier(full, num('tier', live ? pickTier({ ...readDevice(window, gl), failed: guard.failed }) : TIER_FULL));
   allocateGameData(gd, balance);
   const hide = new Set((params.get('hide') ?? '').split(','));
+  if (hide.has('whip')) balance.render.looseWhip.fill(0);
   board = await initBoard(canvas, gd, balance, { gl, perf: params.has('perf'), hide, proxy: params.has('proxy') });
   if (params.has('debug')) window.__gd = gd;
   if (exporting) {

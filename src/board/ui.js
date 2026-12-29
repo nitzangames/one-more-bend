@@ -2,7 +2,7 @@
 // messages. On a touch screen the words say what to touch (the thumb controls are board/touch.js). Reads gd every frame and touches the DOM only when something it shows has changed; clicks
 // are staged into the gd input fields. Never drawn into the canvas, so a recording stays clean.
 import {
-  FILM_BAKING, MI_AUTOPILOT, MI_CAMERA, MI_COUNT, MI_FILM, MI_FULLSCREEN, MI_HUD, MI_NEW_WORLD, MI_QUALITY, MI_RECORD, MI_RESET,
+  FILM_BAKING, MI_AUTOPILOT, MI_CAMERA, MI_COUNT, MI_FILM, MI_FPS, MI_FULLSCREEN, MI_HUD, MI_NEW_WORLD, MI_QUALITY, MI_RECORD, MI_RESET,
   MI_RESUME, MI_SEED, MI_SOUND, MI_VOLUME, NOTE_AUTOPILOT_OFF, NOTE_AUTOPILOT_ON, NOTE_CAMERA,
   NOTE_HOW_TO_DRIVE, NOTE_RECORD_FAILED, NOTE_ROAD_END, NOTE_ROAD_START, NOTE_SOUND_OFF, NOTE_SOUND_ON, NOTE_STUCK,
 } from '../enums.js';
@@ -36,6 +36,7 @@ CHOICES[MI_AUTOPILOT] = ['Autopilot', ['Off', 'On']];
 CHOICES[MI_QUALITY] = ['Picture quality', ['Low', 'Medium', 'High', 'Auto']];
 CHOICES[MI_SOUND] = ['Sound', ['On', 'Off']];
 CHOICES[MI_HUD] = ['Speed readout', ['Hidden', 'Shown']];
+CHOICES[MI_FPS] = ['FPS counter', ['Hidden', 'Shown']];
 CHOICES[MI_FULLSCREEN] = ['Full screen', ['Off', 'On']];
 const ACTIONS = [];
 ACTIONS[MI_RESUME] = 'Back to the road';
@@ -165,8 +166,8 @@ export function createUi(gd, balance, touch) {
     title: null, resume: null, menuButton: null, cameraButton: null, menu: null, foot: null, hud: null, note: null, rec: null, busy: null,
     noteT: 0, noteSeq: gd.noteSeq, filmT: 0, mouseT: 0, hudT: 0, wasFilm: 0, fps: 0, frames: 0, fpsFrom: 0,
     // what the DOM shows now
-    onTitle: -1, onPause: -1, focus: -1, cam: -1, auto: -1, quality: -1, vol: -1, muted: -1, readout: -1, full: -1, recording: -1, recLabel: -1, draft: -1,
-    onHud: -1, hudDist: -1, hudSpeed: -1, hudSeed: -1, hudAuto: -1, hudFps: -1, busyPct: -1, onButton: -1, onCamera: -1,
+    onTitle: -1, onPause: -1, focus: -1, cam: -1, auto: -1, quality: -1, vol: -1, muted: -1, readout: -1, counter: -1, full: -1, recording: -1, recLabel: -1, draft: -1,
+    onHud: -1, hudDist: -1, hudSpeed: -1, hudSeed: -1, hudAuto: -1, hudFps: -1, hudParts: -1, busyPct: -1, onButton: -1, onCamera: -1,
   };
   const body = document.body;
   const keys = KEYS.filter(([k]) => KEY_ROW[k] === undefined || !(gd.menuHidden & (1 << KEY_ROW[k])));
@@ -271,6 +272,7 @@ function updateMenu(ui, gd, balance) {
   if (gd.quality !== ui.quality) mark(ui.options[MI_QUALITY], ui.quality = gd.quality);
   if (gd.muted !== ui.muted) mark(ui.options[MI_SOUND], ui.muted = gd.muted);
   if (gd.showHud !== ui.readout) mark(ui.options[MI_HUD], ui.readout = gd.showHud);
+  if (gd.showFps !== ui.counter) mark(ui.options[MI_FPS], ui.counter = gd.showFps);
   const full = isFullscreen(document) ? 1 : 0;
   if (full !== ui.full) mark(ui.options[MI_FULLSCREEN], ui.full = full);
   if (gd.volume !== ui.vol) {
@@ -285,7 +287,8 @@ function updateMenu(ui, gd, balance) {
 }
 
 function updateHud(ui, gd, balance, dt) {
-  const on = gd.showHud && !gd.titleOn && !gd.paused && !gd.filmActive && gd.filmState !== FILM_BAKING ? 1 : 0;
+  const parts = gd.titleOn || gd.paused || gd.filmActive || gd.filmState === FILM_BAKING ? 0 : gd.showHud | (gd.showFps << 1);
+  const on = parts ? 1 : 0;
   if (on !== ui.onHud) {
     ui.onHud = on;
     ui.hud.hidden = !on;
@@ -307,13 +310,16 @@ function updateHud(ui, gd, balance, dt) {
   if ((ui.hudT -= dt) > 0) return;
   ui.hudT = HUD_EVERY;
   const dist = Math.round((gd.carS - balance.startS) / 100), speed = Math.round(Math.abs(gd.carSpeed) * 3.6);
-  if (dist === ui.hudDist && speed === ui.hudSpeed && gd.seed === ui.hudSeed && gd.autopilot === ui.hudAuto && ui.fps === ui.hudFps) return;
+  if (dist === ui.hudDist && speed === ui.hudSpeed && gd.seed === ui.hudSeed && gd.autopilot === ui.hudAuto && ui.fps === ui.hudFps && parts === ui.hudParts) return;
   ui.hudFps = ui.fps;
+  ui.hudParts = parts;
   ui.hudDist = dist;
   ui.hudSpeed = speed;
   ui.hudSeed = gd.seed;
   ui.hudAuto = gd.autopilot;
-  ui.hud.textContent = `${km(dist * 100)}  ·  ${speed} km/h  ·  World ${gd.seed}${gd.autopilot ? '  ·  Autopilot' : ''}${ui.fps ? `  ·  ${ui.fps} fps` : ''}`;
+  const fps = ui.fps ? `${ui.fps} fps` : '… fps';
+  const drive = parts & 1 ? `${km(dist * 100)}  ·  ${speed} km/h  ·  World ${gd.seed}${gd.autopilot ? '  ·  Autopilot' : ''}` : '';
+  ui.hud.textContent = parts & 2 ? (drive ? `${drive}  ·  ${fps}` : fps) : drive;
 }
 
 // Once per frame, after the tick.

@@ -15,7 +15,7 @@ import { tickBirds } from './birds.js';
 import { resetCamera, tickCamera } from './camera.js';
 import { startFilm, tickFilm } from './film.js';
 import { tickExhaust } from './exhaust.js';
-import { menuActivate, menuAdjust, menuMove, menuSet } from './menu.js';
+import { menuActivate, menuAdjust, menuMove, menuSet, worldNumber } from './menu.js';
 
 export { bakeSome, warp } from './stream.js';
 export { filmSeek, startFilm, stepFilm } from './film.js';
@@ -147,7 +147,8 @@ function menuPresses(gd, balance) {
       gd.seedDraft = gd.seed;
     }
   }
-  if (gd.inStart) gd.titleOn = 0;
+  // the film hides the title; only a press while driving takes it away
+  if (gd.inStart && !gd.filmActive) gd.titleOn = 0;
   if (gd.paused) {
     if (gd.inMenuMove) menuMove(gd, gd.inMenuMove);
     if (gd.inMenuAdjust) menuAdjust(gd, balance, gd.inMenuAdjust);
@@ -205,7 +206,7 @@ function presses(gd, balance) {
     note(gd, NOTE_RECORD_FAILED);
   }
   if (gd.inSeed !== -1) {
-    const seed = gd.inSeed === -2 ? otherSeed(gd, balance) : Math.min(balance.ui.maxSeed, Math.max(0, Math.floor(gd.inSeed)));
+    const seed = gd.inSeed === -2 ? otherSeed(gd, balance) : worldNumber(balance, gd.inSeed);
     newWorld(gd, balance, seed);
   }
   gd.inFilm = gd.inCamera = gd.inAutopilot = gd.inReset = 0;

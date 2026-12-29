@@ -298,6 +298,8 @@ function enter(gd, balance) {
     const driving = gd.carS > 0;
     gd.gameS = driving ? gd.carS : gd.resumeS;
     gd.gameAutopilot = driving ? gd.autopilot : 1;
+    // stopping a film opened directly comes to the title, so the autopilot's drive is not taken for the player's
+    if (!driving) gd.titleOn = 1;
   }
   gd.filmActive = 1;
   gd.seed = balance.defaultSeed; // the film is the same whatever world the player drives

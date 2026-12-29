@@ -57,7 +57,8 @@ export function initInput(win, gd) {
     touchSteer: 0, touchThrottle: 0, touchBrake: 0, touchHand: 0,
   };
   win.addEventListener('keydown', (e) => {
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    // while an overlay holds the game the keys are its own, to type with
+    if (gd.hold || e.metaKey || e.ctrlKey || e.altKey) return;
     const typing = !!e.target && e.target.tagName === 'INPUT' && e.target.type !== 'range';
     if (!typing && fullscreenKey(win.document, gd, e)) {
       e.preventDefault();
@@ -136,6 +137,8 @@ export function pollInput(res, gd, dt) {
       const p = pads[i];
       if (!p || !p.connected || p.buttons.length <= PAD_THROTTLE) continue;
       const a = pressed(res, p, PAD_A), back = pressed(res, p, PAD_B), camera = pressed(res, p, PAD_Y), start = pressed(res, p, PAD_START);
+      // an overlay holds the game: the pad is its own, and only remembered here
+      if (gd.hold) break;
       if (start) gd.inPause++;
       if (gd.paused) {
         padNavigate(res, p, gd, dt);

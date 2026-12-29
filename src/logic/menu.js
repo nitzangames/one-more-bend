@@ -6,6 +6,11 @@ import {
   MI_RESUME, MI_SEED, MI_SOUND, MI_VOLUME, QUALITY_COUNT,
 } from '../enums.js';
 
+// A world number out of anything typed or put in the address: whole and in range, NaN if it is no number.
+export function worldNumber(balance, value) {
+  return Number.isFinite(value) ? Math.min(balance.ui.maxSeed, Math.max(0, Math.floor(value))) : NaN;
+}
+
 export function menuMove(gd, dir) {
   const step = dir < 0 ? -1 : 1;
   for (let n = Math.abs(dir) % MI_COUNT; n > 0; n--) {

@@ -38,11 +38,15 @@ The car drives itself until you take the wheel. Sound starts with your first key
 | M | | sound off and on |
 | F | | play the film |
 | V | | record a video (press again to save it) |
+| U | | full screen on and off |
 | Esc | Start | menu |
 
-The menu also sets picture quality, volume and the world number. It works with keyboard, mouse or
-gamepad. On a touch screen, drag on the left half to steer, hold the right half to drive and use two
-fingers to brake.
+The menu also sets picture quality, volume, the world number and full screen. It works with keyboard,
+mouse, gamepad or a finger.
+
+On a touch screen the left thumb steers on the pad at the bottom left. At the bottom right are Drive,
+Brake (held on, it reverses) and Hand brake, and a thumb may slide from one to the next. Camera and
+Menu are at the top right. All of them work at the same time.
 
 The game remembers your place, your distances and your settings. Quality "Auto" lowers the drawing
 resolution on a slower machine to keep 60 frames a second.

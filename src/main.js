@@ -6,6 +6,7 @@ import { balance as full, validate } from './balance.js';
 import { allocateGameData } from './gameData.js';
 import { CAM_CHASE, CAM_CINEMATIC, CAM_HOOD, FILM_BAKING, TIER_FULL } from './enums.js';
 import { forTier, pickTier } from './logic/device.js';
+import { worldNumber } from './logic/menu.js';
 import { bakeSome, beginWorld, filmSeek, openTitle, startAt, startFilm, startGame, tick } from './logic/logic.js';
 import { settleQuality, tickQuality } from './logic/quality.js';
 import { SHOT_FRAMES } from './film.js';
@@ -203,7 +204,8 @@ async function main() {
   }
   if (live) shell = createShell(canvas, gd, balance, !params.has('nosave'), platform);
   // ?seed= picks a world; a saved drive only carries on in its own
-  const seed = num('seed', gd.seed);
+  const asked = worldNumber(balance, params.get('seed') ? num('seed', NaN) : NaN);
+  const seed = Number.isNaN(asked) ? gd.seed : asked;
   if (seed !== gd.seed) gd.resumeS = balance.startS;
   gd.seed = seed;
   resize();

@@ -10,6 +10,7 @@ import { isFullscreen, setFullscreen } from './fullscreen.js';
 
 const CAMERAS = ['Cinematic', 'Chase', 'Bonnet'];
 const NOTE_S = 3, FILM_HINT_S = 5, MOUSE_S = 2.5, HUD_EVERY = 0.2, FPS_EVERY = 500;
+const TAP_SLOP = 16; // px a finger may wander and still press a button; further is a drag or a scroll
 
 const NOTES = [];
 NOTES[NOTE_SOUND_ON] = 'Sound on';
@@ -59,12 +60,35 @@ function element(tag, id, cls, html) {
   return el;
 }
 
+// A browser only makes a click of the first finger on the screen, and a thumb is usually resting on
+// Drive. So a finger (or pen) presses a button by lifting inside it; a mouse still clicks.
 function button(text, onClick) {
   const b = element('button', '', '', text);
   b.type = 'button';
   b.tabIndex = -1;
   // keys are handled by the menu itself, so a clicked button must not keep the focus
-  b.addEventListener('click', () => { b.blur(); onClick(); });
+  const press = () => { b.blur(); onClick(); };
+  let finger = null, x = 0, y = 0, used = false;
+  b.addEventListener('pointerdown', (e) => {
+    used = false;
+    if (e.pointerType === 'mouse') return;
+    finger = e.pointerId;
+    x = e.clientX;
+    y = e.clientY;
+  });
+  // a scroll has taken the finger
+  b.addEventListener('pointercancel', (e) => { if (e.pointerId === finger) finger = null; });
+  b.addEventListener('pointerup', (e) => {
+    if (e.pointerId !== finger) return;
+    finger = null;
+    used = true; // the click that may follow is this same press, or one the finger dragged off
+    const r = b.getBoundingClientRect();
+    const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    if (inside && Math.hypot(e.clientX - x, e.clientY - y) <= TAP_SLOP) press();
+  });
+  // and none is made from the touch itself, which would land on whatever the press has just brought up
+  b.addEventListener('touchend', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+  b.addEventListener('click', () => { if (used) used = false; else press(); });
   return b;
 }
 
@@ -118,6 +142,8 @@ function buildRow(ui, gd, item) {
     box.setAttribute('aria-label', 'World number');
     box.addEventListener('input', () => { if (box.value !== '') pick(gd, item, Number(box.value)); });
     box.addEventListener('pointerdown', () => pick(gd, item, Number(box.value)));
+    // a second finger gives a box no focus of its own
+    box.addEventListener('pointerup', (e) => { if (!e.isPrimary) box.focus(); });
     ui.seedBox = box;
     row.append(box, button('Go', () => pick(gd, item, NaN)));
   } else {

@@ -1,8 +1,9 @@
 // Which look the car is driving through: blends the mood presets along the road's mood keys, works
 // out where the sun stands, and throws the lightning of stormy ones.
 import {
-  MOOD_COUNT, MP_CLOUD_SPEED, MP_COUNT, MP_FOG_BASE, MP_LIGHTNING, MP_MIST_SPEED, MP_MIST_TOP, MP_RAIN, MP_WET,
-  MP_WIND,
+  MOOD_COUNT, MP_AIR_DENSITY, MP_AIR_FAR, MP_BLOOM, MP_CLOUD_SPEED, MP_CONTRAST, MP_COUNT, MP_EXPOSURE, MP_FOG_BASE,
+  MP_FOG_DENSITY, MP_GFOG_DENSITY, MP_GRAIN, MP_LIFT, MP_LIGHTNING, MP_MIST_DENSITY, MP_MIST_SPEED, MP_MIST_TOP, MP_RAIN,
+  MP_SATURATION, MP_SHAFT_STRENGTH, MP_VIGNETTE, MP_WARMTH, MP_WET, MP_WIND,
 } from '../enums.js';
 import { rand3, smoothstep } from './rng.js';
 import { lerpAngle } from './samples.js';
@@ -12,6 +13,24 @@ const TAU = Math.PI * 2;
 const WET_RISE = 0.25, WET_DRY = 0.08; // 1/s: the road wets after the rain starts and dries later
 // gusts travel (GUST + GUST_WIND * wind) m/s; plants sway and leaves flutter at these rad/s
 const GUST = 3, GUST_WIND = 8, SWAY = 2.2, SWAY_WIND = 3, LEAF = 5, LEAF_WIND = 3;
+
+const FOG = [MP_FOG_DENSITY, MP_MIST_DENSITY, MP_GFOG_DENSITY, MP_AIR_DENSITY, MP_AIR_FAR, MP_SHAFT_STRENGTH];
+const GRADE_ZERO = [MP_WARMTH, MP_LIFT, MP_VIGNETTE, MP_GRAIN, MP_BLOOM];
+const GRADE_ONE = [MP_EXPOSURE, MP_CONTRAST, MP_SATURATION];
+
+// A copy of the mood table for looking at how the picture is made: one mood everywhere (only >= 0),
+// the air clear, or the colours as the scene has them, before the grade.
+export function studyMoods(moods, only, clear, plain) {
+  return moods.map((mood) => {
+    const row = Float32Array.from(only >= 0 ? moods[only] : mood);
+    if (clear) for (const i of FOG) row[i] = 0;
+    if (plain) {
+      for (const i of GRADE_ZERO) row[i] = 0;
+      for (const i of GRADE_ONE) row[i] = 1;
+    }
+    return row;
+  });
+}
 
 // Call after the car has moved. Writes gd.mood, gd.env, gd.sunAz, gd.sunDim and gd.envRefY.
 export function tickMood(gd, balance, dt) {

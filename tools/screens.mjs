@@ -4,6 +4,7 @@ import path from 'node:path';
 import { ROOT } from './serve.mjs';
 import { capture, open } from './shot.mjs';
 
+const BEND = 's=9052&v=18&seed=3';
 // name, page query, width, height
 const PICTURES = [
   ['village-sunrise', 'film=385', 1600, 900],
@@ -13,6 +14,16 @@ const PICTURES = [
   ['rain-ridge', 'film=310&hide=whip', 1280, 720],
   ['endless-lake', 's=9052&v=18&seed=3', 1280, 720],
   ['endless-storm', 's=21052&v=18&seed=2', 1280, 720],
+  // how the look is made: one bend, layer by layer, then in the other moods
+  ...[
+    ['1-land', 'mood=sunrise&hide=walls,props,trees,grass,shadow,fog,grade,fx,blur'],
+    ['2-things', 'mood=sunrise&hide=grass,shadow,fog,grade,fx,blur'],
+    ['3-grass', 'mood=sunrise&hide=shadow,fog,grade,fx,blur'],
+    ['4-shadow', 'mood=sunrise&hide=fog,grade,fx,blur'],
+    ['5-air', 'mood=sunrise&hide=grade,fx,blur'],
+    ['6-lens', 'mood=sunrise'],
+    ...['dawn', 'grey', 'storm', 'rain'].map((mood) => ['mood-' + mood, 'mood=' + mood]),
+  ].map(([name, query]) => ['how/' + name, `${BEND}&${query}`, 960, 540]),
 ];
 const BROWSERS = 2;
 

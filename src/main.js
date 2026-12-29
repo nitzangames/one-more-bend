@@ -1,6 +1,6 @@
 // The game loop: owns balance and gameData, and each frame runs input, Logic.tick, Board.render.
 // Query parameters: ?film=<1..419>|play  ?shot=A1  ?s=800&v=15  ?tex=3  plus seed, rs, frames,
-// cam=cine|chase|hood, hide=a,b, perf=1, bench=n, debug=1, proxy=1 (layout stand-ins), nosave=1,
+// cam=cine|chase|hood, mood=dawn|..., hide=a,b (board/board.js, and fog, grade, whip), perf=1, bench=n, debug=1, proxy=1 (layout stand-ins), nosave=1,
 // export=1 (tools/film.mjs drives the page), tier=0|1|2 (force a class of device, logic/device.js)
 import { balance as full, validate } from './balance.js';
 import { allocateGameData } from './gameData.js';
@@ -8,6 +8,7 @@ import { CAM_CHASE, CAM_CINEMATIC, CAM_HOOD, FILM_BAKING, TIER_FULL } from './en
 import { forTier, pickTier } from './logic/device.js';
 import { worldNumber } from './logic/menu.js';
 import { bakeSome, beginWorld, filmSeek, openTitle, startAt, startFilm, startGame, tick } from './logic/logic.js';
+import { studyMoods } from './logic/mood.js';
 import { settleQuality, tickQuality } from './logic/quality.js';
 import { SHOT_FRAMES } from './film.js';
 import { orbitCamera } from './logic/camera.js';
@@ -26,6 +27,7 @@ import { createExport } from './export.js';
 const STEP = 1 / 60;
 const MAX_DT = 1 / 20;
 const WARMUP = 120; // ticks simulated before a ?s= capture
+const MOODS = ['dawn', 'grey', 'storm', 'rain', 'sunrise']; // ?mood=, in the order of MOOD_*
 const CAMERAS = { cine: CAM_CINEMATIC, chase: CAM_CHASE, hood: CAM_HOOD };
 
 const params = new URLSearchParams(location.search);
@@ -207,6 +209,11 @@ async function main() {
   allocateGameData(gd, balance);
   const hide = new Set((params.get('hide') ?? '').split(','));
   if (hide.has('whip')) balance.render.looseWhip.fill(0);
+  const only = MOODS.indexOf(params.get('mood'));
+  if (only >= 0 || hide.has('fog') || hide.has('grade')) {
+    const study = (moods) => studyMoods(moods, only, hide.has('fog'), hide.has('grade'));
+    balance = { ...balance, moods: study(balance.moods), filmMoods: study(balance.filmMoods) };
+  }
   board = await initBoard(canvas, gd, balance, { gl, perf: params.has('perf'), hide, proxy: params.has('proxy') });
   if (params.has('debug')) window.__gd = gd;
   if (exporting) {

@@ -14,7 +14,8 @@ export async function open(hook = null) {
   const { server, port } = await serve(0, hook);
   const browser = await puppeteer.launch({
     headless: true,
-    executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    // CHROME overrides it: where the shell starts Chrome as translated x86, a native launcher goes here
+    executablePath: process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--no-first-run'],
     protocolTimeout: 600000,
   });

@@ -59,7 +59,8 @@ export async function startAudio(audio) {
     return;
   }
   const Ctx = window.AudioContext;
-  if (!Ctx) return;
+  // a finger coming down is not yet a gesture to the browser, only its lifting: wait for that
+  if (!Ctx || navigator.userActivation?.hasBeenActive === false) return;
   const ctx = new Ctx({ latencyHint: 'interactive' });
   audio.ctx = ctx;
   // made before the worklet loads, so that a recording started by this same press has the track

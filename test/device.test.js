@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { balance, validate } from '../src/balance.js';
 import { TIER_FULL, TIER_LOW, TIER_PHONE } from '../src/enums.js';
-import { viewFov } from '../src/logic/camera.js';
+import { turnToKeep, viewFov } from '../src/logic/camera.js';
 import { forTier, pickTier } from '../src/logic/device.js';
 
 const desktop = { coarse: false, screen: 900, gpu: 'ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Max)', maxTexture: 16384, failed: false };
@@ -41,4 +41,13 @@ test('an upright screen keeps the view across its smaller side, a wide one is as
   assert.ok(tall > fov && tall < (92.001 * Math.PI) / 180);
   // across the narrow side it sees as much as the cap allows, never less than the wide picture's 39 deg would
   assert.ok(2 * Math.atan(Math.tan(tall / 2) * (390 / 844)) > (38 * Math.PI) / 180);
+});
+
+test('on an upright screen the film camera turns only when the car would leave the picture', () => {
+  const half = 0.3, at = (bearing) => [Math.sin(bearing) * 10, -Math.cos(bearing) * 10];
+  assert.equal(turnToKeep(1, ...at(1.2), half), 1);
+  assert.ok(Math.abs(turnToKeep(1, ...at(1.8), half) - 1.5) < 1e-9);
+  assert.ok(Math.abs(turnToKeep(1, ...at(0.2), half) - 0.5) < 1e-9);
+  // across the back of the compass it takes the short way
+  assert.ok(Math.abs(turnToKeep(3.1, ...at(-3.0), half) - 3.1) < 1e-9);
 });

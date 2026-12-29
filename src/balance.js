@@ -365,6 +365,7 @@ export const balance = {
     reflect: true, ssao: true, motionBlur: true,
     maxDpr: 2,           // canvas pixels per CSS pixel at most (only the last pass is drawn at them)
     portraitFov: 92,     // deg, the widest the view gets along the long side of an upright screen
+    portraitKeep: 0.45,  // of half that screen's width: how far off centre the film lets the car go
   },
 
   // sizes of what is drawn once at load: material layers, the foliage atlas (square), one impostor

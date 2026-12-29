@@ -32,8 +32,10 @@ export function createShell(canvas, gd, balance, save, platform) {
   };
   // a finger on a screen whose main pointer is something else (a laptop's) brings the controls too
   window.addEventListener('touchstart', () => document.body.classList.add('touch'), { once: true, passive: true });
-  // inside a frame the keys only arrive once the frame has the focus
-  window.addEventListener('pointerdown', () => window.focus(), { passive: true });
+  // inside a frame the keys only arrive once the frame has the focus. A mouse takes it on the way
+  // down; a finger may not until it lifts, and the browser logs an error for trying earlier
+  window.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') window.focus(); }, { passive: true });
+  window.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') window.focus(); }, { passive: true });
   // browsers only let sound start from a key, click or touch; some only once the finger has lifted
   const wake = () => {
     if (gd.hold) return; // the key or touch is the overlay's

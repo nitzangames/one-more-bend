@@ -20,6 +20,13 @@ export function viewFov(fov, aspect, max) {
   return aspect >= 1 ? fov : Math.max(fov, Math.min(max * DEG, 2 * Math.atan(Math.tan(fov / 2) / aspect)));
 }
 
+// An upright screen shows only the middle of a shot composed for a wide one, so the film's camera
+// turns just far enough to keep the car inside it: `half` is how far off the centre the car may be.
+export function turnToKeep(yaw, dx, dz, half) {
+  const off = wrap(Math.atan2(dx, -dz) - yaw);
+  return yaw + off - Math.max(-half, Math.min(half, off));
+}
+
 export function resetCamera(gd) {
   gd.camSnap = 1;
 }

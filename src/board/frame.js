@@ -1,6 +1,6 @@
 // The Frame uniform block: its layout (JS offsets and GLSL text come from the one list below), the
 // camera matrices, the sun and the mood values. Written once per frame from preallocated arrays.
-import { viewFov } from '../logic/camera.js';
+import { turnToKeep, viewFov } from '../logic/camera.js';
 import * as E from '../enums.js';
 import { basis, invert, mat4, model, multiply, perspective, view } from './mat.js';
 
@@ -186,10 +186,13 @@ export function writeFrame(fr, gd, balance, width, height, zeroToOne) {
   if (jx * jx + jy * jy + jz * jz > r.warpDistance * r.warpDistance) fr.reset = true;
   fr.camX = gd.camX; fr.camY = gd.camY; fr.camZ = gd.camZ;
 
-  const b = basis(fr.camBasis, gd.camYaw, gd.camPitch, gd.camRoll);
+  const aspect = width / height, fov = viewFov(gd.camFov, aspect, r.portraitFov);
+  const yaw = gd.filmActive && aspect < 1
+    ? turnToKeep(gd.camYaw, gd.carX - gd.camX, gd.carZ - gd.camZ, Math.atan(Math.tan(fov / 2) * aspect * r.portraitKeep))
+    : gd.camYaw;
+  const b = basis(fr.camBasis, yaw, gd.camPitch, gd.camRoll);
   view(fr.view, b, gd.camX, gd.camY, gd.camZ);
-  const fov = viewFov(gd.camFov, width / height, r.portraitFov);
-  perspective(fr.proj, fov, width / height, r.near, r.far, zeroToOne);
+  perspective(fr.proj, fov, aspect, r.near, r.far, zeroToOne);
   multiply(fr.viewProjNJ, fr.proj, fr.view);
   const j = (fr.index & 7) * 2;
   const px = JITTER[j], py = JITTER[j + 1];
@@ -223,7 +226,7 @@ export function writeFrame(fr, gd, balance, width, height, zeroToOne) {
   fr.prevViewProj.set(fr.viewProjNJ);
   fr.prevCar.set(fr.car);
 
-  const ty = Math.tan(fov / 2), tx = ty * (width / height);
+  const ty = Math.tan(fov / 2), tx = ty * aspect;
   vec4(d, F.uCamPos, gd.camX, gd.camY, gd.camZ, gd.time);
   vec4(d, F.uCamFwd, b[6], b[7], b[8], 0);
   vec4(d, F.uCamRight, b[0], b[1], b[2], tx);

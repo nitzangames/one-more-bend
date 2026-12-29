@@ -62,7 +62,7 @@ function element(tag, id, cls, html) {
 
 // A browser only makes a click of the first finger on the screen, and a thumb is usually resting on
 // Drive. So a finger (or pen) presses a button by lifting inside it; a mouse still clicks.
-function button(text, onClick) {
+export function button(text, onClick) {
   const b = element('button', '', '', text);
   b.type = 'button';
   b.tabIndex = -1;

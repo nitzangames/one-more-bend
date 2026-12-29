@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { balance } from '../src/balance.js';
 import { initInput, pollInput } from '../src/board/input.js';
 import { createRecorder, cutRecording, syncRecorder } from '../src/board/recorder.js';
+import { button } from '../src/board/ui.js';
 import { startFilm, tick } from '../src/logic/logic.js';
 import { worldNumber } from '../src/logic/menu.js';
 import { carOnRoad, newData } from './helpers.js';
@@ -87,4 +88,50 @@ test('a recording cut short is not started again on its own', () => {
   tick(gd, balance, 0);
   syncRecorder(rec, gd);
   assert.deepEqual([gd.recording, gd.inRecordFail, rec.media], [0, 0, null]);
+});
+
+// A button of the page stood in for, with the events a browser sends it.
+function fakeButton(onClick) {
+  const on = {};
+  globalThis.document = {
+    createElement: () => ({
+      addEventListener: (type, f) => { on[type] = f; },
+      getBoundingClientRect: () => ({ left: 100, right: 200, top: 10, bottom: 50 }),
+      blur() {},
+    }),
+  };
+  button('Camera', onClick);
+  delete globalThis.document;
+  return (type, pointerId = 1, clientX = 150, clientY = 30, pointerType = 'touch') => {
+    on[type]?.({ pointerId, clientX, clientY, pointerType, cancelable: true, detail: 1, preventDefault() {} });
+  };
+}
+
+test('a finger presses a button by lifting inside it, once, whatever else is on the screen', () => {
+  let presses = 0;
+  const send = fakeButton(() => presses++);
+  // the second finger down: no click follows such a press in a browser
+  send('pointerdown', 7);
+  send('pointerup', 7);
+  assert.equal(presses, 1);
+  // and if a click does follow (the only finger), it does not press again
+  send('pointerdown', 1);
+  send('pointerup', 1);
+  send('click', 1);
+  assert.equal(presses, 2);
+  // dragged off, scrolled away, or another finger lifting: nothing
+  send('pointerdown', 2);
+  send('pointerup', 2, 150, 90);
+  send('click', 2);
+  send('pointerdown', 3);
+  send('pointercancel', 3);
+  send('pointerup', 3);
+  send('pointerdown', 4);
+  send('pointerup', 5);
+  assert.equal(presses, 2);
+  // a mouse clicks as it always did
+  send('pointerdown', 1, 150, 30, 'mouse');
+  send('pointerup', 1, 150, 30, 'mouse');
+  send('click', 1, 150, 30, 'mouse');
+  assert.equal(presses, 3);
 });

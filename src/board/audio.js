@@ -65,7 +65,15 @@ export async function startAudio(audio) {
   audio.ctx = ctx;
   // made before the worklet loads, so that a recording started by this same press has the track
   audio.tap = ctx.createMediaStreamDestination();
-  await ctx.audioWorklet.addModule(WORKLET);
+  try {
+    await ctx.audioWorklet.addModule(WORKLET);
+  } catch (e) {
+    // the file did not arrive: put everything back, so that the next key press or touch asks again
+    audio.ctx = null;
+    audio.tap = null;
+    ctx.close().catch(() => {});
+    throw e;
+  }
   const g = graph(ctx, {});
   g.master.gain.value = 0;
   g.master.connect(ctx.destination);

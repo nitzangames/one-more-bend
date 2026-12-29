@@ -54,9 +54,16 @@ export async function initBoard(canvas, gd, balance, opts) {
   return res;
 }
 
+const canvasPixels = (css, dpr) => Math.max(2, Math.round(css * dpr));
+
+// Whether resizeBoard would give the canvas another size (which a running video recording cannot take).
+export function canvasWillChange(res, cssW, cssH, dpr) {
+  return res.canvas.width !== canvasPixels(cssW, dpr) || res.canvas.height !== canvasPixels(cssH, dpr);
+}
+
 export function resizeBoard(res, cssW, cssH, dpr, renderScale) {
   const gl = res.gl;
-  const cw = Math.max(2, Math.round(cssW * dpr)), ch = Math.max(2, Math.round(cssH * dpr));
+  const cw = canvasPixels(cssW, dpr), ch = canvasPixels(cssH, dpr);
   if (res.canvas.width !== cw || res.canvas.height !== ch) {
     res.canvas.width = cw;
     res.canvas.height = ch;

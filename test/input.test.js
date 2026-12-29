@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { balance } from '../src/balance.js';
 import { initInput, pollInput } from '../src/board/input.js';
+import { createRecorder, cutRecording, syncRecorder } from '../src/board/recorder.js';
 import { startFilm, tick } from '../src/logic/logic.js';
 import { worldNumber } from '../src/logic/menu.js';
 import { carOnRoad, newData } from './helpers.js';
@@ -70,4 +71,20 @@ test('nor does a key, which is left for the overlay to type with', () => {
   let prevented = 0;
   for (const code of ['KeyC', 'KeyF', 'KeyV', 'Escape', 'Enter', 'Space']) listeners.keydown({ code, preventDefault: () => prevented++ });
   assert.deepEqual([gd.inCamera, gd.inFilm, gd.inRecord, gd.inPause, gd.inStart, prevented], [0, 0, 0, 0, 0, 0]);
+});
+
+test('a recording cut short is not started again on its own', () => {
+  const gd = carOnRoad(1);
+  const stopped = [];
+  const rec = createRecorder(null, {}, () => {});
+  rec.media = { state: 'recording', stop: () => stopped.push('media'), stream: { getVideoTracks: () => [{ stop: () => stopped.push('track') }] } };
+  gd.recording = 1;
+  cutRecording(rec, 'resized');
+  assert.deepEqual(stopped, ['media', 'track']);
+  // the frame after: the recorder reports it before it could start again, and the game takes it up
+  syncRecorder(rec, gd);
+  assert.equal(rec.media, null);
+  tick(gd, balance, 0);
+  syncRecorder(rec, gd);
+  assert.deepEqual([gd.recording, gd.inRecordFail, rec.media], [0, 0, null]);
 });

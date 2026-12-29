@@ -13,6 +13,9 @@ import { createTouch } from './board/touch.js';
 import { createUi, showNote, updateUi } from './board/ui.js';
 import { attachHarmony } from './platform.js';
 
+// what is said when a recording stops without being asked to
+const RECORD_ENDED = { resized: 'The window changed size, so the recording stopped.', ended: 'The recording stopped early.' };
+
 // save: false leaves localStorage alone (?nosave). platform: platformOf(document).
 export function createShell(canvas, gd, balance, save, platform) {
   const meta = readMeta(save ? loadText(balance.save.key) : null, balance);
@@ -28,7 +31,11 @@ export function createShell(canvas, gd, balance, save, platform) {
   const thumbs = createTouch(window, input);
   const shell = {
     meta, audio, ui, save, input, thumbs, saveT: balance.save.every, wasPaused: 0,
-    recorder: createRecorder(canvas, audio, (name) => showNote(ui, `Saved ${name} to your downloads.`)),
+    recorder: createRecorder(canvas, audio, (name, why) => {
+      const saved = name ? `Saved ${name} to your downloads.` : 'Nothing could be saved.';
+      // a message with a reason in it takes longer to read
+      showNote(ui, why ? `${RECORD_ENDED[why]} ${saved}` : saved, why ? 7 : undefined);
+    }),
   };
   // a finger on a screen whose main pointer is something else (a laptop's) brings the controls too
   window.addEventListener('touchstart', () => document.body.classList.add('touch'), { once: true, passive: true });
@@ -37,8 +44,8 @@ export function createShell(canvas, gd, balance, save, platform) {
   window.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') window.focus(); }, { passive: true });
   window.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') window.focus(); }, { passive: true });
   // browsers only let sound start from a key, click or touch; some only once the finger has lifted
-  const wake = () => {
-    if (gd.hold) return; // the key or touch is the overlay's
+  const wake = (e) => {
+    if (gd.hold || e.repeat) return; // the key or touch is the overlay's
     startAudio(audio).catch((e) => console.info('no sound:', e.message));
   };
   for (const type of ['keydown', 'pointerdown', 'pointerup', 'touchstart', 'touchend', 'click']) {

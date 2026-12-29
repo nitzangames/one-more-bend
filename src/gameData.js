@@ -283,7 +283,7 @@ export function allocateGameData(gd, balance) {
   gd.menuHidden = 0; // bit per menu row this device or site cannot offer
   // pause menu and title: staged by the board (moves, clicks, a typed world number), used by logic
   gd.inStart = 0; gd.inMenuMove = 0; gd.inMenuAdjust = 0; gd.inMenuActivate = 0;
-  gd.inMenuPick = -1; gd.inMenuValue = 0; gd.inSeed = -1; gd.inRecordFail = 0;
+  gd.inMenuPick = -1; gd.inMenuValue = 0; gd.inSeed = -1; gd.inRecordFail = 0; gd.inRecordEnd = 0;
   gd.titleOn = 0; gd.menuFocus = 0; gd.seedDraft = balance.defaultSeed;
   gd.note = 0; gd.noteSeq = 0; gd.stuckHint = 0;
   // settings (kept between visits by logic/metaData.js)

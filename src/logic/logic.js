@@ -205,12 +205,13 @@ function presses(gd, balance) {
     gd.recording = 0;
     note(gd, NOTE_RECORD_FAILED);
   }
+  if (gd.inRecordEnd) gd.recording = 0; // the recorder has said why itself
   if (gd.inSeed !== -1) {
     const seed = gd.inSeed === -2 ? otherSeed(gd, balance) : worldNumber(balance, gd.inSeed);
     newWorld(gd, balance, seed);
   }
   gd.inFilm = gd.inCamera = gd.inAutopilot = gd.inReset = 0;
-  gd.inHide = gd.inMute = gd.inRecord = gd.inRecordFail = 0;
+  gd.inHide = gd.inMute = gd.inRecord = gd.inRecordFail = gd.inRecordEnd = 0;
   gd.inSeed = -1;
 }
 

@@ -227,10 +227,10 @@ export function createUi(gd, balance, touch) {
   return ui;
 }
 
-export function showNote(ui, text) {
+export function showNote(ui, text, seconds = NOTE_S) {
   ui.note.textContent = text;
   ui.note.classList.add('show');
-  ui.noteT = NOTE_S;
+  ui.noteT = seconds;
 }
 
 function km(m) {

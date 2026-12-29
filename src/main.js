@@ -11,7 +11,7 @@ import { bakeSome, beginWorld, filmSeek, openTitle, startAt, startFilm, startGam
 import { settleQuality, tickQuality } from './logic/quality.js';
 import { SHOT_FRAMES } from './film.js';
 import { orbitCamera } from './logic/camera.js';
-import { initBoard, renderBoard, resizeBoard, showTexture } from './board/board.js';
+import { canvasWillChange, initBoard, renderBoard, resizeBoard, showTexture } from './board/board.js';
 import { createContext } from './board/gl.js';
 import { createGuard, isTouch, readDevice } from './board/device.js';
 import { showNotice } from './board/notice.js';
@@ -19,6 +19,7 @@ import { suspendAudio } from './board/audio.js';
 import { platformOf } from './platform.js';
 import { pollInput } from './board/input.js';
 import { collect, perfReport } from './board/perf.js';
+import { cutRecording } from './board/recorder.js';
 import { createShell, frameShell } from './shell.js';
 import { createExport } from './export.js';
 
@@ -49,7 +50,10 @@ let board = null, shell = null, last = 0, n = 0, settle = 6, cpuSum = 0, cpuCoun
 
 function resize() {
   scale = fixedScale || (capture ? 1 : gd.renderScale);
-  resizeBoard(board, window.innerWidth, window.innerHeight, capture ? 1 : Math.min(window.devicePixelRatio || 1, balance.render.maxDpr), scale);
+  const dpr = capture ? 1 : Math.min(window.devicePixelRatio || 1, balance.render.maxDpr);
+  // before the canvas changes: a recording cannot go on across a new picture size
+  if (shell && canvasWillChange(board, window.innerWidth, window.innerHeight, dpr)) cutRecording(shell.recorder, 'resized');
+  resizeBoard(board, window.innerWidth, window.innerHeight, dpr, scale);
 }
 
 function loaded() {
@@ -177,7 +181,11 @@ function contextLost(e) {
   e.preventDefault();
   lost = true;
   guard.fail();
-  if (shell) suspendAudio(shell.audio, true);
+  if (shell) {
+    cutRecording(shell.recorder, 'ended'); // what was recorded up to here is saved
+    shell.ui.rec.hidden = true;
+    suspendAudio(shell.audio, true);
+  }
   showNotice(document, 'The graphics were reset, often because the device ran short of memory. Reload to carry on; the game then starts with its lowest settings.', true);
 }
 

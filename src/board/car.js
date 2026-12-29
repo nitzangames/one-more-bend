@@ -6,6 +6,7 @@ import { CAR_FS, CAR_VS } from './glsl/car.js';
 import { TERRAIN_SHADOW_FS } from './glsl/terrain.js';
 import { AXLE_Z, HALF_TRACK, TYRE_RADIUS, buildBody } from './carMesh.js';
 import { STRIDE } from './meshKit.js';
+import { buildWhip } from './carParts.js';
 import { buildFlame, buildWheel } from './carWheel.js';
 import { ATLAS_H, ATLAS_W, drawLivery } from './carLivery.js';
 
@@ -37,6 +38,7 @@ function livery(gl, scale) {
 export function init(gl, paintScale) {
   return {
     body: upload(gl, buildBody()), wheel: upload(gl, buildWheel()), flame: upload(gl, buildFlame()),
+    whip: upload(gl, buildWhip()),
     livery: livery(gl, paintScale),
     main: createProgram(gl, 'car', CAR_VS, CAR_FS),
     shadow: createProgram(gl, 'carShadow', CAR_VS, TERRAIN_SHADOW_FS),
@@ -92,6 +94,7 @@ export function draw(gl, res, gd, balance, pass) {
     bindTexture(gl, UNITS.uLivery, gl.TEXTURE_2D, res.livery);
   }
   part(gl, uPart, res.body, IDENTITY);
+  if (gd.filmActive && balance.render.looseWhip[gd.filmShot]) part(gl, uPart, res.whip, IDENTITY);
   gl.uniformMatrix4fv(uModel, false, res.wheelModel);
   for (let i = 0; i < 4; i++) part(gl, uPart, res.wheel, wheelMatrix(res.part, gd, i));
   gl.uniformMatrix4fv(uModel, false, res.model);

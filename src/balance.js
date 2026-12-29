@@ -10,7 +10,7 @@ import {
 import { forTier } from './logic/device.js';
 
 export const balance = {
-  version: '1.0.1', // the same as package.json; a new one forgets this device's failed starts
+  version: '1.0.2', // the same as package.json; a new one forgets this device's failed starts
   defaultSeed: 1,
   terrainSeed: 7, // fixed, so the authored scenes look the same whatever the world seed
   startS: 45,     // car start: at the first scene's bend over the lake, where the film opens
@@ -368,6 +368,7 @@ export const balance = {
     clipLevels: 8, clipCells: 128, clipCell: 1,
     nearFadeStart: 1100, nearFadeEnd: 1400, // where the near height window hands over to the far one
     fogSteps: 28, fogReach: 1400,
+    looseWhip: [0, 0, 0, 1, 0], // film shots where the car trails a bent whip by its wing; never in the drive
     playHaze: 0.67,      // haze and mist in the endless drive, as a share of the film's
     shutter: 0.015,      // s of motion smeared per frame, the mockup's 24 fps at about 190 deg
     maxBlur: 0.04,       // of screen width
@@ -624,6 +625,7 @@ export function validate(b) {
     if (table.length !== b.film.shots.length || table.some((v) => !(v >= 0))) errs.push('sound film tables');
   }
   if (b.sound.filmGear.some((g) => !(g >= 1 && g <= b.car.gearTop.length))) errs.push('sound film gears');
+  if (b.render.looseWhip.length !== b.film.shots.length) errs.push('looseWhip needs one entry per film shot');
   const bolt = b.lightning;
   if ((bolt.mainSegments + 5 * bolt.branchSegments) * 2 > b.boltPoints) errs.push('boltPoints too small');
   for (let i = 0; i < b.film.shots.length; i++) {

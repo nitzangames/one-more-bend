@@ -1,7 +1,7 @@
 // Everything bolted to the shell: bumpers, lamps, number plate, roof wing, wiper, mirrors, handles,
-// mud flaps, exhaust, aerials and the front lamp pod. Same authored space as carMesh.js.
+// mud flaps, exhaust, aerial and the front lamp pod. Same authored space as carMesh.js.
 
-import { bevelBox, disc, face, quadV, tube, add, scale, normalize, sub } from './meshKit.js';
+import { bevelBox, createMesh, disc, face, finishMesh, quadV, tube, add, scale, normalize, sub } from './meshKit.js';
 import { regionUV, decalUV } from './carLivery.js';
 import { MAT, HATCH_N, hatchPoint, sideX, sideUV, rearUV, frontUV, tailZ, occlusion } from './carShape.js';
 
@@ -132,7 +132,7 @@ function wing(mesh) {
   }
 }
 
-function wiperAndAerials(mesh) {
+function wiperAndAerial(mesh) {
   const lift = 0.022;
   disc(mesh, hatchPoint(0.27, 0.004, 0.012), HATCH_N, 0, 0.028, 10, MAT.TRIM);
   tube(mesh, [hatchPoint(0.27, 0.004, lift), hatchPoint(0.19, 0.062, lift + 0.01), hatchPoint(-0.04, 0.086, lift)], 0.009, 5, MAT.TRIM);
@@ -140,13 +140,19 @@ function wiperAndAerials(mesh) {
   // roof aerial
   bevelBox(mesh, [0, 1.397, -0.17], [0.018, 0.012, 0.028], 0.008, MAT.TRIM);
   tube(mesh, [[0, 1.39, -0.17], [0, 1.73, -0.245]], 0.0065, 5, MAT.TRIM);
-  // the bent whip that sticks out left of the wing, and the loose white strapping by it
+}
+
+// The bent whip that sticks out left of the wing, and the loose white strapping by it. The mockup's
+// car has them in one shot only, so they are a mesh of their own (balance.render.looseWhip).
+export function buildWhip() {
+  const mesh = createMesh();
   tube(mesh, [[-0.57, 1.385, -1.49], [-0.74, 1.428, -1.54], [-0.86, 1.405, -1.575], [-0.98, 1.412, -1.60], [-1.09, 1.45, -1.62]],
     (i) => 0.012 - i * 0.0016, 5, MAT.TRIM);
   for (const [dx, dy] of [[0, 0], [0.02, -0.02]]) {
     tube(mesh, [[-0.565 - dx, 1.37 + dy, -1.43], [-0.66 - dx, 1.33 + dy, -1.50], [-0.655, 1.265 + dy, -1.54], [-0.615, 1.30 + dy, -1.56], [-0.60, 1.36, -1.53]],
       0.0055, 4, MAT.PAINT);
   }
+  return finishMesh(mesh);
 }
 
 function sideFittings(mesh) {
@@ -199,7 +205,7 @@ export function addDetails(mesh) {
   tailLamps(mesh);
   plate(mesh);
   wing(mesh);
-  wiperAndAerials(mesh);
+  wiperAndAerial(mesh);
   sideFittings(mesh);
   mudFlaps(mesh);
   frontEnd(mesh);

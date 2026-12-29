@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildBody, MAT, TYRE_RADIUS } from '../src/board/carMesh.js';
+import { buildWhip } from '../src/board/carParts.js';
 import { buildFlame, buildWheel } from '../src/board/carWheel.js';
 import { regionUV } from '../src/board/carLivery.js';
 import { STRIDE } from '../src/board/meshKit.js';
 
-const body = buildBody(), wheel = buildWheel(), flame = buildFlame();
+const body = buildBody(), wheel = buildWheel(), flame = buildFlame(), whip = buildWhip();
 
 // every triangle as { p, n, uv, mat }
 function triangles(data) {
@@ -30,7 +31,7 @@ test('the car stays within its triangle budget', () => {
 });
 
 test('vertices are finite, normals are unit and agree with the winding', () => {
-  for (const [name, data] of [['body', body], ['wheel', wheel], ['flame', flame]]) {
+  for (const [name, data] of [['body', body], ['wheel', wheel], ['flame', flame], ['whip', whip]]) {
     assert.ok(data.every(Number.isFinite), `${name} has a non-finite value`);
     for (const t of triangles(data)) {
       for (const n of t.n) assert.ok(Math.abs(Math.hypot(...n) - 1) < 1e-4, `${name}: normal length`);
@@ -51,6 +52,12 @@ test('the car keeps its size and the wheel its radius', () => {
   let radius = 0;
   for (let i = 0; i < wheel.length; i += STRIDE) radius = Math.max(radius, Math.hypot(wheel[i + 1], wheel[i + 2]));
   assert.ok(Math.abs(radius - TYRE_RADIUS) < 1e-4);
+});
+
+test('nothing sticks out beside the roof or the wing', () => {
+  for (let i = 0; i < body.length; i += STRIDE) {
+    if (body[i + 1] > 1.2) assert.ok(Math.abs(body[i]) < 0.7, `at ${body.subarray(i, i + 3)}`);
+  }
 });
 
 test('the atlas holds every uv and no lettering is mirrored', () => {

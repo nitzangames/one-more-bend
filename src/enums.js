@@ -276,7 +276,9 @@ export const NOTE_AUTOPILOT_OFF = 5;
 export const NOTE_STUCK = 6;
 export const NOTE_HOW_TO_DRIVE = 7;
 export const NOTE_RECORD_FAILED = 8;
-export const NOTE_COUNT = 9;
+export const NOTE_ROAD_START = 9;
+export const NOTE_ROAD_END = 10;
+export const NOTE_COUNT = 11;
 
 // classes of device (logic/device.js picks one, balance.tiers holds what it draws)
 export const TIER_FULL = 0;

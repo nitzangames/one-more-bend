@@ -1,13 +1,14 @@
 // A 4WD hatchback: an arcade-leaning bicycle model stepped at 120 Hz, a sprung body riding the
 // sampled road, an automatic gearbox and the walls that bound the drivable width. Mass-normalised,
 // so every force here is an acceleration.
-import { MP_RAIN, MP_WET, SURF_DIRT, SURF_PUDDLE, SURF_STRIDE, SURF_WET } from '../enums.js';
+import { MP_RAIN, MP_WET, SURF_DIRT, SURF_PUDDLE, SURF_STRIDE, SURF_WET, WALL_NONE } from '../enums.js';
 import { hash3, smoothstep } from './rng.js';
 import { sampleAtS } from './samples.js';
 import { roadSurfaceHeight, trackQuery } from './road.js';
 
 const DEG = Math.PI / 180;
 const TAU = Math.PI * 2;
+const END_REACH = 200; // m from an open end of the road within which the car is checked against it
 
 function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
@@ -234,9 +235,11 @@ function bound(gd, balance, h) {
   gd.carS = gd.qS;
   gd.carLat = gd.qLat;
   gd.carContact = 0;
-  const i = gd.qIdx & (balance.road.cap - 1);
+  const mask = balance.road.cap - 1, i = gd.qIdx & mask;
   const side = gd.qLat > 0 ? 1 : -1;
-  const limit = side > 0 ? gd.trackLimR[i] : gd.trackLimL[i];
+  // between samples too: taken whole from one sample, a narrowing width would arrive in steps
+  const lim = side > 0 ? gd.trackLimR : gd.trackLimL, next = (gd.qIdx + 1) & mask;
+  const limit = lim[i] + (lim[next] - lim[i]) * (gd.qS / 2 - gd.qIdx);
   const over = Math.abs(gd.qLat) - limit;
   if (over <= -c.contactSkin) return;
   const road = gd.qHeading;
@@ -257,7 +260,10 @@ function bound(gd, balance, h) {
   if (vn > 0) {
     const rub = Math.max(0, vn - c.softHit) * c.scrapeFriction + c.scrapeDrag * h;
     vt -= Math.sign(vt) * Math.min(Math.abs(vt), rub);
-    gd.carScrape = Math.max(gd.carScrape, Math.min(1, 0.25 + vn / 5));
+    // where the width is still closing in on a wall there is nothing yet to strike sparks from
+    const bare = gd.wallSegStyle[i * 2 + (side > 0 ? 1 : 0)] === WALL_NONE
+      && limit < gd.trackHalfW[i] + balance.walls.openLimit - 0.01;
+    if (!bare) gd.carScrape = Math.max(gd.carScrape, Math.min(1, 0.25 + vn / 5));
     vn = -Math.min(c.bounceMax, vn * c.scrapeBounce);
   }
   const wx = nx * vn + tx * vt, wz = nz * vn + tz * vt;
@@ -284,6 +290,40 @@ function bound(gd, balance, h) {
   }
   gd.carSpeed = wx * fx + wz * fz;
   gd.carLatV = -wx * fz + wz * fx;
+}
+
+// The road has two open ends: where the world starts (or, far on, the last stretch still kept behind the
+// car) and, in principle, the newest piece ahead. The car is braked to a stop a few metres inside either,
+// whichever way it points, and leaves under its own power. Uses the road query bound() has just made.
+// carEnd says which end has taken hold, until the car is well clear of it again.
+function roadEnds(gd, balance) {
+  const c = balance.car, mask = balance.road.cap - 1;
+  const atFar = gd.trackHead - 1 - gd.qIdx < gd.qIdx - gd.trackTail;
+  const end = atFar ? gd.trackHead - 1 : gd.trackTail, i = end & mask;
+  // +1 towards higher s: outwards at the far end, inwards at the near one
+  const out = atFar ? 1 : -1;
+  // further than the car can need to stop from any speed
+  if (out * (end * 2 - gd.qS) > END_REACH) {
+    gd.carEnd = 0;
+    return;
+  }
+  const ex = out * Math.sin(gd.trackHeading[i]), ez = -out * Math.cos(gd.trackHeading[i]);
+  // m still to go; past the last sample the projection is clamped, so it is measured straight
+  const near = atFar ? gd.qIdx >= end - 1 : gd.qIdx <= end;
+  const left = near ? (gd.trackX[i] - gd.carX) * ex + (gd.trackZ[i] - gd.carZ) * ez : out * (end * 2 - gd.qS);
+  if (left > c.endMargin + 10) gd.carEnd = 0;
+  const fx = Math.sin(gd.carHeading), fz = -Math.cos(gd.carHeading);
+  let vx = gd.carSpeed * fx - gd.carLatV * fz, vz = gd.carSpeed * fz + gd.carLatV * fx;
+  // the most it may still be doing towards the end; a touch backwards once inside the margin, or the
+  // throttle held against it would creep on through
+  const room = left - c.endMargin;
+  const over = vx * ex + vz * ez - (room > 0 ? Math.sqrt(2 * c.endBrake * room) : Math.max(-2, room * 2));
+  if (over <= 0) return;
+  vx -= ex * over;
+  vz -= ez * over;
+  gd.carSpeed = vx * fx + vz * fz;
+  gd.carLatV = -vx * fz + vz * fx;
+  if (room < 6) gd.carEnd = out;
 }
 
 // Body pose from the ground under the four wheels, plus springs for dive, squat, lean and bumps.
@@ -351,6 +391,7 @@ export function tickCar(gd, balance, dt) {
   for (let k = 0; k < n; k++) {
     stepDrive(gd, balance, h);
     bound(gd, balance, h);
+    roadEnds(gd, balance);
   }
   suspend(gd, balance, dt);
   spinWheels(gd, balance, dt);
@@ -369,7 +410,7 @@ export function placeOnRoad(gd, balance, s) {
   gd.carPitch = gd.groundPitch = gd.qPitch;
   gd.carRoll = gd.groundRoll = 0;
   gd.carSpeed = 0; gd.carLatV = 0; gd.carYawRate = 0; gd.carSteer = 0;
-  gd.carContact = 0; gd.carHit = 0;
+  gd.carContact = 0; gd.carHit = 0; gd.carEnd = 0;
   gd.carThrottle = 0; gd.carBrake = 0; gd.carHandbrake = 0; gd.carScrape = 0;
   gd.carGear = 1; gd.carShift = 0; gd.carRpm = balance.car.idleRpm;
   gd.carAccLong = 0; gd.carAccLat = 0;

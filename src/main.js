@@ -167,7 +167,7 @@ function start() {
     loaded();
     requestAnimationFrame(captureFrame);
   } else {
-    beginWorld(gd, balance, gd.resumeS);
+    beginWorld(gd, balance, gd.resumeS, true);
     requestAnimationFrame(bakeFrame);
   }
 }

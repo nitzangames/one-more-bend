@@ -9,7 +9,7 @@ import { rand3 } from '../src/logic/rng.js';
 import { ensureRoad, sampleAtS, trackQuery, trackQueryFull, roadSurfaceHeight } from '../src/logic/road.js';
 import { bakeBlock, bakeFarBlock, sampleHeight, terrainHeightAt } from '../src/logic/terrain.js';
 import { buildWallChunk } from '../src/logic/walls.js';
-import { placeCar, rebase, tickStream } from '../src/logic/stream.js';
+import { bakeItems, beginRoad, placeCar, placeRoad, rebase, tickStream } from '../src/logic/stream.js';
 import { beginWorld, warp } from '../src/logic/logic.js';
 import { bakedHeight, bruteRoad, grow, MASK, newData, roadOnly, world } from './helpers.js';
 
@@ -580,4 +580,17 @@ test('every copy of a bridge scene keeps its lakes, so no bridge stands over dry
   }
   t.diagnostic(`${copies} bridge scenes, ${pads} pads given up`);
   assert.ok(copies >= 5);
+});
+
+test('a long way built in steps behind the loading message is the same road', () => {
+  const a = newData(2), b = newData(2);
+  placeRoad(a, balance, 9000);
+  beginRoad(b, balance, 9000);
+  const seen = [];
+  for (let i = 0; b.roadPending && i < 100; i++) seen.push(bakeItems(b, balance, 4));
+  assert.ok(seen.length > 5, 'the drive was not spread over ticks');
+  assert.ok(seen.every((v, i) => v >= 0 && v < 1 && (i === 0 || v >= seen[i - 1])), `progress ${seen.map((v) => v.toFixed(3))}`);
+  for (const key of ['trackHead', 'trackTail', 'finalS', 'originZ', 'carX', 'carZ', 'propCount', 'pendHead']) assert.equal(b[key], a[key], key);
+  assert.deepEqual(b.trackX, a.trackX);
+  assert.deepEqual(b.trackLimR, a.trackLimR);
 });

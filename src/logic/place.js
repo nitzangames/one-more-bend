@@ -276,6 +276,24 @@ function placeWalls(gd, balance, slot, rec, first, last) {
   }
 }
 
+// Drive limits close in and open out gradually: beside a wall the drivable width is a third of the open
+// one, and a car on the grass is to be guided across, not moved there in one step. A wall that starts
+// here narrows the end of the piece before too, so the sweep begins far enough back.
+function easeLimits(gd, balance, first, last) {
+  const w = balance.walls, mask = balance.road.cap - 1, step = w.limitSlope * 2;
+  const from = Math.max(gd.trackTail + 1, first - Math.ceil((MAX_HALF_W + w.openLimit) / step));
+  for (let id = from; id <= last; id++) {
+    const i = id & mask, p = (id - 1) & mask;
+    gd.trackLimL[i] = Math.min(gd.trackLimL[i], gd.trackLimL[p] + step);
+    gd.trackLimR[i] = Math.min(gd.trackLimR[i], gd.trackLimR[p] + step);
+  }
+  for (let id = last - 1; id >= from - 1; id--) {
+    const i = id & mask, n = (id + 1) & mask;
+    gd.trackLimL[i] = Math.min(gd.trackLimL[i], gd.trackLimL[n] + step);
+    gd.trackLimR[i] = Math.min(gd.trackLimR[i], gd.trackLimR[n] + step);
+  }
+}
+
 // Verge walls bend in over the last few metres so they meet the bridge parapet without a jog.
 function taperToParapets(gd, balance, first, last) {
   const w = balance.walls, mask = balance.road.cap - 1;
@@ -635,6 +653,8 @@ export function finalizeInstance(gd, balance, inst) {
     placeWires(gd, balance, slot, rec, from);
     placeLines(gd, balance, slot, rec, first, last);
   }
+  // every piece, a bare link too: the walls of the one before end against it
+  easeLimits(gd, balance, first, last);
   gd.finalZ = gd.nodeZ[n1];
   gd.finalS = s1;
 }

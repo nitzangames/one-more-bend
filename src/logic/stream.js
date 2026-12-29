@@ -11,6 +11,7 @@ const NO_BLOCK = -2147483648;
 const BLOCK = 96, FAR_BLOCK = 1536;
 const NEAR_HALF = 16, FAR_HALF = 8;
 const LOOK_AHEAD = 200;
+const ROAD_STEP = 400; // m of virtual drive made at a time
 
 export function placeCar(gd, balance, s) {
   sampleAtS(gd, balance, s);
@@ -88,6 +89,9 @@ function retireRoad(gd, balance) {
 // Forgets every block and chunk, so the next bakes rebuild the whole window.
 export function resetStream(gd) {
   gd.worldEpoch++;
+  gd.roadPending = 0;
+  gd.roadAt = 0;
+  gd.roadTarget = 0;
   gd.blockX.fill(NO_BLOCK);
   gd.blockZ.fill(NO_BLOCK);
   gd.farBlockX.fill(NO_BLOCK);
@@ -97,7 +101,7 @@ export function resetStream(gd) {
   gd.wallLine.fill(0); gd.lineHead = 0;
 }
 
-// Fraction of the window that is up to date.
+// Fraction of the work that is done: the virtual drive, if one is being made, and the window.
 function progress(gd, balance) {
   let done = 0;
   for (let s = 0; s < 1024; s++) if (gd.blockX[s] !== NO_BLOCK && !gd.blockStale[s]) done++;
@@ -109,17 +113,22 @@ function progress(gd, balance) {
     total++;
     if (gd.chunkId[c & (w.chunks - 1)] === c) done++;
   }
-  return done / total;
+  // a step of road takes about as long as two blocks
+  const steps = Math.ceil(gd.roadTarget / ROAD_STEP) * 2;
+  return (done + Math.ceil(gd.roadAt / ROAD_STEP) * 2) / (total + steps);
 }
 
 // Works through the backlog for about maxMs (nowFn gives milliseconds) and returns progress 0..1.
 export function bakeSome(gd, balance, maxMs, nowFn) {
   const start = nowFn();
   do {
-    if (!bakeNearest(gd, balance) && !bakeNearestFar(gd, balance) && !buildNearestChunk(gd, balance)) break;
+    if (gd.roadPending) stepRoad(gd, balance);
+    else if (!bakeNearest(gd, balance) && !bakeNearestFar(gd, balance) && !buildNearestChunk(gd, balance)) break;
   } while (nowFn() - start < maxMs);
-  emitProps(gd, balance);
-  tickPaint(gd, balance);
+  if (!gd.roadPending) {
+    emitProps(gd, balance);
+    tickPaint(gd, balance);
+  }
   return progress(gd, balance);
 }
 
@@ -153,6 +162,10 @@ export function tickStream(gd, balance) {
 
 // Bakes up to n blocks or wall chunks and returns progress 0..1 (film cuts, no clock needed).
 export function bakeItems(gd, balance, n) {
+  if (gd.roadPending) {
+    for (let k = 0; k < n && gd.roadPending; k += 2) stepRoad(gd, balance);
+    return progress(gd, balance);
+  }
   tickPaint(gd, balance);
   for (let k = 0; k < n; k++) {
     if (!bakeNearest(gd, balance) && !bakeNearestFar(gd, balance) && !buildNearestChunk(gd, balance)) break;
@@ -170,19 +183,28 @@ export function warp(gd, balance, s) {
 
 // The same without the baking: road generated, car placed, window empty.
 export function placeRoad(gd, balance, s) {
-  const target = Math.max(0, s);
+  beginRoad(gd, balance, s);
+  while (gd.roadPending) stepRoad(gd, balance);
+}
+
+// placeRoad a piece at a time, for a long way while the page shows how far it has got.
+export function beginRoad(gd, balance, s) {
   resetRoad(gd, balance);
   resetStream(gd);
-  let at = 0;
-  do {
-    at = Math.min(target, at + 400);
-    while (gd.finalS < at + 200) ensureRoad(gd, balance, gd.finalZ - 1);
-    placeCar(gd, balance, at);
-    if (gd.carZ < -balance.terrain.rebaseDist) rebase(gd, balance, balance.terrain.rebaseDist);
-    ensureRoad(gd, balance, gd.carZ - balance.road.ahead);
-    retireRoad(gd, balance);
-    emitProps(gd, balance);
-  } while (at < target);
+  gd.roadTarget = Math.max(0, s);
+  gd.roadPending = 1;
+}
+
+function stepRoad(gd, balance) {
+  const at = Math.min(gd.roadTarget, gd.roadAt + ROAD_STEP);
+  while (gd.finalS < at + 200) ensureRoad(gd, balance, gd.finalZ - 1);
+  placeCar(gd, balance, at);
+  if (gd.carZ < -balance.terrain.rebaseDist) rebase(gd, balance, balance.terrain.rebaseDist);
+  ensureRoad(gd, balance, gd.carZ - balance.road.ahead);
+  retireRoad(gd, balance);
+  emitProps(gd, balance);
+  gd.roadAt = at;
+  if (at >= gd.roadTarget) gd.roadPending = 0;
 }
 
 function shiftArray(a, shift) {

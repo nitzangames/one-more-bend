@@ -2,11 +2,11 @@
 // world, weather, camera.
 import {
   CAM_COUNT, FILM_BAKING, FILM_OFF, MI_RECORD, MI_RESUME, MP_RAIN, NOTE_AUTOPILOT_OFF, NOTE_AUTOPILOT_ON, NOTE_CAMERA,
-  NOTE_RECORD_FAILED, NOTE_SOUND_OFF, NOTE_SOUND_ON, NOTE_STUCK,
+  NOTE_RECORD_FAILED, NOTE_ROAD_END, NOTE_ROAD_START, NOTE_SOUND_OFF, NOTE_SOUND_ON, NOTE_STUCK,
 } from '../enums.js';
 import { initNoise } from './rng.js';
 import { ensureRoad, resetRoad } from './roadgen.js';
-import { bakeItems, bakeSome, placeCar, placeRoad, resetStream, tickStream, warp } from './stream.js';
+import { bakeItems, bakeSome, beginRoad, placeCar, placeRoad, resetStream, tickStream, warp } from './stream.js';
 import { placeOnRoad, resetCar, tickCar } from './car.js';
 import { tickAutopilot } from './autopilot.js';
 import { setDrift, setSunPatch, tickDrift, tickLightning, tickMood } from './mood.js';
@@ -26,10 +26,12 @@ function noClock() {
 
 // Sets the world up without baking it; call bakeSome until it returns 1 (loading screen). s is the
 // road position the car will stand at (further along than the start when continuing a drive).
-export function beginWorld(gd, balance, s = balance.startS) {
+// later: a long way's road is left for bakeSome to make too, so that the page can show it working.
+export function beginWorld(gd, balance, s = balance.startS, later = false) {
   initNoise(gd, balance.terrainSeed);
   if (s > balance.startS) {
-    placeRoad(gd, balance, s);
+    if (later) beginRoad(gd, balance, s);
+    else placeRoad(gd, balance, s);
     return;
   }
   resetRoad(gd, balance);
@@ -109,7 +111,7 @@ export function openTitle(gd) {
 // Throws the world away and builds it again around road position s, over the next ticks.
 function rebuild(gd, balance, s) {
   gd.resumeS = Math.max(balance.startS, s);
-  beginWorld(gd, balance, gd.resumeS);
+  beginWorld(gd, balance, gd.resumeS, true);
   gd.filmState = FILM_BAKING;
   gd.bakeProgress = 0;
   gd.paused = 0;
@@ -236,9 +238,14 @@ function progress(gd, balance, dt) {
   }
   gd.totalM += Math.abs(gd.carSpeed) * dt;
   gd.bestM = Math.max(gd.bestM, gd.carS - balance.startS);
+  if (gd.carEnd !== gd.endNoted) {
+    gd.endNoted = gd.carEnd;
+    if (gd.carEnd) note(gd, gd.carEnd < 0 ? NOTE_ROAD_START : NOTE_ROAD_END);
+  }
   const pushing = gd.ctlThrottle > 0.5 || gd.ctlBrake > 0.5;
   const before = gd.stuckHint;
-  gd.stuckHint = pushing && Math.abs(gd.carSpeed) < 1 ? before + dt : 0;
+  // standing at an end of the road is not being stuck
+  gd.stuckHint = pushing && !gd.carEnd && Math.abs(gd.carSpeed) < 1 ? before + dt : 0;
   if (before < balance.ui.stuckSeconds && gd.stuckHint >= balance.ui.stuckSeconds) note(gd, NOTE_STUCK);
 }
 

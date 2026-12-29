@@ -4,7 +4,7 @@
 import {
   FILM_BAKING, MI_AUTOPILOT, MI_CAMERA, MI_COUNT, MI_FILM, MI_FULLSCREEN, MI_HUD, MI_NEW_WORLD, MI_QUALITY, MI_RECORD, MI_RESET,
   MI_RESUME, MI_SEED, MI_SOUND, MI_VOLUME, NOTE_AUTOPILOT_OFF, NOTE_AUTOPILOT_ON, NOTE_CAMERA,
-  NOTE_HOW_TO_DRIVE, NOTE_RECORD_FAILED, NOTE_SOUND_OFF, NOTE_SOUND_ON, NOTE_STUCK,
+  NOTE_HOW_TO_DRIVE, NOTE_RECORD_FAILED, NOTE_ROAD_END, NOTE_ROAD_START, NOTE_SOUND_OFF, NOTE_SOUND_ON, NOTE_STUCK,
 } from '../enums.js';
 import { isFullscreen, setFullscreen } from './fullscreen.js';
 
@@ -19,6 +19,8 @@ NOTES[NOTE_AUTOPILOT_OFF] = 'Autopilot off. You have the wheel.';
 NOTES[NOTE_STUCK] = 'Stuck? Press R to put the car back on the road.';
 NOTES[NOTE_HOW_TO_DRIVE] = 'Drive with the arrow keys or W A S D.';
 NOTES[NOTE_RECORD_FAILED] = 'This browser cannot record video.';
+NOTES[NOTE_ROAD_START] = 'The road starts here.';
+NOTES[NOTE_ROAD_END] = 'The road ends here.';
 // what a touch screen says instead, where the words above name keys
 const TOUCH_NOTES = [...NOTES];
 TOUCH_NOTES[NOTE_SOUND_OFF] = 'Sound off. The menu turns it back on.';

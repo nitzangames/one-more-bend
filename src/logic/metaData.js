@@ -39,7 +39,8 @@ export function readMeta(text, balance) {
   }
   // a later version adds its upgrade from data.v here
   meta.seed = integer(data.seed, 0, balance.ui.maxSeed, meta.seed);
-  meta.s = number(data.s, balance.startS, 1e7, meta.s);
+  // too far is brought back to the furthest the road is rebuilt to, not thrown away
+  if (typeof data.s === 'number' && data.s >= balance.startS) meta.s = Math.min(data.s, balance.save.maxS);
   meta.best = number(data.best, 0, 1e9, 0);
   meta.total = number(data.total, 0, 1e9, 0);
   meta.quality = integer(data.quality, 0, QUALITY_COUNT - 1, meta.quality);
@@ -77,7 +78,7 @@ export function captureMeta(meta, gd) {
   meta.muted = gd.muted;
   meta.camera = gd.camMode;
   meta.hud = gd.showHud;
-  if (!gd.titleOn && !gd.filmActive && gd.filmState === 0) {
+  if (!gd.titleOn && !gd.filmActive && gd.filmState === 0 && !gd.roadPending) {
     meta.seed = gd.seed;
     meta.s = Math.round(gd.carS * 10) / 10;
   }

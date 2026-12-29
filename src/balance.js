@@ -118,6 +118,8 @@ export const balance = {
     merlonHeight: 0.42, merlonSpacing: 0.34, merlonLen: 0.23,
     lineSlots: 64, // 16 m pieces of field wall
     limitMargin: 0.95, openLimit: 9,
+    // m the drivable width may close or open per m of road, so that a wall's start guides a car on the grass in
+    limitSlope: 0.4,
   },
 
   fence: { offset: 2.6, spacing: 2.6 },
@@ -193,6 +195,8 @@ export const balance = {
     drag: 0.00139, rolling: 0.15, // drag * u^2 + rolling: top speed about 44 m/s
     engineBrake: 1.2, brake: 11, handbrakeDecel: 4,
     reverseAccel: 4, reverseMax: 8,
+    // the two open ends of the road: the car is braked (m/s2) to a stop this far (m) inside them
+    endMargin: 8, endBrake: 7,
     grip: 9.5, wetGrip: 0.78, grassGrip: 0.6, dirtLoss: 0.06,
     peakSlip: 0.12,               // rad of slip angle at full grip
     frontBias: 0.96, rearBias: 1.05, // grip multipliers: rear slightly stronger, so it understeers at the limit
@@ -305,7 +309,9 @@ export const balance = {
     maxFrame: 0.25,                               // a longer gap is a stall, not a slow frame
   },
 
-  save: { key: 'glina', every: 5 }, // the first working title; a new key would lose saved drives
+  // key: the first working title, a new one would lose saved drives. maxS: the furthest saved position
+  // taken up again, m: the road is rebuilt from the start of the world, so it cannot be unbounded
+  save: { key: 'glina', every: 5, maxS: 1e6 },
 
   film,
   filmMode: {
@@ -569,6 +575,7 @@ export function validate(b) {
   if (!(b.trees.farDist < t.conformReach)) errs.push('trees.farDist must be below terrain.conformReach');
   if (b.trees.cells ** 2 > b.trees.perBlock || !(b.trees.farCells > 0 && b.trees.farCells <= b.trees.cells)) errs.push('trees grid does not fit a block');
   if (b.walls.height.length !== WALL_STYLE_COUNT) errs.push('walls.height needs one entry per style');
+  if (!(b.walls.limitSlope > 0 && b.walls.limitSlope <= 0.5)) errs.push('walls.limitSlope must be a gentle slope');
   if (b.walls.maxStones < 1280) errs.push('walls.maxStones too small for two tall walls');
   if (b.props.padRadius.length !== PROP_COUNT) errs.push('props.padRadius needs one entry per prop type');
   if (['sunkRadius', 'backdropClear', 'roadClear'].some((k) => b.props[k].length !== PROP_COUNT)) errs.push('props.sunkRadius, backdropClear and roadClear need one entry per prop type');

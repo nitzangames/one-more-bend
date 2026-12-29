@@ -2,7 +2,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { balance } from '../src/balance.js';
-import { resetCar, placeOnRoad } from '../src/logic/car.js';
+import { resetCar, placeOnRoad, tickCar } from '../src/logic/car.js';
+import { emitProps } from '../src/logic/place.js';
+import { ensureRoad } from '../src/logic/road.js';
+import { tickRoad } from '../src/logic/stream.js';
 import { rand3 } from '../src/logic/rng.js';
 import { sampleAtS } from '../src/logic/samples.js';
 import { carOnRoad, drive, hold, MASK, openPlain, setSpeed, slipDeg, straightRoad } from './helpers.js';
@@ -38,6 +41,8 @@ function mash(gd, tick, seed) {
 
 test('ten minutes of random input: finite, inside the walls, no drift outlasts letting go', (t) => {
   const gd = carOnRoad(2);
+  // well along the road: at its open end a random driver stands against the stop for most of the run
+  placeOnRoad(gd, balance, 600);
   let maxRate = 0, maxSpeed = 0, maxSlip = 0, scraped = 0, reversed = 0, checked = 0, hitAt = 0;
   for (let i = 0; i < 36000; i++) {
     // long pulls of full throttle now and then, to reach the top gears
@@ -57,7 +62,8 @@ test('ten minutes of random input: finite, inside the walls, no drift outlasts l
     const id = gd.carTrackIdx & MASK;
     for (const v of [gd.carX, gd.carY, gd.carZ, gd.carHeading, gd.carPitch, gd.carRoll, gd.carSpeed, gd.carLatV,
       gd.carYawRate, gd.carRpm, gd.wheelY[0], gd.wheelSpin[3], gd.wheelWater[2]]) assert.ok(Number.isFinite(v), `NaN at tick ${i}`);
-    assert.ok(Math.abs(gd.carLat) <= (gd.carLat > 0 ? gd.trackLimR[id] : gd.trackLimL[id]) + 0.05, `outside the walls at tick ${i}: ${gd.carLat}`);
+    const lim = gd.carLat > 0 ? gd.trackLimR : gd.trackLimL, t01 = gd.carS / 2 - gd.carTrackIdx;
+    assert.ok(Math.abs(gd.carLat) <= lim[id] + (lim[(id + 1) & MASK] - lim[id]) * t01 + 0.05, `outside the walls at tick ${i}: ${gd.carLat}`);
     assert.ok(gd.carRpm >= 900 && gd.carRpm <= 7500);
     assert.ok(gd.carGear === -1 || (gd.carGear >= 1 && gd.carGear <= 6));
     maxRate = Math.max(maxRate, Math.abs(gd.carYawRate));
@@ -273,4 +279,108 @@ test('braking from a stop reverses, and R puts the car back on the road', () => 
   assert.ok(Math.abs(gd.carHeading - gd.qHeading) < 1e-3);
   assert.equal(gd.carSpeed, 0);
   assert.equal(gd.cutCount, cuts + 1);
+});
+
+test('the drivable width closes and opens gradually, never in a step', () => {
+  const step = balance.walls.limitSlope * 2 + 1e-4;
+  for (const seed of [1, 2, 3]) {
+    const gd = carOnRoad(seed);
+    let id = gd.trackTail + 1;
+    while (id < 5000) {
+      ensureRoad(gd, balance, gd.finalZ - 1);
+      gd.carS = gd.finalS;
+      emitProps(gd, balance);
+      // a later piece may still narrow the last few metres of this one
+      for (; id < gd.finalS / 2 - 60; id++) {
+        for (const lim of [gd.trackLimL, gd.trackLimR]) {
+          const d = Math.abs(lim[id & MASK] - lim[(id - 1) & MASK]);
+          assert.ok(d <= step, `seed ${seed}: the width steps by ${d.toFixed(2)} m at s=${id * 2}`);
+        }
+      }
+    }
+  }
+});
+
+test('coming in from the grass where a wall starts, the car is guided across', () => {
+  const gd = carOnRoad(1);
+  placeOnRoad(gd, balance, 150);
+  const h = gd.carHeading;
+  gd.carX += Math.cos(h) * 7;
+  gd.carZ += Math.sin(h) * 7;
+  setSpeed(gd, 60);
+  let x = gd.carX, z = gd.carZ, first = true;
+  for (let i = 0; i < 600 && gd.carS < 260; i++) {
+    tickCar(gd, balance, DT);
+    tickRoad(gd, balance);
+    const k = gd.carTrackIdx & MASK, th = gd.trackHeading[k];
+    const sideways = Math.abs((gd.carX - x) * Math.cos(th) + (gd.carZ - z) * Math.sin(th));
+    if (!first) assert.ok(sideways < 0.35, `the car jumps ${sideways.toFixed(2)} m sideways at s=${gd.carS.toFixed(0)}`);
+    first = false;
+    x = gd.carX;
+    z = gd.carZ;
+    // hold the speed and the line, so that only the closing width moves the car across
+    setSpeed(gd, 60);
+  }
+  assert.ok(gd.carS > 230, 'the car did not get past the start of the wall');
+  assert.ok(Math.abs(gd.carLat) < 5, `not brought in behind the wall: ${gd.carLat}`);
+});
+
+// Holds a pedal for some seconds; returns the least and greatest s passed.
+function pedal(gd, throttle, brake, seconds) {
+  let min = gd.carS, max = gd.carS;
+  for (let i = 0; i < seconds / DT; i++) {
+    gd.ctlThrottle = throttle;
+    gd.ctlBrake = brake;
+    gd.ctlSteer = 0;
+    tickCar(gd, balance, DT);
+    tickRoad(gd, balance);
+    min = Math.min(min, gd.carS);
+    max = Math.max(max, gd.carS);
+  }
+  return [min, max];
+}
+
+test('at the start of the world the car is brought to a stop, and drives off again', () => {
+  const margin = balance.car.endMargin;
+  // reversing from the start, and turned round and driven back at speed
+  for (const turned of [false, true]) {
+    const gd = carOnRoad(1);
+    if (turned) {
+      placeOnRoad(gd, balance, 120);
+      gd.carHeading += Math.PI;
+    }
+    const [min] = pedal(gd, turned ? 1 : 0, turned ? 0 : 1, 25);
+    assert.ok(min > margin - 1.5, `past the end of the road: s=${min.toFixed(1)}`);
+    assert.ok(gd.carS < margin + 3, `stopped short at s=${gd.carS.toFixed(1)}`);
+    assert.equal(gd.carEnd, -1);
+    assert.ok(Math.abs(gd.carSpeed) < 0.3, `still moving at ${gd.carSpeed}`);
+    const at = gd.carS;
+    pedal(gd, turned ? 0 : 1, turned ? 1 : 0, 4);
+    assert.ok(gd.carS > at + 15, `did not get away from the end: ${at} -> ${gd.carS}`);
+    assert.equal(gd.carEnd, 0);
+  }
+});
+
+test('the far end of the road holds the car too', () => {
+  const gd = straightRoad(8);
+  const end = (gd.trackHead - 1) * 2, margin = balance.car.endMargin;
+  placeOnRoad(gd, balance, end - 250);
+  setSpeed(gd, 120);
+  let max = gd.carS;
+  for (let i = 0; i < 20 / DT; i++) {
+    gd.ctlThrottle = 1;
+    gd.ctlBrake = 0;
+    gd.ctlSteer = 0;
+    tickCar(gd, balance, DT);
+    max = Math.max(max, gd.carS);
+  }
+  assert.ok(max < end - margin + 1.5, `ran off the end: ${max} of ${end}`);
+  assert.ok(gd.carS > end - margin - 3);
+  assert.equal(gd.carEnd, 1);
+  for (let i = 0; i < 4 / DT; i++) {
+    gd.ctlThrottle = 0;
+    gd.ctlBrake = 1;
+    tickCar(gd, balance, DT);
+  }
+  assert.ok(gd.carS < end - margin - 12, 'did not reverse away from the far end');
 });

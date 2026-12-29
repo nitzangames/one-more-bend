@@ -43,6 +43,7 @@ export function allocateGameData(gd, balance) {
   gd.nextHeading = 0; gd.predReach = 0; // wanted entry heading; scratch of the route prediction
   gd.nodeHead = 0; gd.rsNode = 0; gd.rsArc = 0; gd.instHead = 0; gd.finalInst = 0;
   gd.finalZ = 0; gd.finalS = 0; // end of the road whose scenery is complete
+  gd.roadPending = 0; gd.roadAt = 0; gd.roadTarget = 0; // a long virtual drive being made in steps (logic/stream.js)
   gd.nodeX = new Float64Array(nodes);
   gd.nodeZ = new Float64Array(nodes);
   gd.nodeY = new Float64Array(nodes);
@@ -261,6 +262,7 @@ export function allocateGameData(gd, balance) {
   gd.carAccLong = 0; gd.carAccLat = 0; gd.carOffroad = 0; gd.carWet = 0; gd.carDirt = 0;
   // walls: the side of the car one is touching (-1 left, 1 right), and the swing after a hit
   gd.carContact = 0; gd.carHit = 0; gd.carHitH = 0; gd.carHitDir = 0;
+  gd.carEnd = 0; gd.endNoted = 0; // held at an open end of the road: -1 the near one, 1 the far one
   gd.susHeave = 0; gd.susHeaveV = 0; gd.susPitch = 0; gd.susPitchV = 0; gd.susRoll = 0; gd.susRollV = 0;
   gd.groundPitch = 0; gd.groundRoll = 0;
   gd.wheelSpin = new Float32Array(balance.car.wheels);

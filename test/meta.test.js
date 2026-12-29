@@ -51,3 +51,11 @@ test('the position is saved from the player\'s own drive only', () => {
   captureMeta(meta, gd);
   assert.deepEqual([meta.seed, meta.s], [7, 2000]);
 });
+
+test('a saved distance beyond what the road is rebuilt to is brought back, not thrown away', () => {
+  const max = balance.save.maxS;
+  assert.equal(max, 1e6);
+  for (const s of ['1000000', '1000001', '25000000', '1e999']) assert.equal(readMeta(`{"v":1,"s":${s}}`, balance).s, max, s);
+  assert.equal(readMeta('{"v":1,"s":999999.5}', balance).s, 999999.5);
+  for (const s of ['-5', '0', 'null', '"9"']) assert.equal(readMeta(`{"v":1,"s":${s}}`, balance).s, balance.startS, s);
+});

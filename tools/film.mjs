@@ -1,12 +1,13 @@
 // Renders the film offline: every frame in headless Chrome at a fixed step, the soundtrack through an
 // OfflineAudioContext from the same events, both encoded by ffmpeg.
 //   node tools/film.mjs [--smooth60] [--from a] [--to b] [--size 1920x1080] [--quality high]
-//                       [--frames <dir with f_0001.jpg ...>] [--out dir] [--check]
+//                       [--frames <dir with f_0001.jpg ...>] [--out dir] [--check] [--query q]
 // Writes <out>/film.mp4 (30 fps with the video's repeated frames, or true 60 fps with --smooth60),
 // <out>/film_hashes.txt (one SHA-1 per frame) and, when the mockup frames are at hand (--frames or
 // MOCKUP_FRAMES), <out>/film_compare.mp4 (mockup | ours) and the mean colour difference per shot.
 // --quality high renders at twice the size and scales down, and saves the reference stills in
-// <out>/stills. --check compares the new hashes with the ones already in <out>.
+// <out>/stills. --check compares the new hashes with the ones already in <out>. --query adds page
+// options ("hide=whip").
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -35,8 +36,9 @@ const [width, height] = option('--size', '1920x1080').split('x').map(Number);
 const quality = option('--quality', 'normal');
 const framesDir = option('--frames', process.env.MOCKUP_FRAMES);
 const outDir = path.resolve(option('--out', path.join(ROOT, 'shots')));
+const query = option('--query', '');
 if (args.length || !(width > 0 && height > 0) || width % 2 || height % 2 || !(from <= to) || !['normal', 'high'].includes(quality)) {
-  console.error('usage: node tools/film.mjs [--smooth60] [--from a] [--to b] [--size WxH] [--quality high] [--frames dir] [--out dir] [--check]');
+  console.error('usage: node tools/film.mjs [--smooth60] [--from a] [--to b] [--size WxH] [--quality high] [--frames dir] [--out dir] [--check] [--query q]');
   process.exit(2);
 }
 try {
@@ -147,7 +149,7 @@ try {
   });
   page.on('pageerror', (e) => errors.push('page error: ' + e.message));
   await page.setViewport({ width, height, deviceScaleFactor: 1 });
-  await page.goto(`http://127.0.0.1:${session.port}/?export=1&nosave=1`);
+  await page.goto(`http://127.0.0.1:${session.port}/?export=1&nosave=1&${query}`);
   await page.waitForFunction('window.__ready || window.__failed', { timeout: 300000, polling: 50 });
   await page.evaluate(async (opts) => { window.__run = await window.__makeExport(opts); }, {
     width, height, scale: quality === 'high' ? 2 : 1, from, to, smooth,

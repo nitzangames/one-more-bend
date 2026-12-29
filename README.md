@@ -63,6 +63,7 @@ Google Chrome, and Puppeteer installed globally.
     node tools/film.mjs --size 1280x720     another size
     node tools/film.mjs --quality high      drawn at twice the size, then scaled down; saves stills
     node tools/film.mjs --check             compare with the previous run, frame by frame
+    node tools/preview.mjs                  the film as a silent 1 MB clip for the game's Harmony page
 
 With `--frames <folder>` (or the `MOCKUP_FRAMES` variable) pointing at the reference video's frames
 (`f_0001.jpg` and so on), it also writes `shots/film_compare.mp4` (reference on the left) and prints

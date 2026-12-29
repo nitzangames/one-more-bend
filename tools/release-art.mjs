@@ -12,11 +12,11 @@ import { ROOT } from './serve.mjs';
 const PICTURES = {
   'thumbnail-512.png': { query: 'film=100&turntable=28&dist=6.9&h=1.45', render: [1024, 1300], crop: [0, 0, 1024, 1024], size: [512, 512], title: 'square' },
   'thumbnail-1280x720.png': { query: 'film=100&turntable=28&dist=7.2&h=1.5', render: [1800, 810], crop: [0, 45, 1280, 720], size: [1280, 720], title: 'wide' },
-  'harmony/01.jpg': { query: 'film=100' }, // dawn, the mist bend
-  'harmony/02.jpg': { query: 'film=150' }, // above the lake
-  'harmony/03.jpg': { query: 'film=250' }, // the storm
-  'harmony/04.jpg': { query: 'film=300' }, // rain on the ridge
-  'harmony/05.jpg': { query: 'film=360' }, // sunrise in the village
+  'harmony/01.jpg': { query: 'film=100' }, // dawn, the mist bend above the lake
+  'harmony/02.jpg': { query: 'film=172' }, // the valley and the road winding up it
+  'harmony/03.jpg': { query: 'film=229' }, // lightning over the stone bridge
+  'harmony/04.jpg': { query: 's=9052&v=18&seed=3' }, // a bend of the endless drive
+  'harmony/05.jpg': { query: 'film=385' }, // sunrise in the village
 };
 
 const TITLE = {

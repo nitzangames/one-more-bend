@@ -181,14 +181,16 @@ function start() {
 function contextLost(e) {
   e.preventDefault();
   lost = true;
-  guard.fail();
+  const low = guard.fail();
   gd.filmCache = null; // nothing will be drawn from it again
   if (shell) {
     cutRecording(shell.recorder, 'ended'); // what was recorded up to here is saved
     shell.ui.rec.hidden = true;
     suspendAudio(shell.audio, true);
   }
-  showNotice(document, 'The graphics were reset, often because the device ran short of memory. Reload to carry on; the game then starts with its lowest settings.', true);
+  showNotice(document, low
+    ? 'The graphics were reset, often because the device ran short of memory. Reload to carry on; the game then starts with its lowest settings.'
+    : 'The graphics were reset while the game was in the background. Reload to carry on.', true);
 }
 
 async function main() {

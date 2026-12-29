@@ -5,6 +5,7 @@ const TYPES = [
   'video/mp4;codecs=avc1.640033,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a', 'video/webm;codecs=vp9,opus', 'video/webm',
 ];
 const VIDEO_BITS = 24e6, AUDIO_BITS = 192e3, FPS = 60;
+const SHORTEST = 200; // ms; a file stopped sooner may hold no picture at all
 
 // onSaved(name, why): why is '' when the player stopped it; name is null when there was nothing to save.
 export function createRecorder(canvas, audio, onSaved) {
@@ -39,16 +40,18 @@ function start(rec) {
     if (rec.audio.tap) for (const track of rec.audio.tap.stream.getAudioTracks()) stream.addTrack(track);
     const media = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: VIDEO_BITS, audioBitsPerSecond: AUDIO_BITS });
     const chunks = [];
+    let began = 0;
     media.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
     media.onerror = (e) => console.info('recording failed:', e.error?.message ?? e.type);
     media.onstop = () => {
       for (const track of stream.getVideoTracks()) track.stop();
       if (rec.media === media) cutRecording(rec, 'ended'); // nobody asked it to
       const why = media.why ?? '';
-      if (chunks.length) save(rec, chunks, type, why);
-      else if (why) rec.onSaved(null, why);
+      if (chunks.length && (media.stopped ?? performance.now()) - began >= SHORTEST) save(rec, chunks, type, why);
+      else rec.onSaved(null, why);
     };
     media.start(1000);
+    began = performance.now();
     rec.media = media;
     return true;
   } catch (e) {
@@ -65,6 +68,7 @@ export function cutRecording(rec, why) {
   rec.media = null;
   rec.cut = true;
   media.why = why;
+  media.stopped = performance.now();
   if (media.state !== 'inactive') media.stop();
   for (const track of media.stream.getVideoTracks()) track.stop();
 }
@@ -77,6 +81,7 @@ export function syncRecorder(rec, gd) {
   } else if (gd.recording && !rec.media) {
     if (!start(rec)) gd.inRecordFail = 1;
   } else if (!gd.recording && rec.media) {
+    rec.media.stopped = performance.now();
     rec.media.stop();
     rec.media = null;
   }

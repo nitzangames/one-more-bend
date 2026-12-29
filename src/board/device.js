@@ -23,10 +23,11 @@ export function readDevice(win, gl) {
 }
 
 // enabled: false in the tools' captures and with ?nosave, which leave storage alone. A phone that
-// runs short of memory has its page killed without a word, so there the start itself is watched.
+// runs short of memory has its page killed without a word, so there the start itself is watched, but
+// only while the page is in view: a phone clears away hidden pages whether they run well or not.
 export function createGuard(win, enabled, version) {
   const watch = enabled && isTouch(win);
-  let record = null;
+  let record = null, steady = false;
   if (enabled) {
     const failed = loadText(FAILED) === '1' || (watch && loadText(STARTING) === '1');
     record = countStart(readStarts(loadText(STARTS)), failed, version);
@@ -34,21 +35,26 @@ export function createGuard(win, enabled, version) {
     saveText(FAILED, '0'); // counted now
   }
   if (watch) {
-    saveText(STARTING, '1');
+    const mark = () => saveText(STARTING, win.document.hidden || steady ? '0' : '1');
+    mark();
+    win.document.addEventListener('visibilitychange', mark);
     // leaving in the ordinary way says goodbye; a killed page does not
     win.addEventListener('pagehide', () => saveText(STARTING, '0'));
   }
   let trusted = 0;
   return {
     failed: !!record && startsLow(record),
+    // true when it counts, and the next start is a low one
     fail() {
-      if (!enabled) return;
+      if (!enabled || win.document.hidden) return false;
       win.clearTimeout(trusted);
       saveText(FAILED, '1');
+      return true;
     },
     running() {
       if (!enabled) return;
       trusted = win.setTimeout(() => {
+        steady = true;
         saveText(STARTING, '0');
         saveText(STARTS, JSON.stringify({ ...record, owed: 0 }));
       }, STEADY);

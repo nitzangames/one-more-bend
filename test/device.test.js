@@ -75,17 +75,23 @@ function phone(t, touch = true) {
   globalThis.window = { localStorage: { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, String(v)) } };
   t.after(() => { globalThis.window = real; });
   return (end, version = '1.0.1') => {
-    let later = null, hide = null;
+    let later = null, hide = null, seen = null;
+    const document = { hidden: false, addEventListener: (type, f) => { if (type === 'visibilitychange') seen = f; } };
+    const show = (on) => { document.hidden = !on; seen?.(); };
     const win = {
+      document,
       matchMedia: () => ({ matches: touch }),
       addEventListener: (type, f) => { if (type === 'pagehide') hide = f; },
       setTimeout: (f) => { later = f; return 1; },
       clearTimeout: () => { later = null; },
     };
     const guard = createGuard(win, true, version);
-    if (end === 'killed') return guard.failed; // memory ran out: not a word
+    if (end === 'cleared') show(false); // the phone took a hidden page away
+    if (end === 'returned') { show(false); show(true); } // and this one was killed in view after all
+    if (end === 'killed' || end === 'cleared' || end === 'returned') return guard.failed; // not a word
     guard.running();
-    if (end === 'lost') guard.fail();
+    if (end === 'lost') assert.equal(guard.fail(), true);
+    else if (end === 'lost hidden') { show(false); assert.equal(guard.fail(), false); }
     else {
       if (end === 'steady') later();
       hide?.();
@@ -115,6 +121,14 @@ test('leaving before the lowest run has lasted keeps it owed; a failure noted by
   assert.equal(visit('left'), false);
   // leaving in the ordinary way, however soon, is not a failure
   assert.equal(visit('left'), false);
+});
+
+test('what a phone does to a page in the background says nothing about the settings', (t) => {
+  const visit = phone(t);
+  for (let i = 0; i < 3; i++) assert.equal(visit('cleared'), false);
+  for (let i = 0; i < 3; i++) assert.equal(visit('lost hidden'), false);
+  assert.equal(visit('returned'), false);
+  assert.equal(visit('steady'), true, 'killed in view does count');
 });
 
 test('a desktop only counts what the game itself reported', (t) => {
